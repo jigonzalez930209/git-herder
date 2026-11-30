@@ -1,11 +1,14 @@
 name: Release
 
-# Builds the application on Linux, Windows and macOS when a version tag is pushed and
-# attaches the packages to the (private) GitHub release of that tag.
+# Builds, tests, packages and install-tests Git Herder on Linux, Windows and macOS when a
+# version tag is pushed (or on demand for an existing tag) and attaches the packages to
+# the GitHub release of that tag:
+#   Linux    .deb + .tar.gz
+#   Windows  .exe (standalone) + .msi (installer)
+#   macOS    .dmg (universal: Apple Silicon + Intel)
 on:
   push:
     tags: ["v*"]
-  # Rebuild the packages of an existing tag (e.g. after a CI-only fix).
   workflow_dispatch:
     inputs:
       tag:
@@ -20,18 +23,9 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            name: linux-x86_64
-          - os: windows-latest
-            name: windows-x86_64
-          - os: macos-latest
-            name: macos-aarch64
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: Linux (.deb, .tar.gz)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,47 +35,134 @@ jobs:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - name: System packages
-        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
       - name: Tests
-        # One thread: UI tests share process-global state (the UI language).
         run: cargo test --workspace -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
-      - name: Package (Linux)
-        if: runner.os == 'Linux'
+      - name: Package
         run: |
           cargo install --locked cargo-deb
           cargo deb -p git-herder --no-build
           mkdir dist
           # GitHub renames '~' in asset names; use the final name so checksums match.
           for f in target/debian/*.deb; do cp "$f" "dist/$(basename "$f" | tr '~' '.')"; done
-          tar -C target/release -czf dist/git-herder-${{ env.TAG }}-${{ matrix.name }}.tar.gz git-herder
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
+          tar -C target/release -czf "dist/git-herder-$TAG-linux-x86_64.tar.gz" git-herder
+      - name: Install test
+        run: |
+          sudo dpkg -i dist/*.deb
+          git-herder --version
+          test -f /usr/share/applications/git-herder.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
+          sudo dpkg -r git-herder
+      - name: Checksums
+        run: cd dist && sha256sum * > ../SHA256SUMS-linux-x86_64.txt && mv ../SHA256SUMS-linux-x86_64.txt .
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber
+
+  windows:
+    name: Windows (.exe, .msi)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --workspace -- --test-threads=1
+      - name: Build
+        run: cargo build --release -p git-herder
+      - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path target/release/git-herder.exe -DestinationPath dist/git-herder-${{ env.TAG }}-${{ matrix.name }}.zip
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
+          Copy-Item target/release/git-herder.exe "dist/git-herder-$env:TAG-windows-x86_64.exe"
+          dotnet tool install --global wix --version 5.0.2
+          # MSI versions are numeric: v1.0.0-rc.1 -> 1.0.0
+          $version = ($env:TAG.TrimStart('v') -replace '-.*$', '')
+          wix build packaging/windows/git-herder.wxs -arch x64 `
+            -d Version=$version `
+            -d Exe=target\release\git-herder.exe `
+            -d Icon=packaging\icons\git-herder.ico `
+            -o "dist/git-herder-$env:TAG-windows-x86_64.msi"
+      - name: Install test
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path dist/*.msi).Path
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 50; exit $p.ExitCode }
+          $exe = "$env:ProgramFiles\Git Herder\git-herder.exe"
+          if (-not (Test-Path $exe)) { throw "not installed: $exe" }
+          & $exe --version
+          $lnk = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Git Herder.lnk"
+          if (-not (Test-Path $lnk)) { throw "missing Start menu shortcut" }
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (Test-Path $exe) { throw "uninstall left the executable behind" }
+          & "dist/git-herder-$env:TAG-windows-x86_64.exe" --version
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii SHA256SUMS-windows-x86_64.txt
+          Move-Item SHA256SUMS-windows-x86_64.txt dist/
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber
+
+  macos:
+    name: macOS (.dmg, universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --workspace -- --test-threads=1
+      - name: Build (Apple Silicon + Intel)
+        run: |
+          cargo build --release -p git-herder --target aarch64-apple-darwin
+          cargo build --release -p git-herder --target x86_64-apple-darwin
+          lipo -create -output git-herder-universal \
+            target/aarch64-apple-darwin/release/git-herder \
+            target/x86_64-apple-darwin/release/git-herder
+          lipo -info git-herder-universal
+      - name: Package
         run: |
           cargo install --locked cargo-bundle
           cargo bundle --release -p git-herder
-          mkdir dist
-          ditto -c -k --keepParent "target/release/bundle/osx/Git Herder.app" dist/git-herder-${{ env.TAG }}-${{ matrix.name }}.app.zip
-      - name: Checksums
-        shell: bash
+          app="target/release/bundle/osx/Git Herder.app"
+          cp git-herder-universal "$app/Contents/MacOS/git-herder"
+          mkdir -p dmgroot dist
+          cp -R "$app" dmgroot/
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "Git Herder" -srcfolder dmgroot -ov -format UDZO \
+            "dist/git-herder-$TAG-macos-universal.dmg"
+      - name: Install test
         run: |
-          cd dist
-          # Written outside dist/ first so the list never includes itself.
-          out="../SHA256SUMS-${{ matrix.name }}.txt"
-          for f in *; do
-            if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi
-          done > "$out"
-          mv "$out" .
+          mnt=$(mktemp -d)
+          hdiutil attach "dist/git-herder-$TAG-macos-universal.dmg" -nobrowse -mountpoint "$mnt"
+          bin="$mnt/Git Herder.app/Contents/MacOS/git-herder"
+          lipo -info "$bin" | grep -q "arm64" && lipo -info "$bin" | grep -q "x86_64"
+          "$bin" --version
+          test -f "$mnt/Git Herder.app/Contents/Info.plist"
+          hdiutil detach "$mnt"
+      - name: Checksums
+        run: cd dist && shasum -a 256 * > ../SHA256SUMS-macos-universal.txt && mv ../SHA256SUMS-macos-universal.txt .
       - name: Upload to the release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
