@@ -62,10 +62,14 @@ impl eframe::App for App {
         if self.high_contrast {
             ui::apply_high_contrast(ctx);
         }
-        // Shortcuts are ignored while a text field or the terminal has focus.
-        let typing = ctx.memory(|m| m.focused().is_some()) && ctx.egui_wants_keyboard_input();
-        if (!typing || ctx.input(|i| i.modifiers.command))
-            && let Some(cmd) = self.keymap.command_cloned(ctx)
+        // Shortcuts respect their `when` clause (typing, repository tab).
+        let keys = crate::app::keys::KeyContext {
+            typing: ctx.memory(|m| m.focused().is_some()) && ctx.egui_wants_keyboard_input(),
+            repo_tab: self.active().is_some_and(|a| a != DASHBOARD),
+            command_modifier: ctx.input(|i| i.modifiers.command),
+        };
+        if let Some(cmd) = self.keymap.command_cloned(ctx)
+            && crate::app::keys::allowed(&cmd, &keys)
         {
             self.handle(ctx, cmd);
         }
