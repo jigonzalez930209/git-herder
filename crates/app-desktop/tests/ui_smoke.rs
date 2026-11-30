@@ -149,3 +149,94 @@ fn minimum_window_and_spanish_render() {
     git_herder::i18n::set_language("en");
     h.state_mut().shutdown();
 }
+
+#[test]
+fn external_git_activity_refreshes_graph_and_sidebar() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let mut h = harness([1200.0, 800.0]);
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    settle(&mut h, Duration::from_secs(30));
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    settle(&mut h, Duration::from_secs(30));
+    assert_eq!(h.state().views[&id].commits.len(), 1);
+
+    // What the integrated console does: plain git commands outside the app.
+    r.write("b.txt", "b\n");
+    assert!(!h.state().views[&id].status.as_ref().unwrap().is_dirty());
+    let start = Instant::now();
+    while !h.state().views[&id].status.as_ref().is_some_and(|s| s.is_dirty()) {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "watcher did not report the edit"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    r.commit_all("external commit");
+    let start = Instant::now();
+    while h.state().views[&id].commits.len() < 2 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "graph did not reload after an external commit"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!h.state().views[&id].status.as_ref().unwrap().is_dirty());
+    h.state_mut().shutdown();
+}
+
+#[test]
+fn diff_cache_cap_evicts_background_tabs_only() {
+    use git_core::diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
+    hermetic_env();
+    let (mut a, mut b) = (TestRepo::new(), TestRepo::new());
+    a.commit_file("x", "x", "init");
+    b.commit_file("x", "x", "init");
+    let mut h = harness([800.0, 600.0]);
+    send(&mut h, Cmd::AddPath(a.path().to_path_buf()));
+    send(&mut h, Cmd::AddPath(b.path().to_path_buf()));
+    settle(&mut h, Duration::from_secs(30));
+    let ids: Vec<_> = h.state().store.data.projects.iter().map(|p| p.id).collect();
+    send(&mut h, Cmd::OpenTab(ids[1]));
+    let big = || FileDiff {
+        old_path: "f".into(),
+        new_path: "f".into(),
+        status: FileStatus::Modified,
+        binary: false,
+        old_mode: None,
+        new_mode: None,
+        similarity: None,
+        header: Vec::new(),
+        hunks: vec![Hunk {
+            header: "@@".into(),
+            old_start: 1,
+            old_lines: 1,
+            new_start: 1,
+            new_lines: 1,
+            lines: (0..15_000)
+                .map(|_| DiffLine {
+                    kind: LineKind::Added,
+                    content: "x".repeat(100),
+                    old_no: None,
+                    new_no: Some(1),
+                })
+                .collect(),
+        }],
+    };
+    let app = h.state_mut();
+    app.store.data.settings.diff_cache_mb = 2;
+    for id in &ids {
+        app.view(*id).details_files = vec![big()];
+    }
+    app.enforce_diff_cap();
+    assert!(
+        app.views[&ids[0]].details_files.is_empty(),
+        "background tab evicted"
+    );
+    assert!(!app.views[&ids[1]].details_files.is_empty(), "active tab kept");
+    app.shutdown();
+}
