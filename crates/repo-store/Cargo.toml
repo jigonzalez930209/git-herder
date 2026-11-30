@@ -1,6 +1,20 @@
 [package]
 name = "repo-store"
+description = "Persistence for Git Herder: projects, groups, colors, settings, session and analytics cache."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+dirs.workspace = true
+rusqlite = { version = "0.39", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
