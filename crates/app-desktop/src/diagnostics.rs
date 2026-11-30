@@ -14,10 +14,15 @@ pub fn init_logging(dir: &Path) -> Option<tracing_appender::non_blocking::Worker
         .build(&logs)
         .ok()?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
-    let filter = tracing_subscriber::EnvFilter::try_from_env("GIT_HERDER_LOG").unwrap_or_else(|_| "info".into());
+    let filter =
+        tracing_subscriber::EnvFilter::try_from_env("GIT_HERDER_LOG").unwrap_or_else(|_| "info".into());
     tracing_subscriber::registry()
         .with(filter)
-        .with(tracing_subscriber::fmt::layer().with_writer(writer).with_ansi(false))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(writer)
+                .with_ansi(false),
+        )
         .try_init()
         .ok()?;
     Some(guard)
@@ -35,8 +40,14 @@ pub fn install_crash_handler(dir: PathBuf) {
             std::backtrace::Backtrace::force_capture()
         );
         let _ = std::fs::create_dir_all(dir.join("crashes"));
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let _ = std::fs::write(dir.join("crashes").join(format!("crash-{stamp}.txt")), sanitize(&report));
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = std::fs::write(
+            dir.join("crashes").join(format!("crash-{stamp}.txt")),
+            sanitize(&report),
+        );
         tracing::error!("panic: {info}");
         default(info);
     }));
@@ -44,7 +55,11 @@ pub fn install_crash_handler(dir: PathBuf) {
 
 /// Newest crash report, if any (shown once after a crash).
 pub fn latest_crash(dir: &Path) -> Option<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir.join("crashes")).ok()?.flatten().map(|e| e.path()).collect();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir.join("crashes"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     v.sort();
     v.pop()
 }
@@ -105,7 +120,9 @@ fn scrub(t: &str) -> String {
     {
         return "<email>".into();
     }
-    let hexish = t.len() >= 32 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let hexish = t.len() >= 32
+        && t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     let has_digit = t.chars().any(|c| c.is_ascii_digit());
     let is_oid = (t.len() == 40 || t.len() == 64) && t.chars().all(|c| c.is_ascii_hexdigit());
     if hexish && has_digit && !is_oid {
@@ -123,12 +140,17 @@ pub fn export_diagnostics(dir: &Path, dest: &Path, extra: &str) -> std::io::Resu
         std::env::consts::ARCH,
         extra
     );
-    let mut logs: Vec<PathBuf> = std::fs::read_dir(dir.join("logs")).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(dir.join("logs"))
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
     logs.sort();
     for p in logs.iter().rev().take(2) {
         if let Ok(t) = std::fs::read_to_string(p) {
             let tail: Vec<&str> = t.lines().rev().take(2_000).collect();
-            out.push_str(&format!("\n==== {} ====\n", p.file_name().unwrap_or_default().to_string_lossy()));
+            out.push_str(&format!(
+                "\n==== {} ====\n",
+                p.file_name().unwrap_or_default().to_string_lossy()
+            ));
             for l in tail.into_iter().rev() {
                 out.push_str(l);
                 out.push('\n');
