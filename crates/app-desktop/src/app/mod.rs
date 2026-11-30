@@ -1,0 +1,398 @@
+//! The application: state, command handling and the workbench layout.
+mod actions;
+mod commands;
+mod commands_repo;
+mod jobs;
+mod keys;
+mod prompts;
+mod shell;
+mod tabs;
+mod tick;
+
+pub use keys::{DEFAULT_SHORTCUTS, command_by_id, default_keymap};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crisol::app::{CloseGuard, Keymap, ThemeState, WorkbenchApp, show_workbench};
+use crisol::components::Toasts;
+use crisol::egui::{self, Key, Modifiers};
+use crisol::{Icons, PaletteState, ThemeId, eframe};
+use crossbeam_channel::Receiver;
+use git_core::{FailureKind, PullStrategy};
+use git_ops_journal::Journal;
+use git_scheduler::Priority;
+use repo_store::{AnalyticsCache, GroupId, LoadOutcome, ProjectId, PullPreference, Settings, Store};
+
+use crate::engine::{DiffKey, Engine, Job};
+use crate::i18n::{t, tf};
+use crate::instance::Remote;
+use crate::ops::GitOp;
+use crate::state::{InspectorTab, PAGE, RepoView, WORKTREE_ROW};
+use crate::ui;
+use crate::watcher::{Change, RepoWatcher};
+
+/// Pseudo project id of the cross-repository dashboard tab.
+pub const DASHBOARD: ProjectId = u64::MAX;
+
+/// Every action, from menus, palette, shortcuts, buttons and context menus.
+#[derive(Clone, Debug)]
+pub enum Cmd {
+    Quit,
+    ToggleSidebar,
+    ToggleConsole,
+    OpenPalette,
+    QuickOpen,
+    OpenSettings,
+    ShowShortcuts,
+    About,
+    AddRepository,
+    AddPath(PathBuf),
+    ScanFolder,
+    CloneDialog,
+    NewGroup,
+    OpenTab(ProjectId),
+    CloseTab(ProjectId),
+    CloseActiveTab,
+    NextTab,
+    PrevTab,
+    OpenDashboard,
+    RemoveProject(ProjectId),
+    LocateProject(ProjectId),
+    Reveal(PathBuf),
+    OpenInEditor(PathBuf),
+    CopyText(String),
+    ToggleFavorite(ProjectId),
+    SetColor(ProjectId, [u8; 3]),
+    MoveToGroup(ProjectId, Option<GroupId>),
+    Reorder(ProjectId, usize),
+    RenameGroup(GroupId),
+    DeleteGroup(GroupId),
+    ToggleGroup(GroupId),
+    TrustRepo(ProjectId),
+    RenameProject(ProjectId),
+    Refresh(ProjectId),
+    RefreshAll,
+    FetchAll,
+    PullAllFf,
+    CancelBulk,
+    Git(ProjectId, GitOp),
+    GitConfirmed(ProjectId, GitOp),
+    UndoLast(ProjectId),
+    RunInTerminal(ProjectId, String),
+    NewTerminal(ProjectId),
+    RestartTerminal(ProjectId),
+    SplitTerminal(ProjectId),
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    SetTheme(ThemeId),
+    SetLanguage(String),
+    ToggleHighContrast,
+    ExportDiagnostics,
+    ExportSettings,
+    ImportSettings,
+    CheckUpdates,
+    JumpToHead,
+    FocusSearch,
+    GlobalSearch(String),
+    SelectCommit(ProjectId, String),
+    /// Set (or clear) the base commit for commit ↔ commit compare.
+    SetCompare(ProjectId, Option<String>),
+    Analytics(ProjectId, bool),
+    LoadMore(ProjectId),
+    ReloadGraph(ProjectId),
+    Preview(ProjectId, &'static str),
+    BranchPrompt(ProjectId, Option<String>),
+    TagPrompt(ProjectId, String),
+    RenameBranchPrompt(ProjectId, String),
+    RemotePrompt(ProjectId),
+    WorktreePrompt(ProjectId, Option<String>),
+    OpenWorktree(PathBuf),
+    OpenSubmodule(ProjectId, String),
+    StartRebasePlan(ProjectId, String),
+    LoadConflict(ProjectId, String),
+    LoadDiff(ProjectId, DiffKey),
+    LoadBlame(ProjectId, String),
+    LoadHistory(ProjectId, String),
+    DismissBanner(usize),
+}
+
+/// A destructive operation waiting for confirmation.
+pub struct PendingConfirm {
+    pub repo: ProjectId,
+    pub op: GitOp,
+    pub title: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PromptKind {
+    NewBranch(ProjectId, Option<String>),
+    RenameBranch(ProjectId, String),
+    NewTag(ProjectId, String),
+    NewGroup,
+    RenameGroup(GroupId),
+    RenameProject(ProjectId),
+    AddRemote(ProjectId),
+    Worktree(ProjectId, Option<String>),
+}
+
+pub struct NamePromptState {
+    pub kind: PromptKind,
+    pub value: String,
+    pub second: String,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+pub struct CloneDialog {
+    pub url: String,
+    pub dest: String,
+    pub shallow: bool,
+    pub depth: u32,
+    pub blobless: bool,
+    pub group: Option<GroupId>,
+    pub error: Option<String>,
+    pub running: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BottomTab {
+    #[default]
+    Terminal,
+    Output,
+    Operations,
+}
+
+#[derive(Default)]
+pub struct SidebarState {
+    pub filter: String,
+    pub dirty_only: bool,
+    pub ahead_only: bool,
+    pub behind_only: bool,
+    pub group_filter: Option<GroupId>,
+    pub dragging: Option<ProjectId>,
+    pub color_picker: Option<ProjectId>,
+    pub selected: Option<ProjectId>,
+}
+
+pub struct Banner {
+    pub warn: bool,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct BulkState {
+    pub label: String,
+    pub total: usize,
+    pub done: usize,
+    pub failed: Vec<String>,
+    pub tasks: Vec<u64>,
+}
+
+pub struct App {
+    pub store: Store,
+    pub engine: Engine,
+    pub watcher: RepoWatcher,
+    pub remote_rx: Option<Receiver<Remote>>,
+    pub theme: ThemeState,
+    pub icons: Icons,
+    pub toasts: Toasts,
+    pub keymap: Keymap<Cmd>,
+    pub close_guard: CloseGuard,
+    pub close_prompt: bool,
+    pub views: HashMap<ProjectId, RepoView>,
+    pub palette: PaletteState,
+    pub quick_open: bool,
+    pub sidebar: SidebarState,
+    pub confirm: Option<PendingConfirm>,
+    pub prompt: Option<NamePromptState>,
+    pub clone: Option<CloneDialog>,
+    pub settings_open: bool,
+    pub settings_draft: Settings,
+    pub shortcuts_open: bool,
+    pub about_open: bool,
+    pub bottom_tab: BottomTab,
+    pub console: ui::console::ConsoleState,
+    pub output_filter: ui::console::OutputFilter,
+    pub banners: Vec<Banner>,
+    pub bulk: Option<BulkState>,
+    pub global_search: ui::dashboard::SearchState,
+    pub update_available: Option<String>,
+    pub config_dir: PathBuf,
+    pub high_contrast: bool,
+    pub search_focus: bool,
+    last_poll: Instant,
+    last_auto_fetch: Instant,
+    last_save: Instant,
+    started: Instant,
+    pub frame_times: std::collections::VecDeque<f32>,
+}
+
+pub fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Startup options (CLI / tests).
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    pub config_dir: PathBuf,
+    pub open: Option<PathBuf>,
+    pub remote_rx: Option<Receiver<Remote>>,
+    /// Tests: in-memory store, no watcher side effects.
+    pub ephemeral: bool,
+}
+
+impl App {
+    pub fn new(ctx: &egui::Context, opts: Options) -> Self {
+        let dir = opts.config_dir.clone();
+        let (mut store, outcome) = if opts.ephemeral {
+            (Store::in_memory(), LoadOutcome::Fresh)
+        } else {
+            match Store::open(&dir.join("workspace.json")) {
+                Ok(x) => x,
+                Err(e) => {
+                    tracing::error!("store: {e}");
+                    (Store::in_memory(), LoadOutcome::Fresh)
+                }
+            }
+        };
+        let mut banners = Vec::new();
+        match &outcome {
+            LoadOutcome::Recovered {
+                corrupt_copy,
+                from_backup,
+            } => banners.push(Banner {
+                warn: true,
+                text: tf(
+                    "banner.recovered",
+                    &[
+                        &corrupt_copy.display(),
+                        &if *from_backup {
+                            t("banner.from_backup")
+                        } else {
+                            t("banner.defaults")
+                        },
+                    ],
+                ),
+            }),
+            LoadOutcome::Migrated { from } => tracing::info!("workspace migrated from schema {from}"),
+            _ => {}
+        }
+        let crashed = store.data.session.running;
+        if crashed {
+            banners.push(Banner {
+                warn: true,
+                text: t("banner.crashed").to_owned(),
+            });
+        }
+        store.data.session.running = !opts.ephemeral;
+        let _ = store.save();
+        crate::i18n::set_language(&store.data.settings.language);
+        let journal = if opts.ephemeral {
+            Journal::in_memory()
+        } else {
+            Journal::open(&dir.join("journal.json")).unwrap_or_else(|_| Journal::in_memory())
+        };
+        let cache = if opts.ephemeral {
+            AnalyticsCache::in_memory().ok()
+        } else {
+            AnalyticsCache::open(&dir.join("analytics.sqlite")).ok()
+        };
+        let mut engine = Engine::new(journal, cache, store.data.settings.max_in_flight);
+        engine.analytics_max_commits = store.data.settings.analytics_max_commits;
+        if let Some(e) = &engine.git_error {
+            banners.push(Banner {
+                warn: true,
+                text: tf("banner.git_missing", &[e]),
+            });
+        }
+        let s = &store.data.settings;
+        let theme = ThemeState::from_settings(ctx, &s.theme, s.follow_system_theme, s.reduced_motion);
+        ctx.set_zoom_factor(s.ui_scale.clamp(0.5, 3.0));
+        let mut app = Self {
+            watcher: RepoWatcher::new(Duration::from_millis(store.data.settings.watcher_debounce_ms)),
+            settings_draft: store.data.settings.clone(),
+            store,
+            engine,
+            remote_rx: opts.remote_rx,
+            theme,
+            icons: Icons::new(),
+            toasts: Toasts::default(),
+            keymap: default_keymap(),
+            close_guard: CloseGuard::new(),
+            close_prompt: false,
+            views: HashMap::new(),
+            palette: PaletteState::default(),
+            quick_open: false,
+            sidebar: SidebarState::default(),
+            confirm: None,
+            prompt: None,
+            clone: None,
+            settings_open: false,
+            shortcuts_open: false,
+            about_open: false,
+            bottom_tab: BottomTab::Terminal,
+            console: Default::default(),
+            output_filter: Default::default(),
+            banners,
+            bulk: None,
+            global_search: Default::default(),
+            update_available: None,
+            config_dir: dir,
+            high_contrast: false,
+            search_focus: false,
+            last_poll: Instant::now(),
+            last_auto_fetch: Instant::now(),
+            last_save: Instant::now(),
+            started: Instant::now(),
+            frame_times: Default::default(),
+        };
+        app.apply_keybinding_overrides();
+        // Inventory scan: active tab first (P1), then the rest one by one (P2).
+        let active = app.store.data.session.active_tab;
+        let ids: Vec<ProjectId> = app.store.data.sorted_ids();
+        for id in ids {
+            let prio = if Some(id) == active {
+                Priority::P1
+            } else {
+                Priority::P2
+            };
+            app.refresh(id, prio, false);
+            if !opts.ephemeral
+                && let Some(p) = app.store.project(id)
+            {
+                let path = p.path.clone();
+                app.watcher.watch(id, &path);
+            }
+        }
+        if let Some(id) = active {
+            app.activate(id);
+        }
+        if let Some(p) = opts.open {
+            app.handle(ctx, Cmd::AddPath(p));
+        }
+        if app.store.data.settings.update_check {
+            app.engine.check_update(env!("CARGO_PKG_VERSION"));
+        }
+        for id in app.store.missing() {
+            app.view(id).missing = true;
+        }
+        app
+    }
+}
+
+impl NamePromptState {
+    fn clone_state(&self) -> Self {
+        Self {
+            kind: self.kind.clone(),
+            value: self.value.clone(),
+            second: self.second.clone(),
+            error: None,
+        }
+    }
+}
