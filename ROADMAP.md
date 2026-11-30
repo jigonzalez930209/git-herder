@@ -519,7 +519,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names)
 - [x] Corrupted state recovery + sanitized diagnostic export
 - [x] Crash handler + session restore after crash
-- [ ] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
+- [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
 - [ ] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
 - [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
 - [x] Opt-in update check (off by default)
