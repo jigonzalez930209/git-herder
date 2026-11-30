@@ -59,34 +59,91 @@ pub fn message_metrics(message: &str) -> (usize, usize) {
 
 // ------------------------------------------------------------------ diff viewer
 
-pub(crate) fn line_job(
-    ui: &Ui,
-    text: &str,
-    color: Color32,
-    hl: Option<(usize, usize)>,
-    bg: Color32,
-) -> LayoutJob {
+/// How one diff line is painted.
+pub(crate) struct LineStyle<'a> {
+    /// Base text colour.
+    pub color: Color32,
+    /// Whole-line background (added / removed tint).
+    pub line_bg: Color32,
+    /// Word-level change range and its background.
+    pub hl: Option<(usize, usize)>,
+    pub hl_bg: Color32,
+    /// Bytes at the start that are a diff prefix (`+`, `-`), painted in `prefix_color`.
+    pub prefix: usize,
+    pub prefix_color: Color32,
+    pub lang: Option<&'a crate::ui::highlight::Lang>,
+}
+
+fn token_color(ui: &Ui, t: crate::ui::highlight::Token) -> Color32 {
+    use crate::ui::highlight::Token;
+    let dark = ui.visuals().dark_mode;
+    match (t, dark) {
+        (Token::Keyword, true) => Color32::from_rgb(198, 120, 221),
+        (Token::Keyword, false) => Color32::from_rgb(160, 30, 150),
+        (Token::String, true) => Color32::from_rgb(152, 195, 121),
+        (Token::String, false) => Color32::from_rgb(10, 110, 40),
+        (Token::Number, true) => Color32::from_rgb(209, 154, 102),
+        (Token::Number, false) => Color32::from_rgb(150, 80, 0),
+        (Token::Comment, _) => ui.visuals().weak_text_color(),
+    }
+}
+
+pub(crate) fn line_job(ui: &Ui, text: &str, st: &LineStyle<'_>) -> LayoutJob {
     let font = egui::FontId::monospace(12.0);
     let mut job = LayoutJob::default();
-    let fmt = |background| egui::TextFormat {
-        font_id: font.clone(),
-        color,
-        background,
-        ..Default::default()
-    };
-    match hl {
-        Some((s, e)) if e > s && e <= text.len() => {
-            job.append(&text[..s], 0.0, fmt(Color32::TRANSPARENT));
-            job.append(&text[s..e], 0.0, fmt(bg));
-            job.append(&text[e..], 0.0, fmt(Color32::TRANSPARENT));
-        }
-        _ => job.append(
-            if text.is_empty() { " " } else { text },
+    if text.is_empty() {
+        job.append(
+            " ",
             0.0,
-            fmt(Color32::TRANSPARENT),
-        ),
+            egui::TextFormat {
+                font_id: font,
+                background: st.line_bg,
+                ..Default::default()
+            },
+        );
+        return job;
     }
-    let _ = ui;
+    let body = &text[st.prefix.min(text.len())..];
+    let tokens: Vec<_> = st
+        .lang
+        .map(|l| crate::ui::highlight::tokens(body, l))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(r, k)| (r.start + st.prefix..r.end + st.prefix, k))
+        .collect();
+    let hl = st.hl.filter(|(s, e)| e > s && *e <= text.len());
+    let mut cuts = vec![0, text.len(), st.prefix.min(text.len())];
+    cuts.extend(tokens.iter().flat_map(|(r, _)| [r.start, r.end]));
+    if let Some((s, e)) = hl {
+        cuts.extend([s, e]);
+    }
+    cuts.retain(|c| text.is_char_boundary(*c));
+    cuts.sort_unstable();
+    cuts.dedup();
+    for w in cuts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let token = tokens
+            .iter()
+            .find(|(r, _)| r.start <= a && b <= r.end)
+            .map(|(_, k)| *k);
+        let color = if a < st.prefix {
+            st.prefix_color
+        } else {
+            token.map(|k| token_color(ui, k)).unwrap_or(st.color)
+        };
+        let in_hl = hl.is_some_and(|(s, e)| s <= a && b <= e);
+        job.append(
+            &text[a..b],
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color,
+                background: if in_hl { st.hl_bg } else { st.line_bg },
+                italics: token == Some(crate::ui::highlight::Token::Comment),
+                ..Default::default()
+            },
+        );
+    }
     job
 }
 
@@ -128,10 +185,14 @@ pub(crate) fn file_diff(
     ui: &mut Ui,
     v: &mut RepoView,
     id: ProjectId,
+    key: &DiffKey,
     f: &FileDiff,
     staging: Staging,
     cmds: &mut Vec<Cmd>,
 ) {
+    if super::image_diff(ui, v, id, key, f, cmds) {
+        return;
+    }
     if f.binary {
         ui.label(crate::ui::muted(ui, t("diff.binary")));
         return;
@@ -146,7 +207,12 @@ pub(crate) fn file_diff(
     }
     let weak = ui.visuals().weak_text_color();
     let text = ui.visuals().text_color();
+    let lang_rules = crate::ui::highlight::lang_for(f.path());
+    let lang = lang_rules.as_ref();
+    // Code lines are contiguous; hunks get explicit space instead.
+    ui.spacing_mut().item_spacing.y = 0.0;
     for (hi, h) in f.hunks.iter().enumerate() {
+        ui.add_space(crate::ui::style::ITEM_Y);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(&h.header)
@@ -222,8 +288,17 @@ pub(crate) fn file_diff(
                         let l = &h.lines[li];
                         match l.kind {
                             LineKind::Context | LineKind::NoNewline => {
-                                ui.label(line_job(ui, &l.content, weak, None, Color32::TRANSPARENT));
-                                ui.label(line_job(ui, &l.content, weak, None, Color32::TRANSPARENT));
+                                let st = LineStyle {
+                                    color: weak,
+                                    line_bg: Color32::TRANSPARENT,
+                                    hl: None,
+                                    hl_bg: Color32::TRANSPARENT,
+                                    prefix: 0,
+                                    prefix_color: weak,
+                                    lang,
+                                };
+                                ui.label(line_job(ui, &l.content, &st));
+                                ui.label(line_job(ui, &l.content, &st));
                                 ui.end_row();
                                 li += 1;
                             }
@@ -243,9 +318,15 @@ pub(crate) fn file_diff(
                                         Some(i) => ui.label(line_job(
                                             ui,
                                             &h.lines[i].content,
-                                            DEL,
-                                            hl[i],
-                                            DEL.gamma_multiply(0.35),
+                                            &LineStyle {
+                                                color: text,
+                                                line_bg: DEL.gamma_multiply(0.12),
+                                                hl: hl[i],
+                                                hl_bg: DEL.gamma_multiply(0.35),
+                                                prefix: 0,
+                                                prefix_color: DEL,
+                                                lang,
+                                            },
                                         )),
                                         None => ui.label(""),
                                     };
@@ -253,9 +334,15 @@ pub(crate) fn file_diff(
                                         Some(i) => ui.label(line_job(
                                             ui,
                                             &h.lines[i].content,
-                                            ADD,
-                                            hl[i],
-                                            ADD.gamma_multiply(0.35),
+                                            &LineStyle {
+                                                color: text,
+                                                line_bg: ADD.gamma_multiply(0.12),
+                                                hl: hl[i],
+                                                hl_bg: ADD.gamma_multiply(0.35),
+                                                prefix: 0,
+                                                prefix_color: ADD,
+                                                lang,
+                                            },
                                         )),
                                         None => ui.label(""),
                                     };
@@ -295,13 +382,21 @@ pub(crate) fn file_diff(
                     if selectable && r.clicked() && !v.line_sel.remove(&(hi, li)) {
                         v.line_sel.insert((hi, li));
                     }
-                    let mut job = line_job(
-                        ui,
-                        &format!("{prefix}{}", l.content),
-                        color,
-                        hl[li].map(|(s, e)| (s + 1, e + 1)),
-                        color.gamma_multiply(0.35),
-                    );
+                    let changed = matches!(l.kind, LineKind::Added | LineKind::Removed);
+                    let st = LineStyle {
+                        color: if changed { text } else { color },
+                        line_bg: if changed {
+                            color.gamma_multiply(0.12)
+                        } else {
+                            Color32::TRANSPARENT
+                        },
+                        hl: hl[li].map(|(s, e)| (s + 1, e + 1)),
+                        hl_bg: color.gamma_multiply(0.35),
+                        prefix: 1,
+                        prefix_color: color,
+                        lang,
+                    };
+                    let mut job = line_job(ui, &format!("{prefix}{}", l.content), &st);
                     if selected {
                         job.sections
                             .iter_mut()
@@ -351,7 +446,7 @@ pub(crate) fn diff_panel(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mu
             .id_salt(("df", f.path(), id))
             .default_open(true)
             .show(ui, |ui| {
-                file_diff(ui, v, id, f, staging, cmds);
+                file_diff(ui, v, id, &key, f, staging, cmds);
             });
     }
 }
