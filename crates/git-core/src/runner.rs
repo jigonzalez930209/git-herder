@@ -39,7 +39,15 @@ impl GitCommand {
             CommandKind::Mutating => Duration::from_secs(300),
             CommandKind::Network => Duration::from_secs(600),
         };
-        Self { cwd: cwd.into(), args: Vec::new(), kind, background: true, timeout, stdin: None, env: Vec::new() }
+        Self {
+            cwd: cwd.into(),
+            args: Vec::new(),
+            kind,
+            background: true,
+            timeout,
+            stdin: None,
+            env: Vec::new(),
+        }
     }
     pub fn read(cwd: impl Into<PathBuf>) -> Self {
         Self::new(cwd, CommandKind::Read)
@@ -69,7 +77,8 @@ impl GitCommand {
         P: AsRef<Path>,
     {
         self.args.push("--".into());
-        self.args.extend(paths.into_iter().map(|p| p.as_ref().as_os_str().to_owned()));
+        self.args
+            .extend(paths.into_iter().map(|p| p.as_ref().as_os_str().to_owned()));
         self
     }
     pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
@@ -158,7 +167,10 @@ impl std::fmt::Debug for Git {
 
 impl Git {
     pub fn new(binary: GitBinary) -> Self {
-        Self { binary: Arc::new(binary), observer: None }
+        Self {
+            binary: Arc::new(binary),
+            observer: None,
+        }
     }
     /// Discover the system Git.
     pub fn discover() -> Result<Self, GitError> {
@@ -181,12 +193,15 @@ impl Git {
         }
         c.args(["-c", "color.ui=false", "-c", "core.quotepath=false"]);
         c.args(&cmd.args);
-        c.env("LC_ALL", "C").env("LANGUAGE", "C").env("GIT_PAGER", "cat").env("PAGER", "cat");
+        c.env("LC_ALL", "C")
+            .env("LANGUAGE", "C")
+            .env("GIT_PAGER", "cat")
+            .env("PAGER", "cat");
         if cmd.background {
-            c.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").env("GIT_ASKPASS", "").env(
-                "SSH_ASKPASS",
-                "",
-            );
+            c.env("GIT_TERMINAL_PROMPT", "0")
+                .env("GCM_INTERACTIVE", "never")
+                .env("GIT_ASKPASS", "")
+                .env("SSH_ASKPASS", "");
             if std::env::var_os("GIT_SSH_COMMAND").is_none() && std::env::var_os("GIT_SSH").is_none() {
                 c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=20");
             }
@@ -196,9 +211,13 @@ impl Git {
         for (k, v) in &cmd.env {
             c.env(k, v);
         }
-        c.stdin(if cmd.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        c.stdin(if cmd.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -227,7 +246,11 @@ impl Git {
             } else {
                 format!("{}\n{}", out.stderr.trim_end(), stdout)
             };
-            return Err(GitError::Failed { code: out.code, kind: classify_failure(&text), stderr: text });
+            return Err(GitError::Failed {
+                code: out.code,
+                kind: classify_failure(&text),
+                stderr: text,
+            });
         }
         Ok(out)
     }
@@ -259,7 +282,11 @@ impl Git {
             Ok(out) => {
                 record.exit_code = Some(out.code);
                 record.summary = summarize(&out.stdout, &out.stderr);
-                record.outcome = Some(if out.code == 0 { "ok".into() } else { "failed".into() });
+                record.outcome = Some(if out.code == 0 {
+                    "ok".into()
+                } else {
+                    "failed".into()
+                });
             }
             Err(e) => record.outcome = Some(e.to_string()),
         }
@@ -316,14 +343,24 @@ impl Git {
         };
         let stdout = out_thread.join().unwrap_or_default();
         let stderr = String::from_utf8_lossy(&err_thread.join().unwrap_or_default()).into_owned();
-        Ok(GitOutput { code: status.code().unwrap_or(-1), stdout, stderr, duration: start.elapsed() })
+        Ok(GitOutput {
+            code: status.code().unwrap_or(-1),
+            stdout,
+            stderr,
+            duration: start.elapsed(),
+        })
     }
 }
 
 fn summarize(stdout: &[u8], stderr: &str) -> String {
     let mut s = String::new();
     let out = String::from_utf8_lossy(&stdout[..stdout.len().min(4096)]).replace('\0', "\n");
-    for line in out.lines().chain(stderr.lines()).filter(|l| !l.trim().is_empty()).take(6) {
+    for line in out
+        .lines()
+        .chain(stderr.lines())
+        .filter(|l| !l.trim().is_empty())
+        .take(6)
+    {
         if !s.is_empty() {
             s.push('\n');
         }
@@ -346,14 +383,24 @@ mod tests {
     fn runs_and_times_out() {
         let git = Git::discover().unwrap();
         let dir = std::env::temp_dir();
-        let out = git.run(&GitCommand::read(&dir).arg("--version"), &CancelToken::new()).unwrap();
+        let out = git
+            .run(&GitCommand::read(&dir).arg("--version"), &CancelToken::new())
+            .unwrap();
         assert!(out.stdout_str().starts_with("git version"));
         // `hash-object --stdin` with a stdin that never closes would hang: use a 1 ms timeout
         // on a command that is guaranteed to take longer than that to finish its startup.
-        let slow = GitCommand::read(&dir).args(["help", "-a"]).timeout(Duration::from_nanos(1));
-        assert!(matches!(git.run(&slow, &CancelToken::new()), Err(GitError::Timeout(_)) | Ok(_)));
+        let slow = GitCommand::read(&dir)
+            .args(["help", "-a"])
+            .timeout(Duration::from_nanos(1));
+        assert!(matches!(
+            git.run(&slow, &CancelToken::new()),
+            Err(GitError::Timeout(_)) | Ok(_)
+        ));
         let cancelled = CancelToken::new();
         cancelled.cancel();
-        assert!(matches!(git.run(&GitCommand::read(&dir).arg("--version"), &cancelled), Err(GitError::Cancelled)));
+        assert!(matches!(
+            git.run(&GitCommand::read(&dir).arg("--version"), &cancelled),
+            Err(GitError::Cancelled)
+        ));
     }
 }
