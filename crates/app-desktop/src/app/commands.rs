@@ -194,6 +194,9 @@ impl App {
                 t("bulk.fetch"),
             ),
             Cmd::PullAllFf => self.bulk(GitOp::Pull(PullStrategy::FastForwardOnly), t("bulk.pull")),
+            Cmd::CancelTask(task) => {
+                self.engine.sched.cancel(task);
+            }
             Cmd::CancelBulk => {
                 if let Some(b) = self.bulk.take() {
                     for id in b.tasks {
