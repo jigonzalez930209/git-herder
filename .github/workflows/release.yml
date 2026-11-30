@@ -92,7 +92,7 @@ jobs:
           desktop-file-validate /usr/share/applications/git-herder.desktop
           tooling/packaging/smoke-test.sh "$(command -v git-herder)" linux-deb
           sudo apt-get remove -y git-herder
-          ! command -v git-herder
+          test ! -e /usr/bin/git-herder
       - name: Install test (.deb, minimal Debian)
         run: |
           docker run --rm -v "$PWD:/w" -w /w debian:stable-slim bash -euxo pipefail -c '
@@ -112,7 +112,7 @@ jobs:
             test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
             SMOKE_SHOT_DIR=/w/native-shots tooling/packaging/smoke-test.sh /usr/bin/git-herder linux-rpm-fedora
             dnf remove -y git-herder
-            ! command -v git-herder'
+            test ! -e /usr/bin/git-herder'
       - name: Run test (.AppImage, .tar.gz)
         run: |
           img=$(realpath dist/*.AppImage)
