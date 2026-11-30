@@ -15,7 +15,9 @@ pub fn parse_porcelain_v2(bytes: &[u8]) -> Result<RepoStatus, String> {
                 if p.len() != 8 {
                     return Err(format!("bad ordinary entry: {rec}"));
                 }
-                status.entries.push(entry(p[0], p[1], p[7], None, EntryKind::Ordinary)?);
+                status
+                    .entries
+                    .push(entry(p[0], p[1], p[7], None, EntryKind::Ordinary)?);
             }
             "2" => {
                 let p: Vec<&str> = rest.splitn(9, ' ').collect();
@@ -23,7 +25,11 @@ pub fn parse_porcelain_v2(bytes: &[u8]) -> Result<RepoStatus, String> {
                     return Err(format!("bad rename entry: {rec}"));
                 }
                 let orig = fields.next().map(|o| String::from_utf8_lossy(o).into_owned());
-                let kind = if p[7].starts_with('C') { EntryKind::Copied } else { EntryKind::Renamed };
+                let kind = if p[7].starts_with('C') {
+                    EntryKind::Copied
+                } else {
+                    EntryKind::Renamed
+                };
                 status.entries.push(entry(p[0], p[1], p[8], orig, kind)?);
             }
             "u" => {
@@ -31,7 +37,9 @@ pub fn parse_porcelain_v2(bytes: &[u8]) -> Result<RepoStatus, String> {
                 if p.len() != 10 {
                     return Err(format!("bad unmerged entry: {rec}"));
                 }
-                status.entries.push(entry(p[0], p[1], p[9], None, EntryKind::Unmerged)?);
+                status
+                    .entries
+                    .push(entry(p[0], p[1], p[9], None, EntryKind::Unmerged)?);
             }
             "?" => status.entries.push(FileEntry {
                 path: rest.to_owned(),
@@ -55,7 +63,13 @@ pub fn parse_porcelain_v2(bytes: &[u8]) -> Result<RepoStatus, String> {
     Ok(status)
 }
 
-fn entry(xy: &str, sub: &str, path: &str, orig: Option<String>, kind: EntryKind) -> Result<FileEntry, String> {
+fn entry(
+    xy: &str,
+    sub: &str,
+    path: &str,
+    orig: Option<String>,
+    kind: EntryKind,
+) -> Result<FileEntry, String> {
     let mut c = xy.chars();
     let (Some(index), Some(worktree)) = (c.next(), c.next()) else {
         return Err(format!("bad XY field: {xy}"));
