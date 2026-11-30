@@ -34,7 +34,15 @@ fn undo_commit_and_amend() {
     r.commit("second", &CommitOptions::default(), &c()).unwrap();
     let pre_amend = t.head();
     let id = j.begin(&r, OpKind::Amend, "amend", &heads(), &c()).unwrap();
-    r.commit("second (amended)", &CommitOptions { amend: true, ..Default::default() }, &c()).unwrap();
+    r.commit(
+        "second (amended)",
+        &CommitOptions {
+            amend: true,
+            ..Default::default()
+        },
+        &c(),
+    )
+    .unwrap();
     j.finish(id, &r, true, None, &c()).unwrap();
     assert_ne!(t.head(), pre_amend);
     j.undo(id, &r, &c()).unwrap();
@@ -48,7 +56,9 @@ fn undo_hard_reset_restores_worktree() {
     t.commit_file("a.txt", "two\n", "second");
     let before = t.head();
     t.write("a.txt", "uncommitted work\n");
-    let id = j.begin(&r, OpKind::Reset, "reset --hard", &heads(), &c()).unwrap();
+    let id = j
+        .begin(&r, OpKind::Reset, "reset --hard", &heads(), &c())
+        .unwrap();
     r.reset("HEAD~1", ResetMode::Hard, &c()).unwrap();
     j.finish(id, &r, true, None, &c()).unwrap();
     assert_eq!(t.read("a.txt"), "one\n");
@@ -69,7 +79,10 @@ fn undo_discard_restores_tracked_and_untracked() {
     assert_eq!(t.read("a.txt"), "one\n");
     assert!(!t.path().join("new dir/ñ.txt").exists());
     let backup = j.entry(id).unwrap().backup_ref.clone().unwrap();
-    assert!(r.read_ref(&backup, &c()).unwrap().is_some(), "blobs are kept reachable");
+    assert!(
+        r.read_ref(&backup, &c()).unwrap().is_some(),
+        "blobs are kept reachable"
+    );
     j.undo(id, &r, &c()).unwrap();
     assert_eq!(t.read("a.txt"), "modified\n");
     assert_eq!(t.read("new dir/ñ.txt"), "untracked\n");
@@ -84,20 +97,26 @@ fn undo_branch_delete_checkout_merge_and_stash_drop() {
     let tip = t.head();
     t.checkout("main");
     let refs = vec!["refs/heads/feature".to_owned()];
-    let id = j.begin(&r, OpKind::BranchDelete, "delete feature", &refs, &c()).unwrap();
+    let id = j
+        .begin(&r, OpKind::BranchDelete, "delete feature", &refs, &c())
+        .unwrap();
     r.delete_branch("feature", true, &c()).unwrap();
     j.finish(id, &r, true, None, &c()).unwrap();
     j.undo(id, &r, &c()).unwrap();
     assert_eq!(r.read_ref("refs/heads/feature", &c()).unwrap(), Some(tip.clone()));
     // checkout
-    let id = j.begin(&r, OpKind::Checkout, "checkout feature", &[], &c()).unwrap();
+    let id = j
+        .begin(&r, OpKind::Checkout, "checkout feature", &[], &c())
+        .unwrap();
     r.checkout("feature", &c()).unwrap();
     j.finish(id, &r, true, None, &c()).unwrap();
     j.undo(id, &r, &c()).unwrap();
     assert_eq!(r.status(&c()).unwrap().branch.as_deref(), Some("main"));
     // merge
     let before = t.head();
-    let id = j.begin(&r, OpKind::Merge, "merge feature", &heads(), &c()).unwrap();
+    let id = j
+        .begin(&r, OpKind::Merge, "merge feature", &heads(), &c())
+        .unwrap();
     r.merge("feature", MergeMode::NoFastForward, &c()).unwrap();
     j.finish(id, &r, true, None, &c()).unwrap();
     j.undo(id, &r, &c()).unwrap();
