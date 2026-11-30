@@ -316,9 +316,22 @@ impl Git {
             let _ = stdout.read_to_end(&mut buf);
             buf
         });
+        let progress = cancel.clone();
         let err_thread = std::thread::spawn(move || {
+            // Read incrementally: Git rewrites progress lines with `\r`.
             let mut buf = Vec::new();
-            let _ = stderr.read_to_end(&mut buf);
+            let mut chunk = [0u8; 4096];
+            while let Ok(n) = stderr.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                let tail = &buf[buf.len().saturating_sub(512)..];
+                let text = String::from_utf8_lossy(tail);
+                if let Some(line) = text.split(['\r', '\n']).rev().find(|l| !l.trim().is_empty()) {
+                    progress.set_progress(line);
+                }
+            }
             buf
         });
         let mut sleep = Duration::from_micros(200);
