@@ -18,6 +18,9 @@ const ROW_H: f32 = 26.0;
 const COL_HASH: f32 = 64.0;
 const COL_AUTHOR: f32 = 128.0;
 const COL_DATE: f32 = 88.0;
+/// Row widths (after the lanes) under which the author / hash columns are dropped.
+const NARROW_AUTHOR: f32 = 420.0;
+const NARROW_HASH: f32 = 280.0;
 const LANE_W: f32 = 14.0;
 const DOT_R: f32 = 4.5;
 
@@ -111,11 +114,13 @@ fn ref_badges(ui: &mut Ui, c: &Commit, hide_tags: bool, hide_remotes: bool) {
 }
 
 fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmds: &mut Vec<Cmd>) {
-    ui.horizontal(|ui| {
+    // Wraps on a narrow pane instead of widening it.
+    ui.horizontal_wrapped(|ui| {
+        let search_w = (ui.available_width() - 300.0).clamp(90.0, 170.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
                 .hint_text(t("graph.search"))
-                .desired_width(170.0),
+                .desired_width(search_w),
         );
         if focus_search {
             r.request_focus();
@@ -263,7 +268,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     let hide_tags = v.prefs.hide_tags;
     let hide_remotes = v.prefs.hide_remotes;
-    let (hide_hash, hide_author, hide_date) = (v.prefs.hide_hash, v.prefs.hide_author, v.prefs.hide_date);
+    // Narrow pane: drop the author, then the hash column (as if hidden by hand), so the
+    // rows never grow wider than the pane and push the right column off-screen.
+    let avail = ui.available_width() - graph_w;
+    let (hide_hash, hide_author, hide_date) = (
+        v.prefs.hide_hash || avail < NARROW_HASH,
+        v.prefs.hide_author || avail < NARROW_AUTHOR,
+        v.prefs.hide_date,
+    );
     let out = area.show_rows(ui, ROW_H, n, |ui, range| {
         let mut last = range.start;
         for row in range.clone() {

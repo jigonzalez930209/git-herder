@@ -85,12 +85,20 @@ pub fn reset_spacing(ui: &mut Ui) {
 /// Small uppercase section title with consistent space above it.
 pub fn section(ui: &mut Ui, title: &str) {
     ui.add_space(SECTION_GAP - ITEM_Y);
-    ui.label(
-        RichText::new(title.to_uppercase())
-            .size(11.0)
-            .strong()
-            .color(ui.visuals().weak_text_color()),
-    );
+    ui.label(section_text(ui, title));
+}
+
+/// A section title cut with "…" to the space left (headers that share a row with
+/// controls laid out first).
+pub fn section_truncated(ui: &mut Ui, title: &str) {
+    ui.add(egui::Label::new(section_text(ui, title)).truncate());
+}
+
+fn section_text(ui: &Ui, title: &str) -> RichText {
+    RichText::new(title.to_uppercase())
+        .size(11.0)
+        .strong()
+        .color(ui.visuals().weak_text_color())
 }
 
 /// Square icon-only button with a tooltip (accessible label = tooltip).

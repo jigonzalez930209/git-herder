@@ -332,4 +332,21 @@ fn appearance() {
     send(&mut h, Cmd::OpenTab(id));
     shot(&mut h, &mut results, "size-minimum");
     h.state_mut().shutdown();
+    drop(h);
+
+    // A common laptop size (and the Windows CI screen): the right column must fit.
+    let (mut h, _repo, id) = setup([1024.0, 768.0]);
+    send(&mut h, Cmd::OpenTab(id));
+    shot(&mut h, &mut results, "size-1024x768");
+    // Metrics still computing: spinner next to the controls, title not overlapped.
+    {
+        let v = h.state_mut().view(id);
+        v.analytics = None;
+        v.analytics_loading = true;
+    }
+    h.run_steps(3);
+    h.state_mut().toasts = crisol::components::Toasts::default();
+    h.run_steps(3);
+    results.add(h.try_snapshot_options("size-1024x768-metrics-loading", &options()));
+    h.state_mut().shutdown();
 }

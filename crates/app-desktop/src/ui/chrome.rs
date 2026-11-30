@@ -326,9 +326,20 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut c3 = Vec::new();
     // The panes are drawn one after another; a RefCell lets both closures reach `app`.
     let cell = std::cell::RefCell::new(&mut *app);
-    let moved = crisol::split_panes(
+    // The right column (metrics + inspector) needs ~440 pt and the graph ~340 pt; a
+    // plain ratio squeezed the inspector off-screen at 1024 px. Clamp for display only
+    // and persist only what the user drags.
+    let (right_min, graph_min) = (440.0_f32, 340.0_f32);
+    let width = ui.available_width().max(1.0);
+    // Right column: its minimum, or whatever the graph's minimum leaves (never under 45%).
+    let right = right_min.min(width - graph_min).max(width * 0.45);
+    let graph = graph_min.min(width - right);
+    let shown = left_ratio.clamp(right / width, (1.0 - graph / width).max(right / width));
+    let before = shown;
+    let mut shown = shown;
+    let mut moved = crisol::split_panes(
         ui,
-        &mut left_ratio,
+        &mut shown,
         |ui| c1 = super::graph::show(&mut cell.borrow_mut(), ui, id),
         |ui| {
             super::vsplit(
@@ -340,6 +351,10 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             );
         },
     );
+    moved &= (shown - before).abs() > f32::EPSILON;
+    if moved {
+        left_ratio = shown;
+    }
     if moved || (right_top - app.store.data.session.right_top_ratio).abs() > 0.001 {
         app.store.data.session.left_ratio = 1.0 - left_ratio;
         app.store.data.session.right_top_ratio = right_top;

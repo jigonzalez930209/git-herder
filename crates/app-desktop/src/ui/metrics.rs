@@ -34,13 +34,31 @@ fn static_chart(ui: &mut Ui, icons: &mut crisol::Icons, state: &mut PlotState, p
     }
 }
 
-fn kpi(ui: &mut Ui, value: String, label: &str) {
+/// Inner width of a KPI card (fits "23 h ago" / "last commit" and their translations).
+const KPI_W: f32 = 92.0;
+
+/// KPI cards of equal width, as many per row as fit: they never overflow the column.
+fn kpis(ui: &mut Ui, items: &[(String, &str)]) {
+    let gap = ui.spacing().item_spacing.x;
+    let card = KPI_W + 16.0 + 2.0; // inner width + margins + stroke
+    let per_row = (((ui.available_width() + gap) / (card + gap)).floor() as usize).max(1);
+    for row in items.chunks(per_row) {
+        ui.horizontal(|ui| {
+            for (value, label) in row {
+                kpi(ui, value, label);
+            }
+        });
+    }
+}
+
+fn kpi(ui: &mut Ui, value: &str, label: &str) {
     egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
+            ui.set_width(KPI_W);
             ui.vertical(|ui| {
-                ui.label(RichText::new(value).size(17.0).strong());
-                ui.label(crate::ui::muted(ui, label));
+                ui.add(egui::Label::new(RichText::new(value).size(17.0).strong()).truncate());
+                ui.add(egui::Label::new(crate::ui::muted(ui, label)).truncate());
             });
         });
 }
@@ -136,8 +154,10 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     {
         cmds.push(Cmd::Analytics(id, false));
     }
+    // Controls first (right to left), then the title in the space left: on a narrow
+    // column the title is cut with "…" instead of running under the buttons.
+    ui.add_space(crate::ui::style::SECTION_GAP - crate::ui::style::ITEM_Y);
     ui.horizontal(|ui| {
-        crate::ui::style::section(ui, t("metrics.title"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if crate::ui::style::icon_button(ui, "refresh-cw", t("metrics.recompute")) {
                 cmds.push(Cmd::Analytics(id, true));
@@ -163,6 +183,9 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             if v.analytics_loading {
                 ui.spinner();
             }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                crate::ui::style::section_truncated(ui, t("metrics.title"));
+            });
         });
     });
     if !enabled {
@@ -181,17 +204,18 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .id_salt(("metrics", id))
         .auto_shrink(false)
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                kpi(ui, a.activity.total_commits.to_string(), t("metrics.commits"));
-                kpi(ui, a.health.local_branches.to_string(), t("metrics.branches"));
-                kpi(ui, a.activity.authors.len().to_string(), t("metrics.authors"));
-                if let Some(d) = &a.disk {
-                    kpi(ui, crate::ui::bytes(d.total), t("metrics.size"));
-                }
-                if let Some(l) = a.activity.last_commit {
-                    kpi(ui, crate::ui::relative_time(l, now), t("metrics.last_commit"));
-                }
-            });
+            let mut items = vec![
+                (a.activity.total_commits.to_string(), t("metrics.commits")),
+                (a.health.local_branches.to_string(), t("metrics.branches")),
+                (a.activity.authors.len().to_string(), t("metrics.authors")),
+            ];
+            if let Some(d) = &a.disk {
+                items.push((crate::ui::bytes(d.total), t("metrics.size")));
+            }
+            if let Some(l) = a.activity.last_commit {
+                items.push((crate::ui::relative_time(l, now), t("metrics.last_commit")));
+            }
+            kpis(ui, &items);
 
             // Health alerts.
             for al in &a.health.alerts {
