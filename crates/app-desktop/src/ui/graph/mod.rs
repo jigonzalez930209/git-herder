@@ -138,6 +138,9 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
                 .checkbox(&mut v.prefs.hide_remotes, t("graph.hide_remotes"))
                 .changed();
             ui.checkbox(&mut v.prefs.hide_tags, t("graph.hide_tags"));
+            reload |= ui
+                .checkbox(&mut v.prefs.stable_colors, t("graph.stable_colors"))
+                .changed();
         });
         let branches: Vec<String> = v
             .info
