@@ -17,6 +17,7 @@ use repo_store::PullPreference;
 pub use windows::*;
 
 use crate::app::{App, Cmd, DEFAULT_SHORTCUTS, PromptKind, command_by_id};
+use crate::engine::DiffKey;
 use crate::i18n::{LANGUAGES, t, tf};
 use crate::ops::GitOp;
 
@@ -105,6 +106,9 @@ pub fn prompt_submitted(_app: &mut App, ctx: &egui::Context) -> Option<()> {
         .map(|_| ())
 }
 
+/// Most recent loaded commits offered by the palette.
+const PALETTE_COMMITS: usize = 2_000;
+
 fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
     let mut items = Vec::new();
     for p in &app.store.data.projects {
@@ -187,6 +191,33 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
                             auto_stash: false,
                         },
                     ),
+                });
+            }
+        }
+        if let Some(v) = app.views.get(&id) {
+            // Changed files of the working tree.
+            if let Some(st) = &v.status {
+                for e in &st.entries {
+                    let key = if e.kind == git_core::EntryKind::Untracked {
+                        DiffKey::Untracked(e.path.clone())
+                    } else if e.is_staged() && !e.is_unstaged() {
+                        DiffKey::Staged(e.path.clone())
+                    } else {
+                        DiffKey::Unstaged(e.path.clone())
+                    };
+                    items.push(PaletteItem {
+                        label: tf("palette.file", &[&e.path]),
+                        detail: t("palette.changed_file").to_owned(),
+                        value: Cmd::ShowFile(id, key, e.path.clone()),
+                    });
+                }
+            }
+            // Loaded commits (already in memory: no Git call while typing).
+            for c in v.commits.iter().take(PALETTE_COMMITS) {
+                items.push(PaletteItem {
+                    label: format!("{} {}", c.short(), c.summary),
+                    detail: format!("{} · {}", c.author_name, crate::ui::date(c.author_time)),
+                    value: Cmd::GoToCommit(id, c.oid.clone()),
                 });
             }
         }
