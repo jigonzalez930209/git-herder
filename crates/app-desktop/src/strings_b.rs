@@ -1,6 +1,7 @@
 // Translation table, part B: (key, English, Spanish), sorted by key. Every key here
 // sorts after every key of part A.
 pub static STRINGS_B: &[(&str, &str, &str)] = &[
+    ("graph.copy_command", "Copy as command", "Copiar como comando"),
     ("graph.copy_hash", "Copy hash", "Copiar hash"),
     ("graph.copy_message", "Copy message", "Copiar mensaje"),
     ("graph.copy_short", "Copy short hash", "Copiar hash corto"),
@@ -30,6 +31,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("graph.reset_soft", "Soft (keep staged)", "Soft (conservar preparados)"),
     ("graph.revert", "Revert", "Revertir"),
     ("graph.search", "Search message / hash / author", "Buscar mensaje / hash / autor"),
+    ("graph.stable_colors", "Stable branch colours", "Colores de rama estables"),
     ("graph.uncommitted", "Uncommitted changes ({})", "Cambios sin commit ({})"),
     ("menu.file", "File", "Archivo"),
     ("menu.help", "Help", "Ayuda"),
