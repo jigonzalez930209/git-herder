@@ -1,0 +1,309 @@
+//! Modal overlays: command palette / quick open, confirmations, name prompts, clone,
+//! settings, shortcuts reference, about, maintenance previews, bulk progress and the
+//! safe-close prompt.
+mod forms;
+#[allow(unused_imports)]
+pub use forms::*;
+mod windows;
+use crisol::egui::{self, Key, Modifiers, RichText, Ui};
+use crisol::{
+    ConfirmPrompt, NamePrompt, PaletteItem, PaletteLabels, PromptAction, SettingsDialog, ThemeId,
+    settings_row, settings_section, settings_switch, show_confirm_prompt, show_name_prompt, show_palette,
+    show_progress, show_settings_dialog,
+};
+use git_core::ResetMode;
+use repo_store::PullPreference;
+#[allow(unused_imports)]
+pub use windows::*;
+
+use crate::app::{App, Cmd, DEFAULT_SHORTCUTS, PromptKind, command_by_id};
+use crate::i18n::{LANGUAGES, t, tf};
+use crate::ops::GitOp;
+
+/// Parse a chord like `Ctrl+Shift+P`, `F5` or `Ctrl+,`.
+pub fn parse_chord(chord: &str) -> Option<(Modifiers, Key)> {
+    let mut mods = Modifiers::NONE;
+    let parts: Vec<&str> = if let Some(head) = chord.strip_suffix("++") {
+        let mut p: Vec<&str> = head.split('+').filter(|s| !s.is_empty()).collect();
+        p.push("+");
+        p
+    } else {
+        chord.split('+').collect()
+    };
+    let (key, modifiers) = parts.split_last()?;
+    for m in modifiers {
+        match m.trim().to_ascii_lowercase().as_str() {
+            "ctrl" | "cmd" | "command" => mods |= Modifiers::COMMAND,
+            "shift" => mods |= Modifiers::SHIFT,
+            "alt" | "option" => mods |= Modifiers::ALT,
+            _ => return None,
+        }
+    }
+    let key = match key.trim() {
+        "," => Key::Comma,
+        "=" => Key::Equals,
+        "-" => Key::Minus,
+        "+" => Key::Plus,
+        "." => Key::Period,
+        "/" => Key::Slash,
+        k => Key::from_name(k).or_else(|| Key::from_name(&k.to_ascii_uppercase()))?,
+    };
+    Some((mods, key))
+}
+
+/// Title and message for a destructive (or protected) operation.
+pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
+    if protected_push {
+        return (
+            t("confirm.protected_title").to_owned(),
+            tf("confirm.protected_body", &[&op.label()]),
+        );
+    }
+    let body = match op {
+        GitOp::Discard { tracked, untracked } => tf("confirm.discard", &[&(tracked.len() + untracked.len())]),
+        GitOp::DiscardLines { .. } => t("confirm.discard_lines").to_owned(),
+        GitOp::Reset {
+            rev,
+            mode: ResetMode::Hard,
+        } => tf("confirm.reset_hard", &[&short(rev)]),
+        GitOp::DeleteBranch { name, force } => tf(
+            if *force {
+                "confirm.delete_branch_force"
+            } else {
+                "confirm.delete_branch"
+            },
+            &[name],
+        ),
+        GitOp::DeleteRemoteBranch { remote, branch } => {
+            tf("confirm.delete_remote_branch", &[&format!("{remote}/{branch}")])
+        }
+        GitOp::StashDrop { index } => tf("confirm.stash_drop", &[index]),
+        GitOp::Push {
+            force_with_lease: true,
+            ..
+        } => t("confirm.force_push").to_owned(),
+        _ => tf("confirm.generic", &[&op.label()]),
+    };
+    (op.label(), format!("{body}\n\n{}", t("confirm.undo_hint")))
+}
+
+fn short(rev: &str) -> &str {
+    if rev.len() == 40 || rev.len() == 64 {
+        &rev[..7]
+    } else {
+        rev
+    }
+}
+
+const SUBMIT_ID: &str = "git-herder-prompt-submit";
+
+/// True once after the name prompt was confirmed this frame.
+pub fn prompt_submitted(_app: &mut App, ctx: &egui::Context) -> Option<()> {
+    let id = egui::Id::unique(SUBMIT_ID);
+    ctx.data_mut(|d| d.remove_temp::<bool>(id))
+        .filter(|b| *b)
+        .map(|_| ())
+}
+
+fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
+    let mut items = Vec::new();
+    for p in &app.store.data.projects {
+        items.push(PaletteItem {
+            label: p.name.clone(),
+            detail: p.path.display().to_string(),
+            value: Cmd::OpenTab(p.id),
+        });
+    }
+    if app.quick_open {
+        return items;
+    }
+    for (id, chord) in DEFAULT_SHORTCUTS {
+        if let Some(cmd) = command_by_id(id) {
+            items.push(PaletteItem {
+                label: format!("> {}", t(&format!("cmd.{id}"))),
+                detail: (*chord).into(),
+                value: cmd,
+            });
+        }
+    }
+    if let Some(id) = app.active().filter(|i| *i != crate::app::DASHBOARD) {
+        let extra: [(&str, Cmd); 8] = [
+            (
+                "cmd.fetch",
+                Cmd::Git(
+                    id,
+                    GitOp::Fetch {
+                        remote: None,
+                        prune: false,
+                    },
+                ),
+            ),
+            ("cmd.pull", Cmd::Git(id, GitOp::Pull(app.pull_strategy(id)))),
+            (
+                "cmd.push",
+                Cmd::Git(
+                    id,
+                    GitOp::Push {
+                        remote: None,
+                        branch: None,
+                        set_upstream: false,
+                        force_with_lease: false,
+                        tags: false,
+                    },
+                ),
+            ),
+            ("cmd.stage_all", Cmd::Git(id, GitOp::StageAll)),
+            ("cmd.new_branch", Cmd::BranchPrompt(id, None)),
+            (
+                "cmd.stash",
+                Cmd::Git(
+                    id,
+                    GitOp::StashPush {
+                        message: None,
+                        include_untracked: true,
+                        paths: Vec::new(),
+                    },
+                ),
+            ),
+            ("cmd.undo", Cmd::UndoLast(id)),
+            ("cmd.terminal", Cmd::NewTerminal(id)),
+        ];
+        for (k, c) in extra {
+            items.push(PaletteItem {
+                label: format!("> {}", t(k)),
+                detail: String::new(),
+                value: c,
+            });
+        }
+        if let Some(info) = app.views.get(&id).and_then(|v| v.info.as_ref()) {
+            for b in info.branches.iter().filter(|b| !b.is_remote && !b.is_head) {
+                items.push(PaletteItem {
+                    label: tf("palette.checkout", &[&b.name]),
+                    detail: b.subject.clone(),
+                    value: Cmd::Git(
+                        id,
+                        GitOp::Checkout {
+                            target: b.name.clone(),
+                            auto_stash: false,
+                        },
+                    ),
+                });
+            }
+        }
+    }
+    items
+}
+
+/// Draw every open overlay; returns the commands they produced.
+pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
+    let ctx = ui.ctx().clone();
+    let mut cmds = Vec::new();
+
+    if app.palette.open {
+        let items = palette_items(app);
+        let title = if app.quick_open {
+            t("palette.quick_title")
+        } else {
+            t("palette.title")
+        };
+        let labels = PaletteLabels {
+            title,
+            hint: t("palette.hint"),
+            empty: t("palette.empty"),
+            close: t("common.close"),
+        };
+        if let Some(c) = show_palette(&ctx, &mut app.palette, labels, &items) {
+            cmds.push(c);
+        }
+        if !app.palette.open {
+            app.quick_open = false;
+        }
+    }
+
+    if let Some(c) = &app.confirm {
+        let p = ConfirmPrompt {
+            title: &c.title,
+            message: &c.message,
+            confirm: t("common.confirm"),
+            cancel: t("common.cancel"),
+            danger: c.op.is_destructive(),
+        };
+        match show_confirm_prompt(&ctx, &p) {
+            Some(PromptAction::Submit) => {
+                let c = app.confirm.take().expect("confirm present");
+                cmds.push(Cmd::GitConfirmed(c.repo, c.op));
+            }
+            Some(PromptAction::Cancel) => app.confirm = None,
+            _ => {}
+        }
+    }
+
+    name_prompt(app, &ctx);
+    clone_dialog(app, &ctx, &mut cmds);
+    settings(app, &ctx, &mut cmds);
+    shortcuts(app, &ctx);
+    about(app, &ctx);
+    previews(app, &ctx, &mut cmds);
+
+    if let Some(b) = &app.bulk {
+        let progress = if b.total == 0 {
+            1.0
+        } else {
+            b.done as f32 / b.total as f32
+        };
+        let detail = tf("bulk.progress", &[&b.done, &b.total, &b.failed.len()]);
+        if show_progress(&ctx, &b.label, &detail, progress, t("common.cancel")) {
+            cmds.push(Cmd::CancelBulk);
+        }
+    }
+
+    if app.close_prompt {
+        let mut open = true;
+        match crisol::show_choice_window(
+            &ctx,
+            t("close.title"),
+            t("close.body"),
+            &[t("close.quit_anyway"), t("common.cancel")],
+            &mut open,
+        ) {
+            Some(0) => {
+                app.close_prompt = false;
+                app.close_guard.allow_close(&ctx);
+            }
+            Some(_) => {
+                app.close_prompt = false;
+                app.close_guard.reset();
+            }
+            None if !open => app.close_prompt = false,
+            None => {}
+        }
+    }
+    cmds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chords_parse() {
+        assert_eq!(
+            parse_chord("Ctrl+Shift+P"),
+            Some((Modifiers::COMMAND | Modifiers::SHIFT, Key::P))
+        );
+        assert_eq!(parse_chord("F5"), Some((Modifiers::NONE, Key::F5)));
+        assert_eq!(parse_chord("Ctrl+,"), Some((Modifiers::COMMAND, Key::Comma)));
+        assert_eq!(parse_chord("Ctrl+Tab"), Some((Modifiers::COMMAND, Key::Tab)));
+        assert_eq!(parse_chord("Hyper+X"), None);
+        for (_, c) in DEFAULT_SHORTCUTS {
+            assert!(parse_chord(c).is_some(), "{c}");
+        }
+    }
+
+    #[test]
+    fn clone_names() {
+        assert_eq!(repo_name_from_url("git@github.com:org/repo.git"), "repo");
+        assert_eq!(repo_name_from_url("https://x.org/a/b/"), "b");
+        assert_eq!(repo_name_from_url("srv:proj"), "proj");
+    }
+}
