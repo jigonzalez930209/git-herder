@@ -5,6 +5,7 @@ pub mod console;
 pub mod dashboard;
 pub mod dialogs;
 pub mod graph;
+pub mod highlight;
 pub mod inspector;
 pub mod metrics;
 pub mod sidebar;
