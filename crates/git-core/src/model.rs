@@ -53,10 +53,16 @@ pub struct FileEntry {
 
 impl FileEntry {
     pub fn is_staged(&self) -> bool {
-        matches!(self.kind, EntryKind::Ordinary | EntryKind::Renamed | EntryKind::Copied) && self.index != '.'
+        matches!(
+            self.kind,
+            EntryKind::Ordinary | EntryKind::Renamed | EntryKind::Copied
+        ) && self.index != '.'
     }
     pub fn is_unstaged(&self) -> bool {
-        matches!(self.kind, EntryKind::Ordinary | EntryKind::Renamed | EntryKind::Copied) && self.worktree != '.'
+        matches!(
+            self.kind,
+            EntryKind::Ordinary | EntryKind::Renamed | EntryKind::Copied
+        ) && self.worktree != '.'
     }
     pub fn is_untracked(&self) -> bool {
         self.kind == EntryKind::Untracked
@@ -138,7 +144,11 @@ impl RefLabel {
         match self {
             RefLabel::Head => "HEAD",
             RefLabel::Stash => "stash",
-            RefLabel::HeadBranch(n) | RefLabel::Local(n) | RefLabel::Remote(n) | RefLabel::Tag(n) | RefLabel::Other(n) => n,
+            RefLabel::HeadBranch(n)
+            | RefLabel::Local(n)
+            | RefLabel::Remote(n)
+            | RefLabel::Tag(n)
+            | RefLabel::Other(n) => n,
         }
     }
 }
