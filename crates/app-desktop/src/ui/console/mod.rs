@@ -205,13 +205,13 @@ fn terminal_tab(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 p.current = i;
             }
         }
-        if ui.small_button("+").on_hover_text(t("console.new")).clicked() {
+        if crate::ui::style::icon_button(ui, "plus", t("console.new")) {
             cmds.push(Cmd::NewTerminal(id));
         }
-        if ui.small_button("⊞").on_hover_text(t("console.split")).clicked() {
+        if crate::ui::style::icon_button(ui, "columns-2", t("console.split")) {
             cmds.push(Cmd::SplitTerminal(id));
         }
-        if ui.small_button("⟳").on_hover_text(t("console.restart")).clicked() {
+        if crate::ui::style::icon_button(ui, "refresh-cw", t("console.restart")) {
             cmds.push(Cmd::RestartTerminal(id));
         }
         ui.add(
@@ -382,6 +382,10 @@ fn operations_tab(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
 
 /// The whole bottom panel.
 pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
+    crate::ui::style::panel(ui, |ui| show_inner(app, ui))
+}
+
+fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     ui.horizontal(|ui| {
         for (tab, key) in [
@@ -394,7 +398,7 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("✖").on_hover_text(t("console.hide")).clicked() {
+            if crate::ui::style::icon_button(ui, "x", t("console.hide")) {
                 cmds.push(Cmd::ToggleConsole);
             }
         });
