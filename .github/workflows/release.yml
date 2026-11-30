@@ -34,7 +34,9 @@ env:
 jobs:
   linux:
     name: Linux (.deb, .rpm, .AppImage, .tar.gz)
-    runs-on: ubuntu-latest
+    # The oldest supported Ubuntu: binaries need the glibc they were linked against
+    # (2.35 here), so building on the newest image breaks older and stable distros.
+    runs-on: ubuntu-22.04
     env:
       SMOKE_SHOT_DIR: ${{ github.workspace }}/native-shots
     steps:

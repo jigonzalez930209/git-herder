@@ -61,7 +61,7 @@ name = "git-herder"
 section = "devel"
 # Windowing and OpenGL are loaded at runtime (dlopen), so they are not found by
 # shlibdeps: name them, or the window fails to open on a minimal system.
-depends = "git (>= 1:2.36), libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, libx11-6, libxcursor1, libxrandr2, libxi6"
+depends = "$auto, git (>= 1:2.36), libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, libx11-6, libxcursor1, libxrandr2, libxi6"
 assets = [
     ["target/release/git-herder", "usr/bin/", "755"],
     ["../../packaging/linux/git-herder.desktop", "usr/share/applications/", "644"],
