@@ -1,0 +1,242 @@
+//! Visual tokens shared by every view: spacing, panel margins, icon buttons and the
+//! single badge used for branches, tags and states. Values sit on a 4 px grid.
+use std::cell::RefCell;
+
+use crisol::Icons;
+use crisol::egui::{self, Color32, FontId, Margin, Rect, Response, RichText, Sense, Stroke, Ui, Vec2};
+
+/// Outer padding of every panel.
+pub const PANEL_X: i8 = 12;
+pub const PANEL_Y: i8 = 10;
+/// Space between unrelated groups inside a panel.
+pub const SECTION_GAP: f32 = 12.0;
+/// Space between widgets in a row.
+pub const ITEM_X: f32 = 8.0;
+pub const ITEM_Y: f32 = 6.0;
+/// Icon sizes.
+pub const ICON: f32 = 14.0;
+pub const ICON_SMALL: f32 = 12.0;
+/// Badge metrics.
+const BADGE_H: f32 = 18.0;
+const BADGE_PAD_X: f32 = 6.0;
+const BADGE_ICON_GAP: f32 = 4.0;
+const BADGE_RADIUS: f32 = 4.0;
+
+thread_local! {
+    /// Lucide/UI icon textures for the shared widgets (the UI runs on one thread).
+    static ICONS: RefCell<Icons> = RefCell::new(Icons::new());
+}
+
+fn with_icons<R>(f: impl FnOnce(&mut Icons) -> R) -> R {
+    ICONS.with(|i| f(&mut i.borrow_mut()))
+}
+
+/// Apply the spacing tokens (idempotent; cheap to call every frame).
+pub fn apply(ctx: &egui::Context) {
+    let want = Vec2::new(ITEM_X, ITEM_Y);
+    let st = ctx.style_of(ctx.theme());
+    if st.spacing.item_spacing == want && st.visuals.widgets.inactive.expansion == 0.0 {
+        return;
+    }
+    ctx.all_styles_mut(|s| {
+        let sp = &mut s.spacing;
+        sp.item_spacing = want;
+        sp.button_padding = Vec2::new(10.0, 4.0);
+        sp.interact_size.y = 24.0;
+        sp.icon_spacing = 6.0;
+        sp.indent = 16.0;
+        sp.window_margin = Margin::same(16);
+        sp.menu_margin = Margin::same(6);
+        sp.combo_height = 280.0;
+        sp.scroll.bar_width = 8.0;
+        // Widgets must not grow outside their rect, or neighbours visually touch.
+        let w = &mut s.visuals.widgets;
+        for v in [
+            &mut w.noninteractive,
+            &mut w.inactive,
+            &mut w.hovered,
+            &mut w.active,
+            &mut w.open,
+        ] {
+            v.expansion = 0.0;
+        }
+    });
+}
+
+/// A panel body with the standard outer padding.
+/// Also restores the spacing tokens: crisol's `split_panes` zeroes `item_spacing.x`.
+pub fn panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    reset_spacing(ui);
+    egui::Frame::new()
+        .inner_margin(Margin::symmetric(PANEL_X, PANEL_Y))
+        .show(ui, add)
+        .inner
+}
+
+/// Restore the spacing tokens on this `Ui` (containers may have overridden them).
+pub fn reset_spacing(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing = Vec2::new(ITEM_X, ITEM_Y);
+}
+
+/// Small uppercase section title with consistent space above it.
+pub fn section(ui: &mut Ui, title: &str) {
+    ui.add_space(SECTION_GAP - ITEM_Y);
+    ui.label(
+        RichText::new(title.to_uppercase())
+            .size(11.0)
+            .strong()
+            .color(ui.visuals().weak_text_color()),
+    );
+}
+
+/// Square icon-only button with a tooltip (accessible label = tooltip).
+pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> bool {
+    with_icons(|icons| crisol::small_button(ui, icons, icon, tooltip))
+}
+
+/// Button with a leading icon and a text label.
+pub fn icon_text_button(ui: &mut Ui, icon: &str, text: &str) -> Response {
+    let color = ui.visuals().text_color();
+    match with_icons(|icons| icons.texture_sized(ui.ctx(), icon, ICON)) {
+        Some(tex) => ui.add(egui::Button::image_and_text(
+            egui::Image::new(&tex)
+                .fit_to_exact_size(Vec2::splat(ICON))
+                .tint(color),
+            text,
+        )),
+        None => ui.button(text),
+    }
+}
+
+/// Icon + text label (non-interactive), vertically centred.
+pub fn icon_label(ui: &mut Ui, icon: &str, text: impl Into<egui::WidgetText>) -> Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = BADGE_ICON_GAP + 2.0;
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
+        with_icons(|icons| icons.paint(ui, icon, r.center(), ICON, ui.visuals().weak_text_color()));
+        ui.label(text)
+    })
+    .inner
+}
+
+/// Readable text colour on `fill`.
+pub fn on(fill: Color32) -> Color32 {
+    let l = 0.299 * fill.r() as f32 + 0.587 * fill.g() as f32 + 0.114 * fill.b() as f32;
+    if l > 150.0 {
+        Color32::from_rgb(20, 20, 24)
+    } else {
+        Color32::WHITE
+    }
+}
+
+/// Badge style.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BadgeKind {
+    /// Solid fill (local branches, HEAD).
+    Solid,
+    /// Tinted background with coloured text (tags, states).
+    Soft,
+    /// Outline only (remote branches, stash).
+    Outline,
+}
+
+/// The one badge of the app: fixed height, icon + text, never colour-only.
+pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: BadgeKind) -> Response {
+    let font = FontId::proportional(11.0);
+    let (fg, bg, stroke) = match kind {
+        BadgeKind::Solid => (on(color), color, Stroke::NONE),
+        BadgeKind::Soft => (
+            color,
+            color.gamma_multiply(0.18),
+            Stroke::new(1.0, color.gamma_multiply(0.45)),
+        ),
+        BadgeKind::Outline => (color, Color32::TRANSPARENT, Stroke::new(1.0, color)),
+    };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
+    let icon_w = if icon.is_some() {
+        ICON_SMALL + BADGE_ICON_GAP
+    } else {
+        0.0
+    };
+    let size = Vec2::new((BADGE_PAD_X * 2.0 + icon_w + galley.size().x).round(), BADGE_H);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let rect = Rect::from_min_size(rect.min.round(), rect.size());
+    ui.painter()
+        .rect(rect, BADGE_RADIUS, bg, stroke, egui::StrokeKind::Inside);
+    let mut x = rect.left() + BADGE_PAD_X;
+    if let Some(icon) = icon {
+        with_icons(|icons| {
+            icons.paint(
+                ui,
+                icon,
+                egui::pos2(x + ICON_SMALL / 2.0, rect.center().y),
+                ICON_SMALL,
+                fg,
+            )
+        });
+        x += ICON_SMALL + BADGE_ICON_GAP;
+    }
+    let y = (rect.center().y - galley.size().y / 2.0).round();
+    ui.painter().galley(egui::pos2(x, y), galley, fg);
+    resp
+}
+
+/// A fixed-width right-aligned text cell (tables, graph columns).
+pub fn cell(ui: &mut Ui, width: f32, text: RichText) {
+    let h = ui.spacing().interact_size.y;
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            ui.add(egui::Label::new(text).truncate());
+        },
+    );
+}
+
+/// Horizontal strip that never wraps: scrolls sideways when narrower than its content.
+pub fn strip<R>(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let salt = ui.make_persistent_id(id);
+    egui::ScrollArea::horizontal()
+        .id_salt(salt)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(add).inner)
+        .inner
+}
+
+fn icon_image(ui: &Ui, icon: &str, color: Color32) -> Option<egui::Image<'static>> {
+    let tex = with_icons(|icons| icons.texture_sized(ui.ctx(), icon, ICON))?;
+    Some(
+        egui::Image::new(&tex)
+            .fit_to_exact_size(Vec2::splat(ICON))
+            .tint(color),
+    )
+}
+
+/// A tab / toggle with a leading icon.
+pub fn icon_tab(ui: &mut Ui, icon: &str, text: &str, selected: bool) -> Response {
+    let color = if selected {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().text_color()
+    };
+    match icon_image(ui, icon, color) {
+        Some(img) => ui.add(egui::Button::selectable(selected, (img, text))),
+        None => ui.selectable_label(selected, text),
+    }
+}
+
+/// Icon button that opens a menu.
+pub fn icon_menu(ui: &mut Ui, icon: &str, tooltip: &str, add: impl FnOnce(&mut Ui)) {
+    let color = ui.visuals().text_color();
+    let resp = match icon_image(ui, icon, color) {
+        Some(img) => ui.add(egui::Button::image(img)),
+        None => ui.button("…"),
+    }
+    .on_hover_text(tooltip);
+    egui::Popup::menu(&resp).show(add);
+}
