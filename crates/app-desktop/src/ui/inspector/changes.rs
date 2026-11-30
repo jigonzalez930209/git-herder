@@ -229,67 +229,76 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
     ui.horizontal(|ui| {
         ui.toggle_value(&mut v.tree_view, t("changes.tree"));
     });
+    // Flatten the four sections into fixed-height rows and draw only the visible ones:
+    // a working tree with thousands of changed files stays at frame budget.
+    enum Row<'a> {
+        Header(&'static str, &'a [FileEntry], ListKind),
+        Dir(String),
+        File(&'a FileEntry, ListKind),
+    }
+    let pick = |f: &dyn Fn(&FileEntry) -> bool| -> Vec<FileEntry> {
+        s.entries.iter().filter(|e| f(e)).cloned().collect()
+    };
+    let is_conflict = |e: &FileEntry| e.index == 'U' || e.worktree == 'U';
+    let conflicted = pick(&|e| is_conflict(e));
+    let staged = pick(&|e| e.is_staged() && !is_conflict(e));
+    let unstaged = pick(&|e| e.is_unstaged() && !is_conflict(e));
+    let untracked = pick(&|e| e.kind == git_core::EntryKind::Untracked);
+    let mut rows: Vec<Row> = Vec::new();
+    for (title, list, kind) in [
+        ("changes.conflicts", &conflicted, ListKind::Unstaged),
+        ("changes.staged", &staged, ListKind::Staged),
+        ("changes.unstaged", &unstaged, ListKind::Unstaged),
+        ("changes.untracked", &untracked, ListKind::Untracked),
+    ] {
+        if list.is_empty() {
+            continue;
+        }
+        rows.push(Row::Header(title, list, kind));
+        let mut last_dir = None;
+        for e in list.iter() {
+            if v.tree_view {
+                let dir = e.path.rsplit_once('/').map(|x| x.0).unwrap_or("").to_owned();
+                if last_dir.as_ref() != Some(&dir) {
+                    rows.push(Row::Dir(dir.clone()));
+                    last_dir = Some(dir);
+                }
+            }
+            rows.push(Row::File(e, kind));
+        }
+    }
+    let row_h = ui.spacing().interact_size.y;
     let half = ui.available_height() * 0.45;
+    let mut lc = ListCtx {
+        id,
+        root: &root,
+        cmds,
+    };
     egui::ScrollArea::vertical()
         .id_salt(("changes", id))
         .max_height(half)
         .auto_shrink([false, true])
-        .show(ui, |ui| {
-            let conflicted: Vec<FileEntry> = s
-                .entries
-                .iter()
-                .filter(|e| e.index == 'U' || e.worktree == 'U')
-                .cloned()
-                .collect();
-            let staged: Vec<FileEntry> = s
-                .entries
-                .iter()
-                .filter(|e| e.is_staged() && !conflicted.contains(e))
-                .cloned()
-                .collect();
-            let unstaged: Vec<FileEntry> = s
-                .entries
-                .iter()
-                .filter(|e| e.is_unstaged() && !conflicted.contains(e))
-                .cloned()
-                .collect();
-            let untracked: Vec<FileEntry> = s
-                .entries
-                .iter()
-                .filter(|e| e.kind == git_core::EntryKind::Untracked)
-                .cloned()
-                .collect();
-            let mut lc = ListCtx {
-                id,
-                root: &root,
-                cmds,
-            };
-            file_list(
-                ui,
-                v,
-                &mut lc,
-                t("changes.conflicts"),
-                &conflicted,
-                ListKind::Unstaged,
-            );
-            file_list(ui, v, &mut lc, t("changes.staged"), &staged, ListKind::Staged);
-            file_list(
-                ui,
-                v,
-                &mut lc,
-                t("changes.unstaged"),
-                &unstaged,
-                ListKind::Unstaged,
-            );
-            file_list(
-                ui,
-                v,
-                &mut lc,
-                t("changes.untracked"),
-                &untracked,
-                ListKind::Untracked,
-            );
+        .show_rows(ui, row_h, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                let size = egui::vec2(ui.available_width(), row_h);
+                ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_height(row_h);
+                    match row {
+                        Row::Header(title, list, kind) => section_header(ui, &mut lc, t(title), list, *kind),
+                        Row::Dir(dir) => {
+                            let d = if dir.is_empty() {
+                                "./".to_owned()
+                            } else {
+                                format!("{dir}/")
+                            };
+                            ui.label(crate::ui::muted(ui, d));
+                        }
+                        Row::File(e, kind) => file_row(ui, v, &mut lc, e, *kind),
+                    }
+                });
+            }
         });
+    let cmds = lc.cmds;
     commit_box(ui, v, id, conventional, signoff, cmds);
     ui.separator();
     egui::ScrollArea::both()
