@@ -24,7 +24,11 @@ pub struct LogQuery {
 
 impl LogQuery {
     pub fn page(skip: usize, limit: usize) -> Self {
-        Self { skip, limit, ..Default::default() }
+        Self {
+            skip,
+            limit,
+            ..Default::default()
+        }
     }
 
     /// Arguments after `git`.
@@ -112,11 +116,15 @@ pub fn parse_decorations(d: &str) -> Vec<RefLabel> {
     let mut v = Vec::new();
     for part in d.split(", ").filter(|p| !p.is_empty()) {
         if let Some(b) = part.strip_prefix("HEAD -> ") {
-            v.push(RefLabel::HeadBranch(b.strip_prefix("refs/heads/").unwrap_or(b).to_owned()));
+            v.push(RefLabel::HeadBranch(
+                b.strip_prefix("refs/heads/").unwrap_or(b).to_owned(),
+            ));
         } else if part == "HEAD" {
             v.push(RefLabel::Head);
         } else if let Some(t) = part.strip_prefix("tag: ") {
-            v.push(RefLabel::Tag(t.strip_prefix("refs/tags/").unwrap_or(t).to_owned()));
+            v.push(RefLabel::Tag(
+                t.strip_prefix("refs/tags/").unwrap_or(t).to_owned(),
+            ));
         } else if let Some(b) = part.strip_prefix("refs/heads/") {
             v.push(RefLabel::Local(b.to_owned()));
         } else if let Some(r) = part.strip_prefix("refs/remotes/") {
@@ -143,13 +151,20 @@ mod tests {
         assert_eq!(c[0].parents, vec!["bbb", "ccc"]);
         assert_eq!(
             c[0].refs,
-            vec![RefLabel::HeadBranch("main".into()), RefLabel::Remote("origin/main".into()), RefLabel::Tag("v1".into())]
+            vec![
+                RefLabel::HeadBranch("main".into()),
+                RefLabel::Remote("origin/main".into()),
+                RefLabel::Tag("v1".into())
+            ]
         );
         assert!(c[1].parents.is_empty() && c[1].refs.is_empty());
     }
     #[test]
     fn query_args() {
-        let q = LogQuery { first_parent: true, ..LogQuery::page(500, 500) };
+        let q = LogQuery {
+            first_parent: true,
+            ..LogQuery::page(500, 500)
+        };
         let a = q.args();
         assert!(a.contains(&"--skip=500".to_owned()) && a.contains(&"--first-parent".to_owned()));
         let all = a.iter().position(|x| x == "--all").unwrap();
