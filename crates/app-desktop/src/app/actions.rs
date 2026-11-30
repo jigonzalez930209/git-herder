@@ -1,0 +1,121 @@
+//! Actions shared by several commands: adding repositories, diffs, selection, running operations.
+use super::*;
+
+impl App {
+    pub(crate) fn add_path(&mut self, p: &Path) {
+        if let Some(existing) = self.store.find_by_path(p).map(|x| x.id) {
+            self.activate(existing);
+            return;
+        }
+        match self.store.add_project(p) {
+            Ok(id) => {
+                self.watcher.watch(id, p);
+                self.activate(id);
+                self.toasts.success(tf("toast.added", &[&p.display()]));
+            }
+            Err(repo_store::StoreError::NotARepository(_)) => {
+                // Maybe a subdirectory of a repository: resolve its top level.
+                self.engine.discover(0, p.to_path_buf());
+            }
+            Err(e) => self.toast_err(e.to_string()),
+        }
+    }
+
+    pub(crate) fn load_diff(&mut self, id: ProjectId, key: DiffKey) {
+        let Some(path) = self.path_of(id) else { return };
+        let ws = self.view(id).ignore_ws;
+        let v = self.view(id);
+        v.diff_loading = true;
+        v.line_sel.clear();
+        self.engine.load_diff(id, &path, key, ws);
+    }
+
+    pub(crate) fn select_commit(&mut self, id: ProjectId, oid: String) {
+        let Some(path) = self.path_of(id) else { return };
+        let v = self.view(id);
+        v.selected = Some(oid.clone());
+        if oid == WORKTREE_ROW {
+            v.tab = InspectorTab::Changes;
+            return;
+        }
+        v.tab = InspectorTab::Commit;
+        if let Some(cmp) = v.compare.clone() {
+            self.engine
+                .load_diff(id, &path, DiffKey::Compare(cmp, Some(oid.clone())), false);
+        } else {
+            self.engine.load_details(id, &path, oid.clone());
+            self.engine.load_diff(id, &path, DiffKey::Commit(oid), false);
+        }
+    }
+
+    /// Ask for confirmation for destructive ops and pushes to protected branches.
+    pub(crate) fn request_op(&mut self, id: ProjectId, op: GitOp) {
+        let protected_push = match &op {
+            GitOp::Push { branch, .. } => {
+                let b = branch.clone().or_else(|| {
+                    self.views
+                        .get(&id)
+                        .and_then(|v| v.status.as_ref())
+                        .and_then(|s| s.branch.clone())
+                });
+                b.is_some_and(|b| self.store.data.settings.is_protected(&b))
+            }
+            _ => false,
+        };
+        if op.is_destructive() || protected_push {
+            let (title, message) = ui::dialogs::confirm_text(&op, protected_push);
+            self.confirm = Some(PendingConfirm {
+                repo: id,
+                op,
+                title,
+                message,
+            });
+        } else {
+            self.run_op(id, op);
+        }
+    }
+
+    pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {
+        let Some(path) = self.path_of(id) else { return };
+        if matches!(op, GitOp::Commit { .. }) {
+            self.view(id).commit_box.warnings.clear();
+        }
+        if self.engine.run(id, &path, op).is_some() {
+            self.view(id).running_ops += 1;
+        }
+    }
+
+    pub(crate) fn bulk(&mut self, op: GitOp, label: &str) {
+        let ids = self.store.data.sorted_ids();
+        let mut b = BulkState {
+            label: label.to_owned(),
+            ..Default::default()
+        };
+        for id in ids {
+            if let Some(path) = self.path_of(id)
+                && path.exists()
+                && let Some(task) = self.engine.run_background(id, &path, op.clone())
+            {
+                b.tasks.push(task);
+                b.total += 1;
+            }
+        }
+        if b.total > 0 {
+            self.bulk = Some(b);
+        }
+    }
+
+    pub fn apply_settings(&mut self, ctx: &egui::Context, s: Settings) {
+        crate::i18n::set_language(&s.language);
+        self.theme.set_follow_system(ctx, s.follow_system_theme);
+        self.theme.set_requested(ctx, ThemeId::from_setting(&s.theme));
+        self.theme.set_reduced_motion(ctx, s.reduced_motion);
+        ctx.set_zoom_factor(s.ui_scale.clamp(0.5, 3.0));
+        self.watcher.debounce = Duration::from_millis(s.watcher_debounce_ms);
+        self.engine.analytics_max_commits = s.analytics_max_commits;
+        self.store.data.settings = s;
+        self.keymap = default_keymap();
+        self.apply_keybinding_overrides();
+        self.store.mark_dirty();
+    }
+}
