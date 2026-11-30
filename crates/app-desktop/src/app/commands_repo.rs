@@ -241,6 +241,12 @@ impl App {
                 }
             }
             Cmd::LoadDiff(id, key) => self.load_diff(id, key),
+            Cmd::LoadImages(id, key, file) => {
+                if let Some(path) = self.path_of(id) {
+                    self.view(id).images_loading = Some(file.clone());
+                    self.engine.load_images(id, &path, key, file);
+                }
+            }
             Cmd::LoadBlame(id, f) => {
                 if let Some(path) = self.path_of(id) {
                     self.view(id).tab = InspectorTab::File;
