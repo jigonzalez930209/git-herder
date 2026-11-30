@@ -1,6 +1,8 @@
 //! Bridges the UI and the sequential Git scheduler. Every Git call made by the
 //! application is submitted here as a task with a priority and a coalescing key.
 mod background;
+mod images;
+pub use images::{ImagePair, is_image};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,6 +82,7 @@ pub enum Job {
     RebasePlan(ProjectId, String, Result<Vec<RebaseTodoItem>, String>),
     Search(String, Vec<(ProjectId, Commit)>),
     Preview(ProjectId, String, Result<String, String>),
+    Images(ProjectId, Result<Box<ImagePair>, String>),
     UpdateCheck(Result<Option<String>, String>),
     Discover(ProjectId, Result<PathBuf, String>),
 }
