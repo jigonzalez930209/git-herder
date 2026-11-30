@@ -149,6 +149,8 @@ pub struct Stats {
 pub struct Snapshot {
     pub pending: [usize; 4],
     pub running: Vec<(TaskId, Priority, String, Duration)>,
+    /// Latest progress line per running task (network commands report percentages).
+    pub progress: Vec<(TaskId, String)>,
     pub paused: bool,
     pub stats: Stats,
 }
@@ -381,6 +383,11 @@ impl<T: Send + 'static> Scheduler<T> {
                 .running
                 .iter()
                 .map(|r| (r.id, r.priority, r.label.clone(), r.started.elapsed()))
+                .collect(),
+            progress: st
+                .running
+                .iter()
+                .filter_map(|r| r.token.progress().map(|p| (r.id, p)))
                 .collect(),
             paused: st.paused,
             stats: st.stats.clone(),
