@@ -55,7 +55,11 @@ pub struct FileDiff {
 
 impl FileDiff {
     pub fn path(&self) -> &str {
-        if self.status == FileStatus::Deleted { &self.old_path } else { &self.new_path }
+        if self.status == FileStatus::Deleted {
+            &self.old_path
+        } else {
+            &self.new_path
+        }
     }
     pub fn stats(&self) -> (usize, usize) {
         let mut add = 0;
@@ -109,7 +113,10 @@ fn unquote(path: &str) -> String {
 
 fn strip_ab(p: &str) -> String {
     let p = unquote(p.trim_end_matches('\t'));
-    p.strip_prefix("a/").or_else(|| p.strip_prefix("b/")).map(str::to_owned).unwrap_or(p)
+    p.strip_prefix("a/")
+        .or_else(|| p.strip_prefix("b/"))
+        .map(str::to_owned)
+        .unwrap_or(p)
 }
 
 fn parse_range(s: &str) -> (u32, u32) {
@@ -199,7 +206,9 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
             });
             continue;
         }
-        let Some(hunk) = file.hunks.last_mut() else { continue };
+        let Some(hunk) = file.hunks.last_mut() else {
+            continue;
+        };
         let (kind, content) = match line.as_bytes().first() {
             Some(b'+') => (LineKind::Added, &line[1..]),
             Some(b'-') => (LineKind::Removed, &line[1..]),
@@ -223,23 +232,32 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
             }
             LineKind::NoNewline => (None, None),
         };
-        hunk.lines.push(DiffLine { kind, content: content.to_owned(), old_no: o, new_no: n });
+        hunk.lines.push(DiffLine {
+            kind,
+            content: content.to_owned(),
+            old_no: o,
+            new_no: n,
+        });
     }
     files
 }
 
 fn split_git_header(rest: &str) -> (String, String) {
-    if rest.starts_with('"') {
-        if let Some(end) = rest[1..].find("\" ") {
-            let a = &rest[..end + 2];
-            let b = &rest[end + 3..];
-            return (strip_ab(a), strip_ab(b));
-        }
+    if rest.starts_with('"')
+        && let Some(end) = rest[1..].find("\" ")
+    {
+        let a = &rest[..end + 2];
+        let b = &rest[end + 3..];
+        return (strip_ab(a), strip_ab(b));
     }
     // Unquoted: "a/x b/x" - paths are equal for non-renames; split in the middle.
     if let Some(idx) = rest.find(" b/") {
         let mid = rest.len() / 2;
-        let idx = rest.match_indices(" b/").map(|(i, _)| i).min_by_key(|i| i.abs_diff(mid)).unwrap_or(idx);
+        let idx = rest
+            .match_indices(" b/")
+            .map(|(i, _)| i)
+            .min_by_key(|i| i.abs_diff(mid))
+            .unwrap_or(idx);
         return (strip_ab(&rest[..idx]), strip_ab(&rest[idx + 1..]));
     }
     (rest.to_owned(), rest.to_owned())
@@ -251,7 +269,12 @@ fn split_git_header(rest: &str) -> (String, String) {
 ///   working-tree diff). Unselected additions are dropped; unselected removals become context.
 /// * `reverse == true`: the patch is applied with `git apply --cached -R` (unstaging from a
 ///   staged diff). Unselected removals are dropped; unselected additions become context.
-pub fn build_partial_patch(file: &FileDiff, hunk_index: usize, selected: &BTreeSet<usize>, reverse: bool) -> Option<String> {
+pub fn build_partial_patch(
+    file: &FileDiff,
+    hunk_index: usize,
+    selected: &BTreeSet<usize>,
+    reverse: bool,
+) -> Option<String> {
     let hunk = file.hunks.get(hunk_index)?;
     let mut body = Vec::new();
     let mut old_count = 0u32;
@@ -321,7 +344,10 @@ pub fn build_partial_patch(file: &FileDiff, hunk_index: usize, selected: &BTreeS
             out.push('\n');
         }
     }
-    out.push_str(&format!("@@ -{},{} +{},{} @@\n", hunk.old_start, old_count, hunk.new_start, new_count));
+    out.push_str(&format!(
+        "@@ -{},{} +{},{} @@\n",
+        hunk.old_start, old_count, hunk.new_start, new_count
+    ));
     for l in body {
         out.push_str(&l);
         out.push('\n');
@@ -352,7 +378,10 @@ pub fn word_diff(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
     fn push(v: &mut Vec<Span>, text: &str, changed: bool) {
         match v.last_mut() {
             Some(last) if last.changed == changed => last.text.push_str(text),
-            _ => v.push(Span { text: text.to_owned(), changed }),
+            _ => v.push(Span {
+                text: text.to_owned(),
+                changed,
+            }),
         }
     }
     for change in diff.iter_all_changes() {
@@ -421,7 +450,10 @@ mod tests {
         assert_eq!(h.lines[3].new_no, Some(3));
         assert_eq!(f[0].stats(), (2, 2));
         assert_eq!(f[1].status, FileStatus::Renamed);
-        assert_eq!((f[1].old_path.as_str(), f[1].new_path.as_str()), ("old.txt", "new.txt"));
+        assert_eq!(
+            (f[1].old_path.as_str(), f[1].new_path.as_str()),
+            ("old.txt", "new.txt")
+        );
         assert_eq!(f[1].similarity, Some(90));
         assert!(f[2].binary && f[2].status == FileStatus::Added);
     }
