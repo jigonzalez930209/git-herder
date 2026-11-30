@@ -15,13 +15,23 @@ fn add_remove_reorder_and_persist() {
     let a = s.add_project(&repo_dir(dir.path(), "alpha")).unwrap();
     let b = s.add_project(&repo_dir(dir.path(), "beta")).unwrap();
     let c = s.add_project(&repo_dir(dir.path(), "gamma")).unwrap();
-    assert_ne!(s.project(a).unwrap().color, s.project(b).unwrap().color, "automatic distinct colors");
+    assert_ne!(
+        s.project(a).unwrap().color,
+        s.project(b).unwrap().color,
+        "automatic distinct colors"
+    );
     // duplicates (also through a different spelling of the path) and invalid paths
     let alias = dir.path().join("alpha/../alpha");
     assert!(matches!(s.add_project(&alias), Err(StoreError::Duplicate(_))));
-    assert!(matches!(s.add_project(&dir.path().join("nope")), Err(StoreError::NotFound(_))));
+    assert!(matches!(
+        s.add_project(&dir.path().join("nope")),
+        Err(StoreError::NotFound(_))
+    ));
     std::fs::create_dir_all(dir.path().join("plain")).unwrap();
-    assert!(matches!(s.add_project(&dir.path().join("plain")), Err(StoreError::NotARepository(_))));
+    assert!(matches!(
+        s.add_project(&dir.path().join("plain")),
+        Err(StoreError::NotARepository(_))
+    ));
     s.reorder(c, 0).unwrap();
     assert_eq!(s.data.sorted_ids(), vec![c, a, b]);
     s.set_color(b, [1, 2, 3]).unwrap();
@@ -49,7 +59,11 @@ fn groups_and_favorites() {
     assert!(s.move_to_group(a, Some(999)).is_err());
     assert!(s.toggle_favorite(a).unwrap());
     s.delete_group(work).unwrap();
-    assert_eq!(s.project(a).unwrap().group, None, "projects survive group deletion");
+    assert_eq!(
+        s.project(a).unwrap().group,
+        None,
+        "projects survive group deletion"
+    );
     assert_eq!(s.data.groups.len(), 1);
     assert_eq!(s.data.groups[0].id, personal);
 }
@@ -73,7 +87,10 @@ fn migrations_from_every_version() {
     assert!(d.groups.is_empty());
     assert_eq!(d.settings, Settings::default());
 
-    assert!(matches!(migrate(serde_json::json!({ "schema_version": 99 })), Err(StoreError::TooNew(99))));
+    assert!(matches!(
+        migrate(serde_json::json!({ "schema_version": 99 })),
+        Err(StoreError::TooNew(99))
+    ));
 }
 
 #[test]
@@ -88,7 +105,16 @@ fn migrated_file_is_rewritten_and_corruption_recovers_from_backup() {
     s.save().unwrap(); // creates the backup of a good file
     std::fs::write(&file, "{ broken").unwrap();
     let (s, outcome) = Store::open(&file).unwrap();
-    assert!(matches!(outcome, LoadOutcome::Recovered { from_backup: true, .. }), "{outcome:?}");
+    assert!(
+        matches!(
+            outcome,
+            LoadOutcome::Recovered {
+                from_backup: true,
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
     assert_eq!(s.data.settings.language, "es");
     assert_eq!(s.data.projects.len(), 1);
 }
@@ -142,9 +168,15 @@ fn analytics_cache() {
     let path = dir.path().join("cache.sqlite");
     let c = AnalyticsCache::open(&path).unwrap();
     c.put(1, "disk", "abc", "{\"x\":1}").unwrap();
-    assert_eq!(c.get_fresh(1, "disk", "abc").unwrap().as_deref(), Some("{\"x\":1}"));
+    assert_eq!(
+        c.get_fresh(1, "disk", "abc").unwrap().as_deref(),
+        Some("{\"x\":1}")
+    );
     assert_eq!(c.get_fresh(1, "disk", "def").unwrap(), None);
-    assert!(c.get(1, "disk").unwrap().is_some(), "stale value still shown while recomputing");
+    assert!(
+        c.get(1, "disk").unwrap().is_some(),
+        "stale value still shown while recomputing"
+    );
     c.put(1, "disk", "def", "2").unwrap();
     assert_eq!(c.get_fresh(1, "disk", "def").unwrap().as_deref(), Some("2"));
     c.forget_repo(1).unwrap();
