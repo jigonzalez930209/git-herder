@@ -232,6 +232,14 @@ impl App {
                 self.global_search.results = results;
                 self.global_search.last_query = q;
             }
+            Job::Images(id, r) => {
+                let v = self.view(id);
+                v.images_loading = None;
+                match r {
+                    Ok(pair) => v.images = Some(*pair),
+                    Err(e) => self.toast_err(e),
+                }
+            }
             Job::Preview(id, what, r) => match r {
                 Ok(text) => self.view(id).preview = Some((what, text)),
                 Err(e) => self.toast_err(e),
