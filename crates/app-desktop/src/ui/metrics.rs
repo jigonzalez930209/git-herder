@@ -1,0 +1,344 @@
+//! Top-right panel: repository metrics and health. KPI cards, exact disk breakdown,
+//! commit frequency (crisol-plot), weekday/hour heatmap, churn, authors, alerts and
+//! safe maintenance actions (always previewed first).
+use crisol::components::plot::{Plot, Series};
+use crisol::egui::{self, Color32, RichText, Sense, Ui};
+use git_analytics::health::Severity;
+use repo_store::ProjectId;
+
+use crate::app::{App, Cmd};
+use crate::i18n::{t, tf};
+
+const DAY: i64 = 86_400;
+
+fn kpi(ui: &mut Ui, value: String, label: &str) {
+    egui::Frame::group(ui.style())
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(value).size(17.0).strong());
+                ui.label(crate::ui::muted(ui, label));
+            });
+        });
+}
+
+/// Horizontal stacked bar with a text legend (sizes are always written out).
+fn stacked_bar(ui: &mut Ui, parts: &[(&str, u64, Color32)]) {
+    let total: u64 = parts.iter().map(|p| p.1).sum::<u64>().max(1);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 14.0), Sense::hover());
+    let mut x = rect.left();
+    for (_, v, c) in parts {
+        let w = rect.width() * (*v as f32 / total as f32);
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height())),
+            0.0,
+            *c,
+        );
+        x += w;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (label, v, c) in parts {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+            ui.painter().rect_filled(r, 2.0, *c);
+            ui.label(
+                RichText::new(format!(
+                    "{label} {} ({:.0}%)",
+                    crate::ui::bytes(*v),
+                    *v as f64 * 100.0 / total as f64
+                ))
+                .small(),
+            );
+        }
+    });
+}
+
+fn heatmap(ui: &mut Ui, data: &[Vec<u32>]) {
+    let max = data.iter().flatten().copied().max().unwrap_or(0).max(1);
+    let cell = ((ui.available_width() - 34.0) / 24.0).clamp(6.0, 16.0);
+    let base = ui.visuals().selection.bg_fill;
+    let empty = ui.visuals().faint_bg_color;
+    let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    for (d, row) in data.iter().enumerate().take(7) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 1.0;
+            ui.add_sized([30.0, cell], egui::Label::new(RichText::new(days[d]).small()));
+            for (h, n) in row.iter().enumerate().take(24) {
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(cell, cell), Sense::hover());
+                let a = *n as f32 / max as f32;
+                let c = if *n == 0 {
+                    empty
+                } else {
+                    base.gamma_multiply(0.25 + 0.75 * a)
+                };
+                ui.painter().rect_filled(r.shrink(0.5), 1.5, c);
+                resp.on_hover_text(format!("{} {h:02}:00 — {n}", days[d]));
+            }
+        });
+    }
+}
+
+pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+    let mut cmds = Vec::new();
+    let enabled = app.store.data.settings.analytics_enabled
+        && !app
+            .store
+            .project(id)
+            .is_some_and(|p| p.overrides.analytics_excluded);
+    let now = crate::app::now_secs();
+    let head = app
+        .views
+        .get(&id)
+        .and_then(|v| v.status.as_ref())
+        .and_then(|s| s.head_oid.clone());
+    let v = app.view(id);
+    // Lazy: request once per HEAD (served from the SQLite cache when unchanged).
+    if enabled
+        && !v.analytics_loading
+        && v.analytics_error.is_none()
+        && head.is_some()
+        && v.analytics_head != head
+    {
+        cmds.push(Cmd::Analytics(id, false));
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(t("metrics.title")).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .small_button("⟳")
+                .on_hover_text(t("metrics.recompute"))
+                .clicked()
+            {
+                cmds.push(Cmd::Analytics(id, true));
+            }
+            ui.menu_button(t("metrics.maintenance"), |ui| {
+                for (k, what) in [
+                    ("metrics.gc", "gc"),
+                    ("metrics.prune", "prune"),
+                    ("metrics.clean", "clean"),
+                    ("metrics.clean_ignored", "clean-ignored"),
+                ] {
+                    if ui.button(t(k)).clicked() {
+                        cmds.push(Cmd::Preview(id, what));
+                        ui.close();
+                    }
+                }
+            });
+            for d in [365, 90, 30] {
+                if ui.selectable_label(v.range_days == d, format!("{d}d")).clicked() {
+                    v.range_days = d;
+                }
+            }
+            if v.analytics_loading {
+                ui.spinner();
+            }
+        });
+    });
+    if !enabled {
+        ui.label(crate::ui::muted(ui, t("metrics.disabled")));
+        return cmds;
+    }
+    if let Some(e) = &v.analytics_error {
+        ui.colored_label(ui.visuals().error_fg_color, e);
+    }
+    let Some(a) = v.analytics.clone() else {
+        ui.centered_and_justified(|ui| ui.label(crate::ui::muted(ui, t("metrics.computing"))));
+        return cmds;
+    };
+    let range = v.range_days;
+    egui::ScrollArea::vertical()
+        .id_salt(("metrics", id))
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                kpi(ui, a.activity.total_commits.to_string(), t("metrics.commits"));
+                kpi(ui, a.health.local_branches.to_string(), t("metrics.branches"));
+                kpi(ui, a.activity.authors.len().to_string(), t("metrics.authors"));
+                if let Some(d) = &a.disk {
+                    kpi(ui, crate::ui::bytes(d.total), t("metrics.size"));
+                }
+                if let Some(l) = a.activity.last_commit {
+                    kpi(ui, crate::ui::relative_time(l, now), t("metrics.last_commit"));
+                }
+            });
+
+            // Health alerts.
+            for al in &a.health.alerts {
+                let (icon, c) = match al.severity {
+                    Severity::Info => ("ℹ", ui.visuals().hyperlink_color),
+                    _ => ("⚠", ui.visuals().warn_fg_color),
+                };
+                ui.horizontal(|ui| {
+                    ui.colored_label(c, icon);
+                    ui.label(RichText::new(&al.title).strong())
+                        .on_hover_text(&al.detail);
+                });
+            }
+            if !a.health.merged_branches.is_empty() {
+                ui.collapsing(
+                    tf("metrics.merged_branches", &[&a.health.merged_branches.len()]),
+                    |ui| {
+                        for b in &a.health.merged_branches {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(b).monospace());
+                                if ui.small_button(t("metrics.delete")).clicked() {
+                                    cmds.push(Cmd::Git(
+                                        id,
+                                        crate::ops::GitOp::DeleteBranch {
+                                            name: b.clone(),
+                                            force: false,
+                                        },
+                                    ));
+                                }
+                            });
+                        }
+                    },
+                );
+            }
+
+            // Disk.
+            if let Some(d) = &a.disk {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t("metrics.disk")).strong());
+                stacked_bar(
+                    ui,
+                    &[
+                        (t("metrics.tracked"), d.tracked, Color32::from_rgb(66, 133, 244)),
+                        (
+                            ".git",
+                            d.git.packs + d.git.loose + d.git.lfs + d.git.other,
+                            Color32::from_rgb(251, 140, 0),
+                        ),
+                        (t("metrics.ignored"), d.ignored, Color32::from_rgb(120, 144, 156)),
+                        (
+                            t("metrics.untracked"),
+                            d.untracked,
+                            Color32::from_rgb(171, 71, 188),
+                        ),
+                        (
+                            t("metrics.temporary"),
+                            d.temporary,
+                            Color32::from_rgb(234, 67, 53),
+                        ),
+                    ],
+                );
+                ui.label(crate::ui::muted(
+                    ui,
+                    tf(
+                        "metrics.git_detail",
+                        &[
+                            &crate::ui::bytes(d.git.packs),
+                            &d.git.pack_count,
+                            &crate::ui::bytes(d.git.loose),
+                            &d.git.loose_count,
+                            &crate::ui::bytes(d.git.lfs),
+                        ],
+                    ),
+                ));
+                if !d.top_ignored.is_empty() {
+                    ui.collapsing(t("metrics.top_ignored"), |ui| {
+                        for (p, s) in d.top_ignored.iter().take(5) {
+                            ui.label(format!("{}  {p}", crate::ui::bytes(*s)));
+                        }
+                    });
+                }
+                if !d.largest_tracked.is_empty() {
+                    ui.collapsing(t("metrics.largest_tracked"), |ui| {
+                        for (p, s) in d.largest_tracked.iter().take(10) {
+                            ui.label(format!("{}  {p}", crate::ui::bytes(*s)));
+                        }
+                    });
+                }
+            }
+
+            // Commit frequency.
+            ui.add_space(4.0);
+            ui.label(RichText::new(tf("metrics.frequency", &[&range])).strong());
+            let series: Vec<[f64; 2]> = if range > 90 {
+                a.activity
+                    .weekly(now, range / 7)
+                    .into_iter()
+                    .map(|(d, n)| [(d - now / DAY) as f64, n as f64])
+                    .collect()
+            } else {
+                a.activity
+                    .frequency(now, range)
+                    .into_iter()
+                    .map(|(d, n)| [(d - now / DAY) as f64, n as f64])
+                    .collect()
+            };
+            let total: f64 = series.iter().map(|p| p[1]).sum();
+            ui.label(crate::ui::muted(ui, tf("metrics.in_range", &[&(total as u64)])));
+            let w = ui.available_width();
+            Plot::new(("freq", id))
+                .series(
+                    Series::bars(t("metrics.commits"), series).bar_width(if range > 90 { 5.0 } else { 0.8 }),
+                )
+                .x_label(t("metrics.days_ago"))
+                .width(w)
+                .height(130.0)
+                .show(
+                    ui,
+                    &mut app.icons,
+                    &mut app.views.get_mut(&id).expect("view").plot_freq,
+                );
+
+            // Heatmap.
+            if !a.activity.heatmap.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t("metrics.heatmap")).strong());
+                heatmap(ui, &a.activity.heatmap);
+            }
+
+            // Churn.
+            let from = now / DAY - range;
+            let churn: Vec<_> = a.activity.churn.range(from..).collect();
+            if !churn.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t("metrics.churn")).strong());
+                let added: Vec<[f64; 2]> = churn
+                    .iter()
+                    .map(|(d, (ad, _))| [(**d - now / DAY) as f64, *ad as f64])
+                    .collect();
+                let removed: Vec<[f64; 2]> = churn
+                    .iter()
+                    .map(|(d, (_, r))| [(**d - now / DAY) as f64, -(*r as f64)])
+                    .collect();
+                Plot::new(("churn", id))
+                    .series(Series::bars(t("metrics.added"), added).bar_width(5.0))
+                    .series(Series::bars(t("metrics.removed"), removed).bar_width(5.0))
+                    .width(w)
+                    .height(110.0)
+                    .show(
+                        ui,
+                        &mut app.icons,
+                        &mut app.views.get_mut(&id).expect("view").plot_churn,
+                    );
+            }
+
+            // Authors (.mailmap-aware).
+            if !a.activity.authors.is_empty() {
+                ui.add_space(4.0);
+                ui.collapsing(t("metrics.top_authors"), |ui| {
+                    egui::Grid::new(("authors", id))
+                        .striped(true)
+                        .num_columns(3)
+                        .show(ui, |ui| {
+                            for au in a.activity.authors.iter().take(15) {
+                                ui.label(&au.name).on_hover_text(&au.email);
+                                ui.label(au.commits.to_string());
+                                ui.label(RichText::new(format!("+{} −{}", au.added, au.removed)).small());
+                                ui.end_row();
+                            }
+                        });
+                });
+            }
+            ui.label(crate::ui::muted(
+                ui,
+                tf(
+                    "metrics.computed",
+                    &[&crate::ui::relative_time(a.computed_at, now)],
+                ),
+            ));
+        });
+    cmds
+}
