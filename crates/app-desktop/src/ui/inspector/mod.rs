@@ -39,12 +39,16 @@ const DEL: Color32 = Color32::from_rgb(220, 80, 70);
 // ------------------------------------------------------------------ entry point
 
 pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+    crate::ui::style::panel(ui, |ui| show_inner(app, ui, id))
+}
+
+fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     if app.views.get(&id).is_some_and(|v| v.conflict.is_some()) {
         return super::conflict::show(app, ui, id);
     }
     let v = app.view(id);
-    ui.horizontal_wrapped(|ui| {
+    crate::ui::style::strip(ui, ("inspector-tabs", id), |ui| {
         for tab in InspectorTab::ALL {
             let mut label = t(tab.key()).to_owned();
             if tab == InspectorTab::Changes
@@ -53,7 +57,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             {
                 label = format!("{label} ({})", s.entries.len());
             }
-            if ui.selectable_label(v.tab == tab, label).clicked() {
+            if crate::ui::style::icon_tab(ui, tab.icon(), &label, v.tab == tab).clicked() {
                 v.tab = tab;
             }
         }
