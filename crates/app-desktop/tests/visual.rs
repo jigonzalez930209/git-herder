@@ -283,7 +283,8 @@ fn repository_states() {
                 .data
                 .projects
                 .iter()
-                .find(|p| p.path == b.repo.path())
+                // Stored paths are canonical (/private/var on macOS, \\?\ on Windows).
+                .find(|p| p.path.file_name() == b.repo.path().file_name())
                 .expect("project")
                 .id;
             send(&mut h, Cmd::OpenTab(id));
