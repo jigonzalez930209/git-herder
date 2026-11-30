@@ -347,6 +347,8 @@ fn appearance() {
     h.run_steps(3);
     h.state_mut().toasts = crisol::components::Toasts::default();
     h.run_steps(3);
-    results.add(h.try_snapshot_options("size-1024x768-metrics-loading", &options()));
+    // The spinner's angle depends on elapsed frames: allow its ~20×20 px to differ, and
+    // nothing more.
+    results.add(h.try_snapshot_options("size-1024x768-metrics-loading", &options().max_failed_pixels(150)));
     h.state_mut().shutdown();
 }
