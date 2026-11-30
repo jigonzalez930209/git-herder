@@ -3,7 +3,18 @@
 All notable changes to Git Herder. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
-## [Unreleased] — towards `1.0.0-rc.1`
+## [Unreleased]
+
+## [1.0.0-rc.1] — 2026-11-30
+
+First release candidate, distributed privately for evaluation.
+
+### Known open items before 1.0.0
+- Manual authentication matrix (SSH agent, HTTPS helper, GPG / SSH signing) and a
+  screen-reader audit of the core flows.
+- Windows / macOS: edge cases (long paths, case-insensitive file systems, network
+  drives) and clean-install verification; installers are **not code-signed** yet.
+- Two weeks of real-world use.
 
 ### Added
 - **Workbench**: native `crisol` shell with title bar, tabs, status bar and split panes;
