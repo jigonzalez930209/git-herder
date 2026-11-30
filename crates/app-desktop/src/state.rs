@@ -291,6 +291,24 @@ impl RepoView {
             || c.author_name.to_lowercase().contains(&q)
     }
 
+    /// Approximate heap bytes held by cached diffs (content + per-line overhead).
+    pub fn diff_bytes(&self) -> usize {
+        let files = self.diff.iter().flat_map(|(_, f)| f).chain(&self.details_files);
+        files
+            .flat_map(|f| &f.hunks)
+            .flat_map(|h| &h.lines)
+            .map(|l| l.content.len() + std::mem::size_of::<git_core::diff::DiffLine>())
+            .sum()
+    }
+
+    /// Drop cached diffs (they are reloaded on demand).
+    pub fn evict_diffs(&mut self) {
+        self.diff = None;
+        self.details_files = Vec::new();
+        self.images = None;
+        self.selected_file = None;
+    }
+
     pub fn reset_log(&mut self) {
         self.commits.clear();
         self.rows.clear();
