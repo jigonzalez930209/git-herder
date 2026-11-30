@@ -1,0 +1,100 @@
+//! Phase 7 gate: the remaining `egui_kittest` coverage — real keyboard shortcuts with
+//! their contexts, every bundled theme, and the safe-close prompt.
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use git_herder::app::{App, Cmd, Options};
+use test_fixtures::{TestRepo, hermetic_env};
+
+fn harness() -> Harness<'static, App> {
+    let dir = tempfile::tempdir().expect("tempdir").keep();
+    Harness::builder()
+        .with_size([1200.0, 800.0])
+        .build_eframe(move |cc| {
+            App::new(
+                &cc.egui_ctx,
+                Options {
+                    config_dir: dir,
+                    open: None,
+                    remote_rx: None,
+                    ephemeral: true,
+                },
+            )
+        })
+}
+
+fn send(h: &mut Harness<'_, App>, cmd: Cmd) {
+    let ctx = h.ctx.clone();
+    h.state_mut().handle(&ctx, cmd);
+}
+
+#[test]
+fn shortcuts_open_overlays_and_respect_contexts() {
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut h = harness();
+    h.run_steps(2);
+    // Ctrl+Shift+P: command palette.
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P);
+    h.run_steps(2);
+    assert!(h.state().palette.open, "palette opened by its shortcut");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    // Ctrl+K: shortcuts reference.
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(2);
+    assert!(h.state().shortcuts_open);
+    // Ctrl+Shift+H (jump to HEAD) needs a repository tab: harmless no-op here.
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::H);
+    h.run_steps(2);
+    // Ctrl+B toggles the sidebar.
+    let before = h.state().store.data.session.sidebar_visible;
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::B);
+    h.run_steps(2);
+    assert_ne!(h.state().store.data.session.sidebar_visible, before);
+}
+
+#[test]
+fn every_theme_renders() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let mut h = harness();
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    h.run_steps(20);
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    for theme in crisol::ThemeId::ALL {
+        send(&mut h, Cmd::SetTheme(theme));
+        h.run_steps(3);
+        assert_eq!(h.state().store.data.settings.theme, theme.as_setting());
+    }
+    h.state_mut().shutdown();
+}
+
+#[test]
+fn safe_close_prompts_while_work_is_running() {
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let mut h = harness();
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    h.run_steps(20);
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    // A running shell process counts as work in progress.
+    send(&mut h, Cmd::NewTerminal(id));
+    h.run_steps(5);
+    assert!(h.state().has_running_work());
+    // The window manager's close button.
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.run_steps(3);
+    assert!(h.state().close_prompt, "closing with a live terminal asks first");
+    h.get_by_label("Work in progress");
+    h.state_mut().shutdown();
+}
