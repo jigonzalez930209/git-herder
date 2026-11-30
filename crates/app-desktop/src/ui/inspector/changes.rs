@@ -57,6 +57,7 @@ pub(crate) fn commit_box(
         }
     });
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
         ui.checkbox(&mut cb.amend, t("commit.amend"));
         ui.checkbox(&mut cb.signoff, t("commit.signoff"));
         ui.checkbox(&mut cb.no_verify, t("commit.no_verify"));
@@ -95,7 +96,7 @@ pub(crate) fn commit_box(
 pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrategy, cmds: &mut Vec<Cmd>) {
     let Some(s) = &v.status else { return };
     ui.horizontal_wrapped(|ui| {
-        if ui.button(t("cmd.fetch")).clicked() {
+        if crate::ui::style::icon_text_button(ui, "download", t("cmd.fetch")).clicked() {
             cmds.push(Cmd::Git(
                 id,
                 GitOp::Fetch {
@@ -104,7 +105,9 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
                 },
             ));
         }
-        if ui.button(tf("sync.pull", &[&s.behind])).clicked() {
+        if crate::ui::style::icon_text_button(ui, "arrow-down-to-line", &tf("sync.pull", &[&s.behind]))
+            .clicked()
+        {
             cmds.push(Cmd::Git(id, GitOp::Pull(pull)));
         }
         let publish = s.upstream.is_none() && s.branch.is_some();
@@ -113,7 +116,17 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
         } else {
             &tf("sync.push", &[&s.ahead])
         };
-        if ui.button(label).clicked() {
+        if crate::ui::style::icon_text_button(
+            ui,
+            if publish {
+                "cloud-upload"
+            } else {
+                "arrow-up-from-line"
+            },
+            label,
+        )
+        .clicked()
+        {
             cmds.push(Cmd::Git(
                 id,
                 GitOp::Push {
@@ -125,7 +138,7 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
                 },
             ));
         }
-        ui.menu_button("…", |ui| {
+        crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
             if ui.button(t("sync.force_with_lease")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
