@@ -9,6 +9,9 @@
 //!   `P3` work can be preempted when interactive work arrives.
 //! * [`CommandLog`] observes every `git` process (via `git_core::CommandObserver`) and
 //!   tags it with the task's priority for the "Git Output" monitor.
+mod worker;
+#[allow(unused_imports)]
+pub use worker::*;
 
 mod log;
 
@@ -60,8 +63,19 @@ pub struct TaskSpec<T> {
 }
 
 impl<T> TaskSpec<T> {
-    pub fn new(priority: Priority, label: impl Into<String>, job: impl FnOnce(&CancelToken) -> T + Send + 'static) -> Self {
-        Self { repo: None, priority, key: None, label: label.into(), deadline: None, job: Box::new(job) }
+    pub fn new(
+        priority: Priority,
+        label: impl Into<String>,
+        job: impl FnOnce(&CancelToken) -> T + Send + 'static,
+    ) -> Self {
+        Self {
+            repo: None,
+            priority,
+            key: None,
+            label: label.into(),
+            deadline: None,
+            job: Box::new(job),
+        }
     }
     pub fn repo(mut self, repo: RepoId) -> Self {
         self.repo = Some(repo);
@@ -148,7 +162,11 @@ impl Snapshot {
         match self.running.first() {
             None if self.paused => format!("Git Queue: Paused ({})", self.total_pending()),
             None => format!("Git Queue: Idle ({})", self.total_pending()),
-            Some((_, p, label, _)) => format!("Git Queue: {} {label} ({} pending)", p.label(), self.total_pending()),
+            Some((_, p, label, _)) => format!(
+                "Git Queue: {} {label} ({} pending)",
+                p.label(),
+                self.total_pending()
+            ),
         }
     }
 }
@@ -163,7 +181,11 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { max_in_flight: 1, preempt_heavy: true, default_deadline: Duration::from_secs(15 * 60) }
+        Self {
+            max_in_flight: 1,
+            preempt_heavy: true,
+            default_deadline: Duration::from_secs(15 * 60),
+        }
     }
 }
 
@@ -245,7 +267,13 @@ impl<T: Send + 'static> Scheduler<T> {
                     .expect("spawn watchdog"),
             )
         };
-        Self { shared, rx, workers, watchdog, stop_watchdog }
+        Self {
+            shared,
+            rx,
+            workers,
+            watchdog,
+            stop_watchdog,
+        }
     }
 
     /// Submit a task. Returns its id (the existing id when coalesced).
@@ -259,7 +287,9 @@ impl<T: Send + 'static> Scheduler<T> {
         }
         if let Some(key) = &spec.key {
             let found = st.queues.iter().enumerate().find_map(|(qi, q)| {
-                q.iter().position(|p| p.spec.key.as_deref() == Some(key)).map(|pi| (qi, pi))
+                q.iter()
+                    .position(|p| p.spec.key.as_deref() == Some(key))
+                    .map(|pi| (qi, pi))
             });
             if let Some((qi, pi)) = found {
                 st.stats.coalesced += 1;
@@ -276,7 +306,12 @@ impl<T: Send + 'static> Scheduler<T> {
         let id = st.next_id;
         st.next_id += 1;
         let p = spec.priority as usize;
-        st.queues[p].push_back(Pending { id, spec, token: CancelToken::new(), enqueued: Instant::now() });
+        st.queues[p].push_back(Pending {
+            id,
+            spec,
+            token: CancelToken::new(),
+            enqueued: Instant::now(),
+        });
         drop(st);
         self.shared.cv.notify_all();
         id
@@ -336,8 +371,17 @@ impl<T: Send + 'static> Scheduler<T> {
     pub fn snapshot(&self) -> Snapshot {
         let st = self.shared.state.lock();
         Snapshot {
-            pending: [st.queues[0].len(), st.queues[1].len(), st.queues[2].len(), st.queues[3].len()],
-            running: st.running.iter().map(|r| (r.id, r.priority, r.label.clone(), r.started.elapsed())).collect(),
+            pending: [
+                st.queues[0].len(),
+                st.queues[1].len(),
+                st.queues[2].len(),
+                st.queues[3].len(),
+            ],
+            running: st
+                .running
+                .iter()
+                .map(|r| (r.id, r.priority, r.label.clone(), r.started.elapsed()))
+                .collect(),
             paused: st.paused,
             stats: st.stats.clone(),
         }
@@ -376,238 +420,5 @@ impl<T: Send + 'static> Scheduler<T> {
     }
 }
 
-fn cancelled_completion<T>(p: Pending<T>) -> Completion<T> {
-    Completion {
-        id: p.id,
-        repo: p.spec.repo,
-        key: p.spec.key,
-        label: p.spec.label,
-        priority: p.spec.priority,
-        output: None,
-        cancelled: true,
-        queued_for: p.enqueued.elapsed(),
-        ran_for: Duration::ZERO,
-    }
-}
-
-impl<T: Send + 'static> Drop for Scheduler<T> {
-    fn drop(&mut self) {
-        {
-            let mut st = self.shared.state.lock();
-            st.shutdown = true;
-            for r in &st.running {
-                r.token.cancel();
-            }
-            for q in st.queues.iter_mut() {
-                q.clear();
-            }
-        }
-        self.shared.cv.notify_all();
-        for w in self.workers.drain(..) {
-            let _ = w.join();
-        }
-        self.stop_watchdog.store(true, Ordering::SeqCst);
-        if let Some(w) = self.watchdog.take() {
-            let _ = w.join();
-        }
-    }
-}
-
-fn worker<T: Send + 'static>(s: &Shared<T>) {
-    loop {
-        let (pending, label) = {
-            let mut st = s.state.lock();
-            loop {
-                if st.shutdown {
-                    return;
-                }
-                if !st.paused
-                    && let Some(p) = take_next(&mut st)
-                {
-                    let label = p.spec.label.clone();
-                    if let Some(repo) = p.spec.repo {
-                        st.busy_repos.insert(repo);
-                    }
-                    st.running.push(Running {
-                        id: p.id,
-                        repo: p.spec.repo,
-                        priority: p.spec.priority,
-                        label: label.clone(),
-                        token: p.token.clone(),
-                        started: Instant::now(),
-                        deadline: p.spec.deadline,
-                    });
-                    st.stats.max_running = st.stats.max_running.max(st.running.len());
-                    break (p, label);
-                }
-                s.cv.wait(&mut st);
-            }
-        };
-        let Pending { id, spec, token, enqueued } = pending;
-        let TaskSpec { repo, priority, key, job, .. } = spec;
-        let queued_for = enqueued.elapsed();
-        let start = Instant::now();
-        CURRENT.with(|c| c.set(Some((id, priority, repo))));
-        let output = if token.is_cancelled() {
-            None
-        } else {
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&token))) {
-                Ok(v) => Some(v),
-                Err(_) => {
-                    tracing::error!(task = id, %label, "task panicked");
-                    None
-                }
-            }
-        };
-        CURRENT.with(|c| c.set(None));
-        let cancelled = token.is_cancelled();
-        {
-            let mut st = s.state.lock();
-            st.running.retain(|r| r.id != id);
-            if let Some(r) = repo {
-                st.busy_repos.remove(&r);
-            }
-            if cancelled {
-                st.stats.cancelled += 1;
-            } else {
-                st.stats.completed += 1;
-            }
-        }
-        s.cv.notify_all();
-        let _ = s.tx.send(Completion { id, repo, key, label, priority, output, cancelled, queued_for, ran_for: start.elapsed() });
-    }
-}
-
-/// Highest-priority, oldest task whose repository is not busy.
-fn take_next<T>(st: &mut State<T>) -> Option<Pending<T>> {
-    for qi in 0..4 {
-        let busy = &st.busy_repos;
-        if let Some(pos) = st.queues[qi].iter().position(|p| p.spec.repo.is_none_or(|r| !busy.contains(&r))) {
-            return st.queues[qi].remove(pos);
-        }
-    }
-    None
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::AtomicUsize;
-
-    fn sched() -> Scheduler<u32> {
-        Scheduler::new(Config::default())
-    }
-
-    #[test]
-    fn runs_by_priority_then_fifo() {
-        let s = sched();
-        s.set_paused(true);
-        let order = Arc::new(Mutex::new(Vec::new()));
-        for (p, n) in [(Priority::P3, 1), (Priority::P2, 2), (Priority::P0, 3), (Priority::P2, 4), (Priority::P1, 5)] {
-            let o = order.clone();
-            s.submit(TaskSpec::new(p, format!("t{n}"), move |_| {
-                o.lock().push(n);
-                n
-            }));
-        }
-        assert_eq!(s.snapshot().pending, [1, 1, 2, 1]);
-        s.set_paused(false);
-        assert!(s.wait_idle(Duration::from_secs(5)));
-        assert_eq!(*order.lock(), vec![3, 5, 2, 4, 1]);
-        assert_eq!(s.poll().len(), 5);
-    }
-
-    #[test]
-    fn coalesces_by_key_and_raises_priority() {
-        let s = sched();
-        s.set_paused(true);
-        let a = s.submit(TaskSpec::new(Priority::P2, "status", |_| 1).key("status:1"));
-        for _ in 0..200 {
-            assert_eq!(s.submit(TaskSpec::new(Priority::P2, "status", |_| 2).key("status:1")), a);
-        }
-        s.submit(TaskSpec::new(Priority::P1, "status", |_| 3).key("status:1"));
-        let snap = s.snapshot();
-        assert_eq!(snap.pending, [0, 1, 0, 0]);
-        assert_eq!(snap.stats.coalesced, 201);
-        s.set_paused(false);
-        let c = s.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(c.output, Some(3));
-    }
-
-    #[test]
-    fn never_runs_two_tasks_of_the_same_repo_concurrently() {
-        let s: Scheduler<()> = Scheduler::new(Config { max_in_flight: 4, ..Config::default() });
-        let active = Arc::new(AtomicUsize::new(0));
-        let violations = Arc::new(AtomicUsize::new(0));
-        for _ in 0..40 {
-            let (a, v) = (active.clone(), violations.clone());
-            s.submit(TaskSpec::new(Priority::P2, "x", move |_| {
-                if a.fetch_add(1, Ordering::SeqCst) > 0 {
-                    v.fetch_add(1, Ordering::SeqCst);
-                }
-                std::thread::sleep(Duration::from_millis(1));
-                a.fetch_sub(1, Ordering::SeqCst);
-            })
-            .repo(7));
-        }
-        assert!(s.wait_idle(Duration::from_secs(10)));
-        assert_eq!(violations.load(Ordering::SeqCst), 0);
-    }
-
-    #[test]
-    fn cancellation_and_preemption() {
-        let s = sched();
-        let started = Arc::new(AtomicBool::new(false));
-        let st2 = started.clone();
-        let heavy = s.submit(TaskSpec::new(Priority::P3, "disk scan", move |t| {
-            st2.store(true, Ordering::SeqCst);
-            while !t.is_cancelled() {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            0
-        }));
-        while !started.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let t0 = Instant::now();
-        let pending = s.submit(TaskSpec::new(Priority::P2, "later", |_| 9));
-        assert!(s.cancel(pending));
-        s.submit(TaskSpec::new(Priority::P0, "commit", |_| 1));
-        let mut got = Vec::new();
-        while got.len() < 3 {
-            got.push(s.recv_timeout(Duration::from_secs(5)).unwrap());
-        }
-        let h = got.iter().find(|c| c.id == heavy).unwrap();
-        assert!(h.cancelled);
-        assert!(t0.elapsed() < Duration::from_millis(50), "{:?}", t0.elapsed());
-        assert!(got.iter().any(|c| c.label == "commit" && c.output == Some(1)));
-    }
-
-    #[test]
-    fn watchdog_cancels_overdue_tasks_and_panics_are_contained() {
-        let s = sched();
-        s.submit(
-            TaskSpec::new(Priority::P1, "stuck", |t| {
-                while !t.is_cancelled() {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                0
-            })
-            .deadline(Duration::from_millis(50)),
-        );
-        let c = s.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(c.cancelled);
-        assert_eq!(s.snapshot().stats.timed_out, 1);
-        s.submit(TaskSpec::new(Priority::P1, "boom", |_| panic!("boom")));
-        let c = s.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(c.output.is_none());
-        s.submit(TaskSpec::new(Priority::P1, "after", |_| 5));
-        assert_eq!(s.recv_timeout(Duration::from_secs(5)).unwrap().output, Some(5));
-    }
-
-    #[test]
-    fn status_text() {
-        let s = sched();
-        assert_eq!(s.snapshot().status_text(), "Git Queue: Idle (0)");
-    }
-}
+mod tests;
