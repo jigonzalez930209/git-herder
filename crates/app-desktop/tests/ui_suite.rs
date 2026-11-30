@@ -5,6 +5,12 @@ use egui_kittest::kittest::Queryable;
 use git_herder::app::{App, Cmd, Options};
 use test_fixtures::{TestRepo, hermetic_env};
 
+/// The UI language is process-global; tests that depend on it run one at a time.
+fn lang_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn harness() -> Harness<'static, App> {
     let dir = tempfile::tempdir().expect("tempdir").keep();
     Harness::builder()
@@ -29,6 +35,7 @@ fn send(h: &mut Harness<'_, App>, cmd: Cmd) {
 
 #[test]
 fn shortcuts_open_overlays_and_respect_contexts() {
+    let _lang = lang_lock();
     hermetic_env();
     git_herder::i18n::set_language("en");
     let mut h = harness();
@@ -55,6 +62,7 @@ fn shortcuts_open_overlays_and_respect_contexts() {
 
 #[test]
 fn every_theme_renders() {
+    let _lang = lang_lock();
     hermetic_env();
     let mut r = TestRepo::new();
     r.commit_file("a.txt", "a\n", "init");
@@ -73,6 +81,7 @@ fn every_theme_renders() {
 
 #[test]
 fn safe_close_prompts_while_work_is_running() {
+    let _lang = lang_lock();
     hermetic_env();
     git_herder::i18n::set_language("en");
     let mut r = TestRepo::new();
@@ -101,6 +110,7 @@ fn safe_close_prompts_while_work_is_running() {
 
 #[test]
 fn graph_is_usable_with_a_screen_reader_and_keyboard() {
+    let _lang = lang_lock();
     hermetic_env();
     let mut r = TestRepo::new();
     r.commit_file("a.txt", "a\n", "first commit");
