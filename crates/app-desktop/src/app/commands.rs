@@ -1,0 +1,208 @@
+//! Application-level command handling (window, workspace, tabs, groups).
+use super::*;
+
+impl App {
+    // ------------------------------------------------------------------ commands
+
+    pub fn handle(&mut self, ctx: &egui::Context, cmd: Cmd) {
+        match cmd {
+            Cmd::Quit => crisol::apply_window_action(ctx, crisol::WindowAction::Close),
+            Cmd::ToggleSidebar => {
+                let s = &mut self.store.data.session;
+                s.sidebar_visible = !s.sidebar_visible;
+                self.store.mark_dirty();
+            }
+            Cmd::ToggleConsole => {
+                let s = &mut self.store.data.session;
+                s.bottom_panel_open = !s.bottom_panel_open;
+                self.store.mark_dirty();
+            }
+            Cmd::OpenPalette => {
+                self.quick_open = false;
+                self.palette.open();
+                self.palette.query = ">".into();
+            }
+            Cmd::QuickOpen => {
+                self.quick_open = true;
+                self.palette.open();
+            }
+            Cmd::OpenSettings => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+            }
+            Cmd::ShowShortcuts => self.shortcuts_open = true,
+            Cmd::About => self.about_open = true,
+            Cmd::AddRepository => {
+                if let Some(dir) = rfd::FileDialog::new()
+                    .set_title(t("dialog.pick_repo"))
+                    .pick_folder()
+                {
+                    self.handle(ctx, Cmd::AddPath(dir));
+                }
+            }
+            Cmd::AddPath(p) => self.add_path(&p),
+            Cmd::ScanFolder => {
+                if let Some(dir) = rfd::FileDialog::new()
+                    .set_title(t("dialog.pick_root"))
+                    .pick_folder()
+                {
+                    self.engine.scan_root(dir);
+                    self.toasts.info(t("toast.scanning"));
+                }
+            }
+            Cmd::CloneDialog => {
+                self.clone = Some(CloneDialog {
+                    depth: 1,
+                    ..Default::default()
+                })
+            }
+            Cmd::NewGroup => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::NewGroup,
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                })
+            }
+            Cmd::OpenTab(id) => self.activate(id),
+            Cmd::CloseTab(id) => self.close_tab(id),
+            Cmd::CloseActiveTab => {
+                if let Some(a) = self.active() {
+                    self.close_tab(a);
+                }
+            }
+            Cmd::NextTab => self.cycle_tab(1),
+            Cmd::PrevTab => self.cycle_tab(-1),
+            Cmd::OpenDashboard => self.activate(DASHBOARD),
+            Cmd::RemoveProject(id) => {
+                self.close_tab(id);
+                self.watcher.unwatch(id);
+                self.views.remove(&id);
+                if let Some(c) = &self.engine.cache {
+                    let _ = c.lock().forget_repo(id);
+                }
+                let _ = self.store.remove_project(id);
+                self.engine.sched.cancel_where(|r, _, _| r == Some(id));
+            }
+            Cmd::LocateProject(id) => {
+                if let Some(dir) = rfd::FileDialog::new().set_title(t("dialog.locate")).pick_folder() {
+                    match self.store.relocate(id, &dir) {
+                        Ok(()) => {
+                            self.watcher.unwatch(id);
+                            self.watcher.watch(id, &dir);
+                            self.view(id).missing = false;
+                            self.refresh(id, Priority::P0, true);
+                            self.reload_graph(id);
+                        }
+                        Err(e) => self.toast_err(e.to_string()),
+                    }
+                }
+            }
+            Cmd::Reveal(p) => {
+                if let Err(e) = open::that_detached(&p) {
+                    self.toast_err(e.to_string());
+                }
+            }
+            Cmd::OpenInEditor(p) => {
+                let editor = self
+                    .store
+                    .data
+                    .settings
+                    .editor
+                    .clone()
+                    .filter(|e| !e.trim().is_empty());
+                let r = match editor {
+                    Some(ed) => {
+                        let mut parts = ed.split_whitespace();
+                        let prog = parts.next().unwrap_or_default().to_owned();
+                        std::process::Command::new(prog)
+                            .args(parts)
+                            .arg(&p)
+                            .spawn()
+                            .map(drop)
+                    }
+                    None => open::that_detached(&p),
+                };
+                if let Err(e) = r {
+                    self.toast_err(e.to_string());
+                }
+            }
+            Cmd::CopyText(s) => {
+                ctx.copy_text(s);
+                self.toasts.info(t("toast.copied"));
+            }
+            Cmd::ToggleFavorite(id) => {
+                let _ = self.store.toggle_favorite(id);
+            }
+            Cmd::SetColor(id, c) => {
+                let _ = self.store.set_color(id, c);
+            }
+            Cmd::MoveToGroup(id, g) => {
+                let _ = self.store.move_to_group(id, g);
+            }
+            Cmd::Reorder(id, to) => {
+                let _ = self.store.reorder(id, to);
+            }
+            Cmd::RenameGroup(g) => {
+                let name = self
+                    .store
+                    .data
+                    .groups
+                    .iter()
+                    .find(|x| x.id == g)
+                    .map(|x| x.name.clone())
+                    .unwrap_or_default();
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::RenameGroup(g),
+                    value: name,
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::DeleteGroup(g) => {
+                let _ = self.store.delete_group(g);
+            }
+            Cmd::ToggleGroup(g) => self.store.toggle_group_collapsed(g),
+            Cmd::TrustRepo(id) => {
+                if let Some(p) = self.store.project_mut(id) {
+                    p.overrides.trusted = true;
+                }
+            }
+            Cmd::RenameProject(id) => {
+                let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::RenameProject(id),
+                    value: name,
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::Refresh(id) => {
+                self.refresh(id, Priority::P0, true);
+                self.reload_graph(id);
+            }
+            Cmd::RefreshAll => {
+                for id in self.store.data.sorted_ids() {
+                    self.refresh(id, Priority::P2, true);
+                }
+            }
+            Cmd::FetchAll => self.bulk(
+                GitOp::Fetch {
+                    remote: None,
+                    prune: false,
+                },
+                t("bulk.fetch"),
+            ),
+            Cmd::PullAllFf => self.bulk(GitOp::Pull(PullStrategy::FastForwardOnly), t("bulk.pull")),
+            Cmd::CancelBulk => {
+                if let Some(b) = self.bulk.take() {
+                    for id in b.tasks {
+                        self.engine.sched.cancel(id);
+                    }
+                    self.toasts.info(t("toast.bulk_cancelled"));
+                }
+            }
+            other => self.handle_repo(ctx, other),
+        }
+    }
+}
