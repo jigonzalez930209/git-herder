@@ -35,7 +35,11 @@ pub enum GitError {
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
     #[error("git failed ({code}): {stderr}")]
-    Failed { code: i32, stderr: String, kind: FailureKind },
+    Failed {
+        code: i32,
+        stderr: String,
+        kind: FailureKind,
+    },
     #[error("unexpected git output: {0}")]
     Parse(String),
 }
@@ -71,7 +75,12 @@ pub fn classify_failure(stderr: &str) -> FailureKind {
         FailureKind::AuthRequired
     } else if s.contains("stale info") {
         FailureKind::StaleLease
-    } else if any(&["non-fast-forward", "fetch first", "[rejected]", "not possible to fast-forward"]) {
+    } else if any(&[
+        "non-fast-forward",
+        "fetch first",
+        "[rejected]",
+        "not possible to fast-forward",
+    ]) {
         FailureKind::NonFastForward
     } else if any(&["not a git repository"]) {
         FailureKind::NotARepository
@@ -79,7 +88,11 @@ pub fn classify_failure(stderr: &str) -> FailureKind {
         FailureKind::Conflict
     } else if any(&["hook", "pre-commit", "commit-msg"]) && any(&["failed", "declined", "exit"]) {
         FailureKind::HookFailed
-    } else if any(&["nothing to commit", "nothing added to commit", "no changes added to commit"]) {
+    } else if any(&[
+        "nothing to commit",
+        "nothing added to commit",
+        "no changes added to commit",
+    ]) {
         FailureKind::NothingToCommit
     } else if any(&["would be overwritten"]) {
         FailureKind::LocalChangesWouldBeOverwritten
@@ -105,7 +118,10 @@ mod tests {
             classify_failure("fatal: could not read Username for 'https://x': terminal prompts disabled"),
             FailureKind::AuthRequired
         );
-        assert_eq!(classify_failure("git@x: Permission denied (publickey)."), FailureKind::AuthRequired);
+        assert_eq!(
+            classify_failure("git@x: Permission denied (publickey)."),
+            FailureKind::AuthRequired
+        );
         assert_eq!(
             classify_failure(" ! [rejected]        main -> main (stale info)"),
             FailureKind::StaleLease
@@ -114,7 +130,10 @@ mod tests {
             classify_failure(" ! [rejected] main -> main (non-fast-forward)"),
             FailureKind::NonFastForward
         );
-        assert_eq!(classify_failure("CONFLICT (content): Merge conflict in a"), FailureKind::Conflict);
+        assert_eq!(
+            classify_failure("CONFLICT (content): Merge conflict in a"),
+            FailureKind::Conflict
+        );
         assert_eq!(classify_failure("weird"), FailureKind::Other);
     }
 }
