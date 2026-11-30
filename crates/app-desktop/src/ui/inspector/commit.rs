@@ -33,7 +33,7 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
                         ui.label(crate::ui::muted(ui, t("commit.hash")));
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&d.oid).monospace());
-                            if ui.small_button("⎘").clicked() {
+                            if crate::ui::style::icon_button(ui, "copy", t("graph.copy_hash")) {
                                 cmds.push(Cmd::CopyText(d.oid.clone()));
                             }
                         });
