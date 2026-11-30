@@ -310,14 +310,21 @@ fn project_row(
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(8, crate::ui::style::PANEL_Y))
+        .show(ui, |ui| show_inner(app, ui))
+        .inner
+}
+
+fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("sidebar.title")).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("+").on_hover_text(t("cmd.add-repo")).clicked() {
+            if crate::ui::style::icon_button(ui, "plus", t("cmd.add-repo")) {
                 cmds.push(Cmd::AddRepository);
             }
-            ui.menu_button("…", |ui| {
+            crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
                 for (k, c) in [
                     ("cmd.add-repo", Cmd::AddRepository),
                     ("cmd.scan", Cmd::ScanFolder),
