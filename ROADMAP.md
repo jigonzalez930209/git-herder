@@ -479,7 +479,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Git Output monitor with filters and copy-as-command
 - [x] Operations / Undo sub-tab
 - [x] ✅ Gate: PTY lifecycle tests (zero zombie processes)
-- [ ] ✅ Gate: console Git commands refresh graph/sidebar automatically
+- [x] ✅ Gate: console Git commands refresh graph/sidebar automatically
 
 ### Phase 6 — `0.7.0-beta.3`
 - [ ] fetch / pull / push / clone with native auth and progress + cancel
@@ -501,13 +501,13 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 
 ### Phase 7 — `0.8.0-beta.4`
 - [ ] Keybindings editor + `WhenContext` contexts
-- [ ] Async palette search (projects, branches, commits, files)
+- [x] Async palette search (projects, branches, commits, files)
 - [x] Tab navigation + full session restore
 - [x] Global cross-repository search
 - [x] Settings dialog (all tabs) + per-repo overrides + import/export
 - [x] `CloseGuard` for running Git commands and terminals
-- [ ] Toasts + optional OS notifications
-- [ ] Large-repo profiling + diff cache memory cap
+- [x] Toasts + optional OS notifications
+- [ ] Large-repo profiling + diff cache memory cap *(cap done; profiling pending)*
 - [x] English + Spanish localization, all strings externalized
 - [ ] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
 - [ ] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs
