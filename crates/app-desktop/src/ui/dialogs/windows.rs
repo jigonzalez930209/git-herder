@@ -48,7 +48,19 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     }
                 });
                 settings_row(ui, t("settings.ui_scale"), "", |ui| {
-                    ui.add(egui::Slider::new(&mut s.ui_scale, 0.75..=2.0).step_by(0.05));
+                    egui::ComboBox::from_id_salt("ui-scale")
+                        .selected_text(format!("{:.0}%", s.ui_scale * 100.0))
+                        .show_ui(ui, |ui| {
+                            for v in [0.75_f32, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0] {
+                                let label = format!("{:.0}%", v * 100.0);
+                                if ui
+                                    .selectable_label((s.ui_scale - v).abs() < 0.01, label)
+                                    .clicked()
+                                {
+                                    s.ui_scale = v;
+                                }
+                            }
+                        });
                 });
                 settings_switch(ui, t("settings.reduced_motion"), "", &mut s.reduced_motion);
                 settings_row(ui, t("settings.editor"), t("settings.editor_hint"), |ui| {
