@@ -51,12 +51,17 @@ pub fn parse_submodules(text: &str) -> Vec<Submodule> {
             let rest = l.get(1..).unwrap_or("");
             let (oid, rest) = rest.split_once(' ').unwrap_or((rest, ""));
             let (path, describe) = match rest.rfind(" (") {
-                Some(i) if rest.ends_with(')') && i + 2 <= rest.len() - 1 => {
+                Some(i) if rest.ends_with(')') && i + 2 < rest.len() => {
                     (&rest[..i], Some(rest[i + 2..rest.len() - 1].to_owned()))
                 }
                 _ => (rest, None),
             };
-            Submodule { path: path.to_owned(), oid: oid.to_owned(), state, describe }
+            Submodule {
+                path: path.to_owned(),
+                oid: oid.to_owned(),
+                state,
+                describe,
+            }
         })
         .collect()
 }
@@ -110,7 +115,8 @@ pub fn parse_branches(text: &str) -> Vec<Branch> {
     v
 }
 
-pub const TAG_FORMAT: &str = "--format=%(refname:short)%1f%(objectname)%1f%(objecttype)%1f%(*objectname)%1f%(contents:subject)%1e";
+pub const TAG_FORMAT: &str =
+    "--format=%(refname:short)%1f%(objectname)%1f%(objecttype)%1f%(*objectname)%1f%(contents:subject)%1e";
 
 pub fn parse_tags(text: &str) -> Vec<Tag> {
     text.split('\x1e')
@@ -118,7 +124,11 @@ pub fn parse_tags(text: &str) -> Vec<Tag> {
             let f: Vec<&str> = rec.trim_start_matches('\n').split('\x1f').collect();
             (f.len() == 5).then(|| Tag {
                 name: f[0].to_owned(),
-                oid: if f[3].is_empty() { f[1].to_owned() } else { f[3].to_owned() },
+                oid: if f[3].is_empty() {
+                    f[1].to_owned()
+                } else {
+                    f[3].to_owned()
+                },
                 annotated: f[2] == "tag",
                 subject: f[4].to_owned(),
             })
@@ -135,7 +145,11 @@ pub fn parse_stashes(text: &str) -> Vec<Stash> {
             if f.len() != 4 {
                 return None;
             }
-            let index = f[0].trim_start_matches("stash@{").trim_end_matches('}').parse().ok()?;
+            let index = f[0]
+                .trim_start_matches("stash@{")
+                .trim_end_matches('}')
+                .parse()
+                .ok()?;
             Some(Stash {
                 index,
                 refname: f[0].to_owned(),
@@ -152,11 +166,17 @@ pub fn parse_remotes(text: &str) -> Vec<Remote> {
     let mut v: Vec<Remote> = Vec::new();
     for line in text.lines() {
         let mut p = line.split_whitespace();
-        let (Some(name), Some(url), Some(kind)) = (p.next(), p.next(), p.next()) else { continue };
+        let (Some(name), Some(url), Some(kind)) = (p.next(), p.next(), p.next()) else {
+            continue;
+        };
         let r = match v.iter_mut().find(|r| r.name == name) {
             Some(r) => r,
             None => {
-                v.push(Remote { name: name.to_owned(), fetch_url: String::new(), push_url: String::new() });
+                v.push(Remote {
+                    name: name.to_owned(),
+                    fetch_url: String::new(),
+                    push_url: String::new(),
+                });
                 v.last_mut().expect("just pushed")
             }
         };
@@ -183,7 +203,9 @@ mod tests {
     #[test]
     fn submodules() {
         let o = "a".repeat(40);
-        let s = parse_submodules(&format!(" {o} libs/x (v1.0)\n-{o} libs/y\n+{o} z z (heads/main)\n"));
+        let s = parse_submodules(&format!(
+            " {o} libs/x (v1.0)\n-{o} libs/y\n+{o} z z (heads/main)\n"
+        ));
         assert_eq!(s[0].describe.as_deref(), Some("v1.0"));
         assert_eq!(s[1].state, SubmoduleState::NotInitialized);
         assert_eq!(s[2].path, "z z");
@@ -191,7 +213,9 @@ mod tests {
     }
     #[test]
     fn branches_tags_stashes_remotes() {
-        let b = parse_branches("refs/heads/main\x1fabc\x1forigin/main\x1fahead 2, behind 1\x1f*\x1f10\x1fmsg\x1e\nrefs/heads/old\x1fdef\x1forigin/old\x1fgone\x1f \x1f5\x1fx\x1e\nrefs/remotes/origin/HEAD\x1fabc\x1f\x1f\x1f \x1f1\x1f\x1e");
+        let b = parse_branches(
+            "refs/heads/main\x1fabc\x1forigin/main\x1fahead 2, behind 1\x1f*\x1f10\x1fmsg\x1e\nrefs/heads/old\x1fdef\x1forigin/old\x1fgone\x1f \x1f5\x1fx\x1e\nrefs/remotes/origin/HEAD\x1fabc\x1f\x1f\x1f \x1f1\x1f\x1e",
+        );
         assert_eq!(b.len(), 2);
         assert!(b[0].is_head && b[0].ahead == 2 && b[0].behind == 1);
         assert!(b[1].upstream_gone);
