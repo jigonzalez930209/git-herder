@@ -1,0 +1,114 @@
+//! Name prompts (branches, tags, groups, remotes, worktrees) submission.
+use super::*;
+
+impl App {
+    pub(crate) fn handle_prompt_submit(&mut self, ctx: &egui::Context) {
+        let Some(p) = self.prompt.take() else { return };
+        let value = p.value.trim().to_owned();
+        let invalid = |e: String| NamePromptState {
+            error: Some(e),
+            ..p.clone_state()
+        };
+        match &p.kind {
+            PromptKind::NewBranch(id, start) => match git_core::validate_branch_name(&value) {
+                Ok(()) => self.handle(
+                    ctx,
+                    Cmd::Git(
+                        *id,
+                        GitOp::CreateBranch {
+                            name: value,
+                            start: start.clone(),
+                            checkout: true,
+                        },
+                    ),
+                ),
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
+            PromptKind::RenameBranch(id, old) => match git_core::validate_branch_name(&value) {
+                Ok(()) => self.handle(
+                    ctx,
+                    Cmd::Git(
+                        *id,
+                        GitOp::RenameBranch {
+                            old: old.clone(),
+                            new: value,
+                        },
+                    ),
+                ),
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
+            PromptKind::NewTag(id, rev) => match git_core::validate_ref_name(&value) {
+                Ok(()) => {
+                    let msg = (!p.second.trim().is_empty()).then(|| p.second.trim().to_owned());
+                    self.handle(
+                        ctx,
+                        Cmd::Git(
+                            *id,
+                            GitOp::CreateTag {
+                                name: value,
+                                rev: rev.clone(),
+                                message: msg,
+                            },
+                        ),
+                    )
+                }
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
+            PromptKind::NewGroup => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("error.empty_name").to_owned()));
+                } else {
+                    self.store.create_group(&value);
+                }
+            }
+            PromptKind::RenameGroup(g) => {
+                let _ = self.store.rename_group(*g, &value);
+            }
+            PromptKind::RenameProject(id) => {
+                if !value.is_empty()
+                    && let Some(pr) = self.store.project_mut(*id)
+                {
+                    pr.name = value;
+                }
+            }
+            PromptKind::AddRemote(id) => match git_core::validate_ref_name(&value) {
+                Ok(()) if !p.second.trim().is_empty() => self.handle(
+                    ctx,
+                    Cmd::Git(
+                        *id,
+                        GitOp::RemoteAdd {
+                            name: value,
+                            url: p.second.trim().to_owned(),
+                        },
+                    ),
+                ),
+                Ok(()) => self.prompt = Some(invalid(t("error.url_required").to_owned())),
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
+            PromptKind::Worktree(id, branch) => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("error.empty_name").to_owned()));
+                } else {
+                    let new_branch = (!p.second.trim().is_empty()).then(|| p.second.trim().to_owned());
+                    if let Some(nb) = &new_branch
+                        && let Err(e) = git_core::validate_branch_name(nb)
+                    {
+                        self.prompt = Some(invalid(e));
+                        return;
+                    }
+                    self.handle(
+                        ctx,
+                        Cmd::Git(
+                            *id,
+                            GitOp::WorktreeAdd {
+                                path: PathBuf::from(value),
+                                branch: branch.clone(),
+                                new_branch,
+                            },
+                        ),
+                    );
+                }
+            }
+        }
+    }
+}
