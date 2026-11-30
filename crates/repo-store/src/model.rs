@@ -173,6 +173,8 @@ pub struct GraphPrefs {
     pub current_branch_only: bool,
     pub hide_remotes: bool,
     pub hide_tags: bool,
+    /// Same colour for a branch name across sessions (hash of the name).
+    pub stable_colors: bool,
     pub scroll_row: usize,
 }
 
