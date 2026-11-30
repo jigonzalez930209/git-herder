@@ -55,6 +55,7 @@ impl WorkbenchApp for App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::ui::style::apply(ctx);
         if self.theme.sync_system(ctx) {
             self.store.mark_dirty();
         }
