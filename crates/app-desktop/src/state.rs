@@ -41,6 +41,20 @@ impl InspectorTab {
         InspectorTab::File,
         InspectorTab::Tools,
     ];
+    /// Lucide icon of the tab.
+    pub fn icon(self) -> &'static str {
+        match self {
+            InspectorTab::Changes => "file-diff",
+            InspectorTab::Commit => "git-commit-horizontal",
+            InspectorTab::Branches => "git-branch",
+            InspectorTab::Stashes => "archive",
+            InspectorTab::Tags => "tag",
+            InspectorTab::Remotes => "cloud",
+            InspectorTab::Worktrees => "folder-open",
+            InspectorTab::File => "history",
+            InspectorTab::Tools => "wrench",
+        }
+    }
     pub fn key(self) -> &'static str {
         match self {
             InspectorTab::Changes => "tab.changes",
