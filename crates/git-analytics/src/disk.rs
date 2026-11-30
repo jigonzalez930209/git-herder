@@ -7,7 +7,20 @@ use serde::{Deserialize, Serialize};
 use crate::AnalyticsError;
 
 /// File name patterns considered "temporary".
-pub const TEMP_PATTERNS: &[&str] = &[".tmp", ".temp", ".log", ".swp", ".swo", ".bak", ".orig", ".rej", "~", ".cache", ".DS_Store", "Thumbs.db"];
+pub const TEMP_PATTERNS: &[&str] = &[
+    ".tmp",
+    ".temp",
+    ".log",
+    ".swp",
+    ".swo",
+    ".bak",
+    ".orig",
+    ".rej",
+    "~",
+    ".cache",
+    ".DS_Store",
+    "Thumbs.db",
+];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitDbUsage {
@@ -57,15 +70,28 @@ fn is_temp(name: &str) -> bool {
 fn ls_files(repo: &Repo, args: &[&str], cancel: &CancelToken) -> Result<Vec<String>, AnalyticsError> {
     let out = repo
         .git
-        .run(&GitCommand::read(&repo.root).args(["ls-files", "-z"]).args(args), cancel)
+        .run(
+            &GitCommand::read(&repo.root).args(["ls-files", "-z"]).args(args),
+            cancel,
+        )
         .map_err(AnalyticsError::from_git)?;
-    Ok(out.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect())
+    Ok(out
+        .stdout
+        .split(|b| *b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect())
 }
 
 /// Size a `.git` directory (or a worktree's common dir).
 pub fn analyze_git_dir(dir: &Path, cancel: &CancelToken) -> Result<GitDbUsage, AnalyticsError> {
     let mut u = GitDbUsage::default();
-    for (n, entry) in walkdir::WalkDir::new(dir).follow_links(false).into_iter().filter_map(Result::ok).enumerate() {
+    for (n, entry) in walkdir::WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+        .enumerate()
+    {
         if n % 512 == 0 && cancel.is_cancelled() {
             return Err(AnalyticsError::Cancelled);
         }
@@ -108,12 +134,26 @@ pub fn analyze_disk(repo: &Repo, cancel: &CancelToken) -> Result<DiskUsage, Anal
         .split(|b| *b == 0)
         .filter_map(|r| {
             let r = String::from_utf8_lossy(r);
-            r.starts_with("160000 ").then(|| r.split_once('\t').map(|(_, p)| p.to_owned())).flatten()
+            r.starts_with("160000 ")
+                .then(|| r.split_once('\t').map(|(_, p)| p.to_owned()))
+                .flatten()
         })
         .collect();
-    let ignored_entries = ls_files(repo, &["--others", "--ignored", "--exclude-standard", "--directory"], cancel)?;
-    let ignored_dirs: HashSet<String> = ignored_entries.iter().filter(|e| e.ends_with('/')).map(|e| e.trim_end_matches('/').to_owned()).collect();
-    let ignored_files: HashSet<String> = ignored_entries.iter().filter(|e| !e.ends_with('/')).cloned().collect();
+    let ignored_entries = ls_files(
+        repo,
+        &["--others", "--ignored", "--exclude-standard", "--directory"],
+        cancel,
+    )?;
+    let ignored_dirs: HashSet<String> = ignored_entries
+        .iter()
+        .filter(|e| e.ends_with('/'))
+        .map(|e| e.trim_end_matches('/').to_owned())
+        .collect();
+    let ignored_files: HashSet<String> = ignored_entries
+        .iter()
+        .filter(|e| !e.ends_with('/'))
+        .cloned()
+        .collect();
 
     let mut u = DiskUsage::default();
     let mut ignored_top: HashMap<String, u64> = HashMap::new();
@@ -123,7 +163,7 @@ pub fn analyze_disk(repo: &Repo, cancel: &CancelToken) -> Result<DiskUsage, Anal
     let mut n = 0u64;
     while let Some(entry) = walker.next() {
         n += 1;
-        if n % 512 == 0 && cancel.is_cancelled() {
+        if n.is_multiple_of(512) && cancel.is_cancelled() {
             return Err(AnalyticsError::Cancelled);
         }
         let Ok(entry) = entry else { continue };
@@ -188,7 +228,7 @@ pub fn analyze_disk(repo: &Repo, cancel: &CancelToken) -> Result<DiskUsage, Anal
     top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     top.truncate(5);
     u.top_ignored = top;
-    largest.sort_by(|a, b| b.1.cmp(&a.1));
+    largest.sort_by_key(|a| std::cmp::Reverse(a.1));
     largest.truncate(10);
     u.largest_tracked = largest;
     Ok(u)
@@ -210,7 +250,12 @@ fn rel_path(root: &Path, path: &Path) -> String {
 pub fn dir_size(dir: &Path, cancel: &CancelToken) -> Result<(u64, u64), AnalyticsError> {
     let mut size = 0;
     let mut files = 0;
-    for (n, e) in walkdir::WalkDir::new(dir).follow_links(false).into_iter().filter_map(Result::ok).enumerate() {
+    for (n, e) in walkdir::WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+        .enumerate()
+    {
         if n % 512 == 0 && cancel.is_cancelled() {
             return Err(AnalyticsError::Cancelled);
         }
@@ -225,7 +270,10 @@ pub fn dir_size(dir: &Path, cancel: &CancelToken) -> Result<(u64, u64), Analytic
 /// Find directories containing `.git` below `root` (for "scan a root directory").
 pub fn find_repositories(root: &Path, max_depth: usize, cancel: &CancelToken) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut walker = walkdir::WalkDir::new(root).max_depth(max_depth).follow_links(false).into_iter();
+    let mut walker = walkdir::WalkDir::new(root)
+        .max_depth(max_depth)
+        .follow_links(false)
+        .into_iter();
     while let Some(Ok(e)) = walker.next() {
         if cancel.is_cancelled() {
             break;
