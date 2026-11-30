@@ -35,6 +35,8 @@ jobs:
   linux:
     name: Linux (.deb, .rpm, .AppImage, .tar.gz)
     runs-on: ubuntu-latest
+    env:
+      SMOKE_SHOT_DIR: ${{ github.workspace }}/native-shots
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,9 +67,10 @@ jobs:
           # .deb — GitHub renames '~' in asset names; use the final name so checksums match.
           cargo deb -p git-herder --no-build
           for f in target/debian/*.deb; do cp "$f" "dist/$(basename "$f" | tr '~' '.')"; done
-          # .rpm
-          cargo generate-rpm -p crates/app-desktop
-          cp target/generate-rpm/*.rpm dist/
+          # .rpm — no '-' in RPM versions; '~' marks a pre-release (1.0.0~rc.1 < 1.0.0).
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          cargo generate-rpm -p crates/app-desktop -s "version = \"${ver//-/\~}\""
+          for f in target/generate-rpm/*.rpm; do cp "$f" "dist/$(basename "$f" | tr '~' '.')"; done
           # .tar.gz — binary, desktop entry and icon
           stage="git-herder-$TAG-linux-x86_64"
           mkdir "$stage"
@@ -85,7 +88,7 @@ jobs:
           test -f /usr/share/applications/git-herder.desktop
           test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
           desktop-file-validate /usr/share/applications/git-herder.desktop
-          tooling/packaging/smoke-test.sh "$(command -v git-herder)"
+          tooling/packaging/smoke-test.sh "$(command -v git-herder)" linux-deb
           sudo apt-get remove -y git-herder
           ! command -v git-herder
       - name: Install test (.rpm, Fedora)
@@ -95,7 +98,7 @@ jobs:
             git-herder --version
             test -f /usr/share/applications/git-herder.desktop
             test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
-            tooling/packaging/smoke-test.sh /usr/bin/git-herder
+            SMOKE_SHOT_DIR=/w/native-shots tooling/packaging/smoke-test.sh /usr/bin/git-herder linux-rpm-fedora
             dnf remove -y git-herder
             ! command -v git-herder'
       - name: Run test (.AppImage, .tar.gz)
@@ -105,17 +108,23 @@ jobs:
           # No FUSE on the runner: the AppImage runtime extracts itself instead.
           export APPIMAGE_EXTRACT_AND_RUN=1
           "$img" --version
-          tooling/packaging/smoke-test.sh "$img"
+          tooling/packaging/smoke-test.sh "$img" linux-appimage
           tmp=$(mktemp -d)
           tar -C "$tmp" -xzf dist/*.tar.gz
           "$tmp"/git-herder-*/git-herder --version
-          tooling/packaging/smoke-test.sh "$tmp"/git-herder-*/git-herder
+          tooling/packaging/smoke-test.sh "$tmp"/git-herder-*/git-herder linux-tar-gz
       - name: Checksums
         run: cd dist && sha256sum * > ../SHA256SUMS-linux-x86_64.txt && mv ../SHA256SUMS-linux-x86_64.txt .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-shots-linux
+          path: native-shots/
+          if-no-files-found: ignore
       - name: Upload to the release
         if: env.UPLOAD == 'true'
         env:
@@ -191,7 +200,14 @@ jobs:
           7z x (Resolve-Path mesa/*.7z).Path -omesa/x | Out-Null
           Copy-Item mesa/x/x64/*.dll $run
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          $p = Start-Process "$run/git-herder.exe" -ArgumentList '--smoke-test' -PassThru `
+          # Demo repository, and a screenshot of the native window for review.
+          $repo = New-Item -ItemType Directory "$env:RUNNER_TEMP/demo-app"
+          git -C $repo init -q -b main
+          foreach ($i in 1..3) { Set-Content "$repo/f$i.txt" $i; git -C $repo add -A; git -C $repo -c user.name=Smoke -c user.email=smoke@example.com commit -q -m "feat: change $i" }
+          Set-Content "$repo/f1.txt" changed
+          New-Item -ItemType Directory native-shots | Out-Null
+          $env:GIT_HERDER_SMOKE_SHOT = "$PWD/native-shots/windows-exe.png"
+          $p = Start-Process "$run/git-herder.exe" -ArgumentList '--smoke-test', "`"$repo`"" -PassThru `
             -RedirectStandardOutput smoke.out -RedirectStandardError smoke.err
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "smoke test hung" }
           Get-Content smoke.out, smoke.err
@@ -204,10 +220,16 @@ jobs:
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           } | Set-Content -Encoding ascii SHA256SUMS-windows-x86_64.txt
           Move-Item SHA256SUMS-windows-x86_64.txt dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-shots-windows
+          path: native-shots/
+          if-no-files-found: ignore
       - name: Upload to the release
         if: env.UPLOAD == 'true'
         shell: bash
@@ -218,6 +240,8 @@ jobs:
   macos:
     name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
+    env:
+      SMOKE_SHOT_DIR: ${{ github.workspace }}/native-shots
     steps:
       - uses: actions/checkout@v7
         with:
@@ -268,21 +292,49 @@ jobs:
           codesign --verify --deep "/Applications/Git Herder.app"
           arch -arm64 "$bin" --version
           arch -x86_64 "$bin" --version   # Intel slice, through Rosetta
-          tooling/packaging/smoke-test.sh "$bin"
+          tooling/packaging/smoke-test.sh "$bin" macos-dmg
           rm -rf "/Applications/Git Herder.app"
       - name: Run test (.tar.gz)
         run: |
           tmp=$(mktemp -d)
           tar -C "$tmp" -xzf "dist/git-herder-$TAG-macos-universal.tar.gz"
           "$tmp/Git Herder.app/Contents/MacOS/git-herder" --version
+          tooling/packaging/smoke-test.sh "$tmp/Git Herder.app/Contents/MacOS/git-herder" macos-tar-gz
       - name: Checksums
         run: cd dist && shasum -a 256 * > ../SHA256SUMS-macos-universal.txt && mv ../SHA256SUMS-macos-universal.txt .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-shots-macos
+          path: native-shots/
+          if-no-files-found: ignore
       - name: Upload to the release
         if: env.UPLOAD == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
+
+  # Screenshots of the installed app's real window, per package and OS, side by side.
+  review:
+    name: Native window review
+    needs: [linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: native-shots-*
+          path: shots
+          merge-multiple: true
+      - run: python3 scripts/visual-report.py report native=shots >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-review
+          path: report/

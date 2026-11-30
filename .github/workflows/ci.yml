@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: "Regenerate the visual baselines (download them from the run's artifacts and commit)"
+        type: boolean
+        default: false
 
 # A newer push to the same branch / PR cancels the previous run.
 concurrency:
@@ -98,9 +103,18 @@ jobs:
       - name: Large repository
         run: cargo test --release -p git-herder --test large -- --ignored --nocapture
 
-  screenshots:
-    name: UI screenshots
-    runs-on: ubuntu-latest
+  # Every screen, dialog, state, theme, language and size rendered with the real renderer
+  # and compared with the baselines of each OS (crates/app-desktop/tests/snapshots/visual).
+  visual:
+    name: Visual regression (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux }
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: macos }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -108,14 +122,38 @@ jobs:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - name: System packages (software Vulkan for wgpu)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev mesa-vulkan-drivers
-      - run: cargo test -p git-herder --test screenshots -- --ignored
+      - name: Visual suite
+        shell: bash
         env:
-          GH_SHOTS: ${{ github.workspace }}/shots
+          UPDATE_SNAPSHOTS: ${{ inputs.update_snapshots && '1' || '' }}
+        run: |
+          [[ -n "$UPDATE_SNAPSHOTS" ]] || unset UPDATE_SNAPSHOTS
+          cargo test -p git-herder --test visual -- --ignored
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: visual-${{ matrix.name }}
+          path: crates/app-desktop/tests/snapshots/visual/${{ matrix.name }}/
+          retention-days: 14
+
+  visual-report:
+    name: Visual review report
+    needs: visual
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: visual-*
+          path: shots
+      - run: python3 scripts/visual-report.py report linux=shots/visual-linux windows=shots/visual-windows macos=shots/visual-macos >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: screenshots-${{ github.sha }}
-          path: shots/*.png
+          name: visual-report
+          path: report/
           retention-days: 14
 
   bench:

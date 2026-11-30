@@ -298,10 +298,7 @@ fn output_tab(app: &mut App, ui: &mut Ui) {
                     if let Some(p) = e.priority {
                         ui.label(crate::ui::muted(ui, p.label()));
                     }
-                    let dur = r
-                        .duration
-                        .map(|d| format!("{} ms", d.as_millis()))
-                        .unwrap_or_default();
+                    let dur = r.duration.map(crate::app::duration_label).unwrap_or_default();
                     ui.label(crate::ui::muted(ui, dur));
                     let repo = r
                         .cwd

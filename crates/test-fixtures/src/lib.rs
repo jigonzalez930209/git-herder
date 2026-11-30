@@ -86,7 +86,19 @@ fn set_hermetic_env() {
 /// A repository in a temporary directory, deleted on drop.
 pub struct TestRepo {
     pub dir: TempDir,
+    /// The work tree: `dir` itself, or a fixed-name folder inside it ([`TestRepo::named`]).
+    root: PathBuf,
+    _fixed: Option<FixedDir>,
     clock: i64,
+}
+
+/// Removes a fixed-name fixture folder on drop.
+struct FixedDir(PathBuf);
+
+impl Drop for FixedDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 impl TestRepo {
@@ -96,17 +108,38 @@ impl TestRepo {
             .prefix("gh-fixture-")
             .tempdir()
             .expect("tempdir");
-        git(dir.path(), &["init", "-q"]);
-        git(dir.path(), &["config", "user.name", "Test Author"]);
-        git(dir.path(), &["config", "user.email", "author@example.com"]);
+        let root = dir.path().to_path_buf();
+        Self::init(dir, root, None)
+    }
+
+    /// Empty repository in a folder called `name`, under a fixed parent
+    /// (`<temp>/git-herder-fixtures/`), so names and paths shown in the UI are the same on
+    /// every run (screenshot baselines). The folder is recreated; deleted on drop.
+    pub fn named(name: &str) -> Self {
+        let parent = std::env::temp_dir().join("git-herder-fixtures");
+        std::fs::create_dir_all(&parent).expect("fixtures dir");
+        let root = parent.join(name);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).expect("fixture dir");
+        let dir = tempfile::tempdir_in(&parent).expect("tempdir");
+        let fixed = FixedDir(root.clone());
+        Self::init(dir, root, Some(fixed))
+    }
+
+    fn init(dir: TempDir, root: PathBuf, fixed: Option<FixedDir>) -> Self {
+        git(&root, &["init", "-q"]);
+        git(&root, &["config", "user.name", "Test Author"]);
+        git(&root, &["config", "user.email", "author@example.com"]);
         Self {
             dir,
+            root,
+            _fixed: fixed,
             clock: 1_700_000_000,
         }
     }
 
     pub fn path(&self) -> &Path {
-        self.dir.path()
+        &self.root
     }
 
     pub fn git(&self, args: &[&str]) -> String {
@@ -195,7 +228,9 @@ impl TestRepo {
         git(dir.path(), &["config", "user.name", "Other"]);
         git(dir.path(), &["config", "user.email", "other@example.com"]);
         Self {
+            root: dir.path().to_path_buf(),
             dir,
+            _fixed: None,
             clock: 1_800_000_000,
         }
     }
@@ -294,7 +329,15 @@ pub struct Built {
 }
 
 pub fn build(s: Scenario) -> Built {
-    let mut r = TestRepo::new();
+    build_in(s, TestRepo::new())
+}
+
+/// [`build`] in a fixed-name folder ([`TestRepo::named`]), for screenshot baselines.
+pub fn build_named(s: Scenario, name: &str) -> Built {
+    build_in(s, TestRepo::named(name))
+}
+
+fn build_in(s: Scenario, mut r: TestRepo) -> Built {
     let mut keep = Vec::new();
     if s == Scenario::Empty {
         return Built { repo: r, keep };

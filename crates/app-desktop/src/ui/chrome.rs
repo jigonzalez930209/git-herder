@@ -394,7 +394,10 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         right.push(StatusItem::new(tf("status.update", &[v])));
     }
     if let Some(g) = &app.engine.git {
-        right.push(StatusItem::new(format!("git {}", g.binary().version)));
+        right.push(StatusItem::new(format!(
+            "git {}",
+            crate::app::git_version_label(g)
+        )));
     }
     crisol::show_status_bar(ui, &left, &right);
     let _ = RichText::new("");

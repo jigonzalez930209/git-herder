@@ -1,5 +1,7 @@
 //! `git-herder [path]` — opens the workbench, or forwards `path` to the running instance.
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crisol::eframe;
 use git_herder::{App, Options, diagnostics, instance};
@@ -15,17 +17,42 @@ fn usage() -> ! {
 /// Frames the `--smoke-test` run must render before it closes the window.
 const SMOKE_FRAMES: u32 = 60;
 
-/// Release smoke test: drives the real window and renderer, then closes it.
+/// Release smoke test: drives the real window and renderer, then closes it. With
+/// `GIT_HERDER_SMOKE_SHOT=<file.png>` it also saves a screenshot of the native window.
 struct Smoke {
     app: App,
     frames: u32,
+    shot: Option<PathBuf>,
+    /// Set by the screenshot callback once the PNG is written (or failed).
+    shot_done: Arc<AtomicBool>,
+    shot_ok: Arc<AtomicBool>,
 }
 
 impl eframe::App for Smoke {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.app.logic(ctx, frame);
         self.frames += 1;
-        if self.frames >= SMOKE_FRAMES {
+        if self.frames == SMOKE_FRAMES
+            && let Some(path) = self.shot.clone()
+        {
+            let (done, ok) = (self.shot_done.clone(), self.shot_ok.clone());
+            let cb = egui::ScreenshotCallback::new(move |img: Arc<egui::ColorImage>| {
+                let [w, h] = img.size;
+                let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                let saved = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+                    .map(|i| i.save(&path).is_ok())
+                    .unwrap_or(false);
+                ok.store(saved, Ordering::SeqCst);
+                done.store(true, Ordering::SeqCst);
+            });
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(cb));
+        }
+        let finished = match self.shot {
+            None => self.frames >= SMOKE_FRAMES,
+            // Give the screenshot up to 10 s worth of frames.
+            Some(_) => self.shot_done.load(Ordering::SeqCst) || self.frames >= SMOKE_FRAMES * 10,
+        };
+        if finished {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         ctx.request_repaint();
@@ -39,6 +66,14 @@ impl eframe::App for Smoke {
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.app.on_exit(gl);
         println!("smoke-test: rendered {} frames", self.frames);
+        if let Some(path) = &self.shot {
+            if self.shot_ok.load(Ordering::SeqCst) {
+                println!("smoke-test: screenshot {}", path.display());
+            } else {
+                eprintln!("smoke-test: screenshot FAILED ({})", path.display());
+                std::process::exit(2);
+            }
+        }
     }
 }
 
@@ -106,6 +141,9 @@ fn smoke_test(open: Option<PathBuf>) -> eframe::Result {
             Ok(Box::new(Smoke {
                 app: App::new(&cc.egui_ctx, opts),
                 frames: 0,
+                shot: std::env::var_os("GIT_HERDER_SMOKE_SHOT").map(PathBuf::from),
+                shot_done: Arc::default(),
+                shot_ok: Arc::default(),
             }))
         }),
     );

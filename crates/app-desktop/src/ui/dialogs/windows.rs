@@ -260,12 +260,16 @@ pub(crate) fn about(app: &mut App, ctx: &egui::Context) {
         .open(&mut open)
         .show(ctx, |ui| {
             ui.heading("Git Herder");
-            ui.label(format!("{} {}", t("about.version"), env!("CARGO_PKG_VERSION")));
+            ui.label(format!(
+                "{} {}",
+                t("about.version"),
+                crate::app::app_version_label()
+            ));
             let git = app
                 .engine
                 .git
                 .as_ref()
-                .map(|g| g.binary().version.to_string())
+                .map(crate::app::git_version_label)
                 .unwrap_or_else(|| "-".into());
             ui.label(format!("git {git}"));
             ui.label(crate::ui::muted(ui, t("about.privacy")));

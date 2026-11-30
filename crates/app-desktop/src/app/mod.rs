@@ -241,7 +241,53 @@ pub struct App {
     pub frame_times: std::collections::VecDeque<f32>,
 }
 
+/// Tests: a fixed "now" (seconds since the epoch) so relative dates render the same on
+/// every run. 0 = the real clock.
+static FROZEN_NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Tests: pin [`now_secs`] to `secs` (0 restores the real clock).
+pub fn freeze_clock(secs: i64) {
+    FROZEN_NOW.store(secs, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Tests: (Git Herder, Git) versions shown in the UI instead of the real ones, so
+/// screenshots depend neither on the release nor on the machine's Git.
+static SHOWN_VERSIONS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
+/// Tests: show `app` / `git` wherever the UI names the Git Herder / Git version, and a
+/// fixed command duration.
+pub fn freeze_versions(app: &str, git: &str) {
+    let _ = SHOWN_VERSIONS.set((app.to_owned(), git.to_owned()));
+}
+
+/// The Git Herder version as the UI shows it.
+pub fn app_version_label() -> String {
+    SHOWN_VERSIONS
+        .get()
+        .map_or_else(|| env!("CARGO_PKG_VERSION").to_owned(), |v| v.0.clone())
+}
+
+/// A command duration as the UI shows it (a fixed value while versions are frozen:
+/// timings differ on every run).
+pub fn duration_label(d: std::time::Duration) -> String {
+    if SHOWN_VERSIONS.get().is_some() {
+        return "1 ms".to_owned();
+    }
+    format!("{} ms", d.as_millis())
+}
+
+/// The Git version as the UI shows it.
+pub fn git_version_label(git: &git_core::Git) -> String {
+    SHOWN_VERSIONS
+        .get()
+        .map_or_else(|| git.binary().version.to_string(), |v| v.1.clone())
+}
+
 pub fn now_secs() -> i64 {
+    let frozen = FROZEN_NOW.load(std::sync::atomic::Ordering::Relaxed);
+    if frozen != 0 {
+        return frozen;
+    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
