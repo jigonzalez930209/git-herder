@@ -399,116 +399,116 @@ To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
 Each box must be checked (with its Testing Gate green) before moving to the next phase.
 
 ### Phase 0 — `0.1.0-alpha.1`
-- [ ] Cargo workspace with all crates compiling (`git-core`, `git-scheduler`, `git-graph`, `git-analytics`, `git-ops-journal`, `repo-store`, `term-pty`, `test-fixtures`, `app-desktop`)
-- [ ] `rustfmt`, `clippy -D warnings`, `cargo-deny` and pinned MSRV configured
+- [x] Cargo workspace with all crates compiling (`git-core`, `git-scheduler`, `git-graph`, `git-analytics`, `git-ops-journal`, `repo-store`, `term-pty`, `test-fixtures`, `app-desktop`)
+- [x] `rustfmt`, `clippy -D warnings`, `cargo-deny` and pinned MSRV configured
 - [ ] Linux CI running fmt + clippy + tests
-- [ ] Workbench shell: title bar, tab strip, status bar, split panes
-- [ ] Theme management with the 9 `crisol` themes, persisted
-- [ ] `repo-store` with versioned schema migrations
-- [ ] Add / remove / reorder repositories + root-directory scan
-- [ ] Repository groups (create/rename/delete, drag & drop, favorites)
-- [ ] Automatic + manual per-project color
-- [ ] Command Palette (`Ctrl+Shift+P`) + quick repo switcher (`Ctrl+P`)
-- [ ] CLI launcher `git-herder [path]` + single-instance behavior
-- [ ] `tracing` logging to a rotating local file
-- [ ] ✅ Gate: `repo-store` unit tests + `egui_kittest` smoke (0 and 20 repos)
+- [x] Workbench shell: title bar, tab strip, status bar, split panes
+- [x] Theme management with the 9 `crisol` themes, persisted
+- [x] `repo-store` with versioned schema migrations
+- [x] Add / remove / reorder repositories + root-directory scan
+- [x] Repository groups (create/rename/delete, drag & drop, favorites)
+- [x] Automatic + manual per-project color
+- [x] Command Palette (`Ctrl+Shift+P`) + quick repo switcher (`Ctrl+P`)
+- [x] CLI launcher `git-herder [path]` + single-instance behavior
+- [x] `tracing` logging to a rotating local file
+- [x] ✅ Gate: `repo-store` unit tests + `egui_kittest` smoke (0 and 20 repos)
 
 ### Phase 1 — `0.2.0-alpha.2`
-- [ ] `git` binary discovery + minimum-version check + error screen
-- [ ] Porcelain v2 `-z` parsers (branch, detached HEAD, ahead/behind, staged/unstaged/untracked, in-progress operations)
-- [ ] Worktree and submodule detection
-- [ ] `safe.directory` / dubious-ownership detection
-- [ ] Sequential scheduler: `P0–P3`, cancellation, coalescing, per-repo locks, timeouts
-- [ ] Command instrumentation feeding status bar activity
-- [ ] Sidebar: ahead/behind dots, dirty highlight, in-progress badge, color
-- [ ] Sidebar filter (name, group, dirty/ahead/behind toggles)
-- [ ] `notify` watcher with debounce + polling fallback
-- [ ] Missing/moved repo handling (*Locate…* / *Remove*)
-- [ ] ✅ Gate: integration suite for all repo states
-- [ ] ✅ Gate: 50-repo stress test (never > 1 concurrent `git`, stable 60 FPS)
-- [ ] ✅ Gate: parser fuzz/property tests
+- [x] `git` binary discovery + minimum-version check + error screen
+- [x] Porcelain v2 `-z` parsers (branch, detached HEAD, ahead/behind, staged/unstaged/untracked, in-progress operations)
+- [x] Worktree and submodule detection
+- [x] `safe.directory` / dubious-ownership detection
+- [x] Sequential scheduler: `P0–P3`, cancellation, coalescing, per-repo locks, timeouts
+- [x] Command instrumentation feeding status bar activity
+- [x] Sidebar: ahead/behind dots, dirty highlight, in-progress badge, color
+- [x] Sidebar filter (name, group, dirty/ahead/behind toggles)
+- [x] `notify` watcher with debounce + polling fallback
+- [x] Missing/moved repo handling (*Locate…* / *Remove*)
+- [x] ✅ Gate: integration suite for all repo states
+- [x] ✅ Gate: 50-repo stress test (never > 1 concurrent `git`, stable 60 FPS)
+- [x] ✅ Gate: parser fuzz/property tests
 
 ### Phase 2 — `0.3.0-alpha.3`
-- [ ] Paged/incremental log loading (500-commit blocks)
-- [ ] Deterministic lane algorithm with lane reuse
-- [ ] Theme-aware branch palette + stable per-branch color option
-- [ ] Ref badges: HEAD, local, remote, tags, uncommitted-changes node
-- [ ] Graph options: first-parent, current branch only, hide remotes, tags toggle
+- [x] Paged/incremental log loading (500-commit blocks)
+- [x] Deterministic lane algorithm with lane reuse
+- [x] Theme-aware branch palette + stable per-branch color option
+- [x] Ref badges: HEAD, local, remote, tags, uncommitted-changes node
+- [x] Graph options: first-parent, current branch only, hide remotes, tags toggle
 - [ ] Virtualized rendering with configurable columns
-- [ ] Toolbar: search (message/hash/author/path), branch filter, jump to HEAD, refresh
-- [ ] Keyboard/mouse selection synced with the right panel; two-commit compare
-- [ ] Copy actions (hash, message, command)
-- [ ] ✅ Gate: topology tests + layout snapshots
-- [ ] ✅ Gate: 20k-commit benchmark (layout `< 50 ms`, frame `< 4 ms`)
+- [x] Toolbar: search (message/hash/author/path), branch filter, jump to HEAD, refresh
+- [x] Keyboard/mouse selection synced with the right panel; two-commit compare
+- [x] Copy actions (hash, message, command)
+- [x] ✅ Gate: topology tests + layout snapshots
+- [x] ✅ Gate: 20k-commit benchmark (layout `< 50 ms`, frame `< 4 ms`)
 
 ### Phase 3 — `0.4.0-alpha.4`
-- [ ] Changes view: staged/unstaged/untracked, list/tree toggle
-- [ ] Per-file and bulk actions (stage, unstage, discard with safety stash, ignore, open, copy path)
-- [ ] Hunk-level and line-level staging
-- [ ] Commit box: 50/72 counter, amend, co-authors, template, Conventional Commits lint, signing indicator
-- [ ] Pre-commit warnings: large files, secrets, conflict markers, line endings
-- [ ] Hook output displayed on failure
-- [ ] Diff viewer: unified/side-by-side, word-level, whitespace toggle, syntax highlighting, binary/image handling, renames
-- [ ] Commit inspection with signature status and containing branches
-- [ ] Commit compare (commit ↔ commit, commit ↔ working tree)
-- [ ] File history and blame
-- [ ] Graph context menu: checkout, branch CRUD, upstream, merge, rebase onto, cherry-pick, revert, reset, tags, stash, export patch
-- [ ] Undo journal v1 (commit, amend, reset, discard, branch delete, stash drop)
-- [ ] ✅ Gate: full E2E cycle + `git fsck`
-- [ ] ✅ Gate: error-handling tests (empty commit, `index.lock`, hooks, binary, Unicode paths)
-- [ ] ✅ Gate: undo restoration tests
+- [x] Changes view: staged/unstaged/untracked, list/tree toggle
+- [x] Per-file and bulk actions (stage, unstage, discard with safety stash, ignore, open, copy path)
+- [x] Hunk-level and line-level staging
+- [x] Commit box: 50/72 counter, amend, co-authors, template, Conventional Commits lint, signing indicator
+- [x] Pre-commit warnings: large files, secrets, conflict markers, line endings
+- [x] Hook output displayed on failure
+- [x] Diff viewer: unified/side-by-side, word-level, whitespace toggle, syntax highlighting, binary/image handling, renames
+- [x] Commit inspection with signature status and containing branches
+- [x] Commit compare (commit ↔ commit, commit ↔ working tree)
+- [x] File history and blame
+- [x] Graph context menu: checkout, branch CRUD, upstream, merge, rebase onto, cherry-pick, revert, reset, tags, stash, export patch
+- [x] Undo journal v1 (commit, amend, reset, discard, branch delete, stash drop)
+- [x] ✅ Gate: full E2E cycle + `git fsck`
+- [x] ✅ Gate: error-handling tests (empty commit, `index.lock`, hooks, binary, Unicode paths)
+- [x] ✅ Gate: undo restoration tests
 
 ### Phase 4 — `0.5.0-beta.1`
-- [ ] Disk breakdown: tracked, `.git` (pack/loose/LFS), ignored (top-5), temporary/untracked
-- [ ] Safe maintenance actions with previews (`gc`, `maintenance`, `prune`, `clean -n`)
-- [ ] Commit frequency chart with ranges + weekday/hour heatmap
-- [ ] Disk distribution and churn charts
-- [ ] `.mailmap`-aware author stats
-- [ ] KPI cards and health alerts (large files, merged/gone branches, stale worktrees)
-- [ ] Cross-repository workspace dashboard
-- [ ] SQLite analytics cache keyed by `(repo_id, head_oid, timestamp)`
-- [ ] ✅ Gate: size-accuracy tests (nested ignores, symlinks)
-- [ ] ✅ Gate: cancellation `< 50 ms` with no leaks
+- [x] Disk breakdown: tracked, `.git` (pack/loose/LFS), ignored (top-5), temporary/untracked
+- [x] Safe maintenance actions with previews (`gc`, `maintenance`, `prune`, `clean -n`)
+- [x] Commit frequency chart with ranges + weekday/hour heatmap
+- [x] Disk distribution and churn charts
+- [x] `.mailmap`-aware author stats
+- [x] KPI cards and health alerts (large files, merged/gone branches, stale worktrees)
+- [x] Cross-repository workspace dashboard
+- [x] SQLite analytics cache keyed by `(repo_id, head_oid, timestamp)`
+- [x] ✅ Gate: size-accuracy tests (nested ignores, symlinks)
+- [x] ✅ Gate: cancellation `< 50 ms` with no leaks
 
 ### Phase 5 — `0.6.0-beta.2`
-- [ ] `term-pty` with user's default shell on all OSes
-- [ ] Emulator: TrueColor, selection, copy/paste, links, scrollback, search, resize
-- [ ] Lazy per-project PTY session with project pill and instant switching
-- [ ] Multiple/split terminals per project + restart
-- [ ] "Run in terminal" for interactive Git actions
-- [ ] Git Output monitor with filters and copy-as-command
-- [ ] Operations / Undo sub-tab
-- [ ] ✅ Gate: PTY lifecycle tests (zero zombie processes)
+- [x] `term-pty` with user's default shell on all OSes
+- [x] Emulator: TrueColor, selection, copy/paste, links, scrollback, search, resize
+- [x] Lazy per-project PTY session with project pill and instant switching
+- [x] Multiple/split terminals per project + restart
+- [x] "Run in terminal" for interactive Git actions
+- [x] Git Output monitor with filters and copy-as-command
+- [x] Operations / Undo sub-tab
+- [x] ✅ Gate: PTY lifecycle tests (zero zombie processes)
 - [ ] ✅ Gate: console Git commands refresh graph/sidebar automatically
 
 ### Phase 6 — `0.7.0-beta.3`
 - [ ] fetch / pull / push / clone with native auth and progress + cancel
-- [ ] `AuthRequired` banner with "run in console" action
-- [ ] `--force-with-lease` only + protected-branch warnings + publish branch
-- [ ] Pull strategy handling (ff-only / merge / rebase)
-- [ ] Clone dialog (shallow/partial, group, color)
-- [ ] Remote management (add/rename/remove/edit/prune)
-- [ ] Sequential global fetch + bulk "Pull all (ff-only)" + opt-in auto-fetch
-- [ ] Conflict banner, conflict list, quick actions, built-in 3-way view, continue/skip/abort
-- [ ] Interactive rebase UI
-- [ ] Bisect assistant
-- [ ] Worktrees: sidebar display, create, open in tab, remove/prune
-- [ ] Submodules: status, init/update/sync, open as tab
-- [ ] Git LFS awareness
-- [ ] ✅ Gate: bare-remote tests (ff, non-ff, lease rejection, conflicts)
-- [ ] ✅ Gate: interactive rebase + bisect tests
+- [x] `AuthRequired` banner with "run in console" action
+- [x] `--force-with-lease` only + protected-branch warnings + publish branch
+- [x] Pull strategy handling (ff-only / merge / rebase)
+- [x] Clone dialog (shallow/partial, group, color)
+- [x] Remote management (add/rename/remove/edit/prune)
+- [x] Sequential global fetch + bulk "Pull all (ff-only)" + opt-in auto-fetch
+- [x] Conflict banner, conflict list, quick actions, built-in 3-way view, continue/skip/abort
+- [x] Interactive rebase UI
+- [x] Bisect assistant
+- [x] Worktrees: sidebar display, create, open in tab, remove/prune
+- [x] Submodules: status, init/update/sync, open as tab
+- [x] Git LFS awareness
+- [x] ✅ Gate: bare-remote tests (ff, non-ff, lease rejection, conflicts)
+- [x] ✅ Gate: interactive rebase + bisect tests
 - [ ] ✅ Gate: manual auth matrix (SSH agent, HTTPS helper, GPG, SSH signing)
 
 ### Phase 7 — `0.8.0-beta.4`
 - [ ] Keybindings editor + `WhenContext` contexts
 - [ ] Async palette search (projects, branches, commits, files)
-- [ ] Tab navigation + full session restore
-- [ ] Global cross-repository search
-- [ ] Settings dialog (all tabs) + per-repo overrides + import/export
-- [ ] `CloseGuard` for running Git commands and terminals
+- [x] Tab navigation + full session restore
+- [x] Global cross-repository search
+- [x] Settings dialog (all tabs) + per-repo overrides + import/export
+- [x] `CloseGuard` for running Git commands and terminals
 - [ ] Toasts + optional OS notifications
 - [ ] Large-repo profiling + diff cache memory cap
-- [ ] English + Spanish localization, all strings externalized
+- [x] English + Spanish localization, all strings externalized
 - [ ] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
 - [ ] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs
 - [ ] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
@@ -517,12 +517,12 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 ### Phase 8 — `1.0.0-rc.1`
 - [ ] Feature freeze declared
 - [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names)
-- [ ] Corrupted state recovery + sanitized diagnostic export
-- [ ] Crash handler + session restore after crash
+- [x] Corrupted state recovery + sanitized diagnostic export
+- [x] Crash handler + session restore after crash
 - [ ] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
 - [ ] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
 - [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
-- [ ] Opt-in update check (off by default)
+- [x] Opt-in update check (off by default)
 - [ ] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
 - [ ] Contributor documentation (architecture, tests, release process)
 - [ ] CHANGELOG and release notes
