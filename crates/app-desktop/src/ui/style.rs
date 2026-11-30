@@ -240,3 +240,28 @@ pub fn icon_menu(ui: &mut Ui, icon: &str, tooltip: &str, add: impl FnOnce(&mut U
     .on_hover_text(tooltip);
     egui::Popup::menu(&resp).show(add);
 }
+
+/// A non-interactive icon of the standard size, tinted with `color`.
+pub fn icon(ui: &mut Ui, name: &str, color: Color32) {
+    let (r, _) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
+    with_icons(|icons| icons.paint(ui, name, r.center(), ICON, color));
+}
+
+/// Lucide icon for a file, by extension.
+pub fn file_icon(path: &str) -> &'static str {
+    let ext = path
+        .rsplit_once('.')
+        .map(|x| x.1.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "svg" => "file-image",
+        "json" => "file-json",
+        "toml" | "yaml" | "yml" | "ini" | "cfg" | "lock" => "file-cog",
+        "sh" | "bash" | "zsh" | "fish" | "ps1" => "file-terminal",
+        "zip" | "gz" | "tar" | "xz" | "7z" => "file-archive",
+        "md" | "txt" | "rst" => "file-text",
+        "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "go" | "c" | "h" | "cpp" | "java" | "kt" | "cs"
+        | "swift" | "rb" | "php" | "html" | "css" => "file-code",
+        _ => "file",
+    }
+}
