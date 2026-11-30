@@ -1,0 +1,106 @@
+//! Bottom-right panel: the contextual inspector. Working tree staging (file, hunk and
+//! line level), commit composition, diff viewer, commit inspection and repository
+//! resources (branches, stashes, tags, remotes, worktrees, file history / blame, tools).
+mod diff;
+#[allow(unused_imports)]
+pub use diff::*;
+mod files;
+#[allow(unused_imports)]
+pub use files::*;
+mod changes;
+#[allow(unused_imports)]
+pub use changes::*;
+mod commit;
+#[allow(unused_imports)]
+pub use commit::*;
+mod resources;
+#[allow(unused_imports)]
+pub use resources::*;
+mod tools;
+use std::collections::BTreeSet;
+#[allow(unused_imports)]
+pub use tools::*;
+
+use crisol::egui::{self, Color32, RichText, Sense, Ui, text::LayoutJob};
+use git_core::diff::{FileDiff, LineKind};
+use git_core::repo::{SequencerAction, SignatureStatus};
+use git_core::{BisectMark, FileEntry, PullStrategy, RebaseAction};
+use repo_store::ProjectId;
+
+use crate::app::{App, Cmd};
+use crate::engine::DiffKey;
+use crate::i18n::{t, tf};
+use crate::ops::GitOp;
+use crate::state::{InspectorTab, RepoView, WORKTREE_ROW};
+
+const ADD: Color32 = Color32::from_rgb(60, 170, 90);
+const DEL: Color32 = Color32::from_rgb(220, 80, 70);
+
+// ------------------------------------------------------------------ entry point
+
+pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+    let mut cmds = Vec::new();
+    if app.views.get(&id).is_some_and(|v| v.conflict.is_some()) {
+        return super::conflict::show(app, ui, id);
+    }
+    let v = app.view(id);
+    ui.horizontal_wrapped(|ui| {
+        for tab in InspectorTab::ALL {
+            let mut label = t(tab.key()).to_owned();
+            if tab == InspectorTab::Changes
+                && let Some(s) = &v.status
+                && s.is_dirty()
+            {
+                label = format!("{label} ({})", s.entries.len());
+            }
+            if ui.selectable_label(v.tab == tab, label).clicked() {
+                v.tab = tab;
+            }
+        }
+    });
+    ui.separator();
+    match v.tab {
+        InspectorTab::Changes => changes_tab(app, ui, id, &mut cmds),
+        InspectorTab::Commit => commit_tab(app, ui, id, &mut cmds),
+        InspectorTab::Branches => branches_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Stashes => stashes_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Tags => tags_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Remotes => remotes_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Worktrees => worktrees_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::File => file_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Tools => tools_tab(ui, app.view(id), id, &mut cmds),
+    }
+    cmds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_spans() {
+        let (a, b) = changed_span("let x = 1;", "let x = 22;");
+        assert_eq!(&"let x = 1;"[a.0..a.1], "1");
+        assert_eq!(&"let x = 22;"[b.0..b.1], "22");
+        // Unicode boundaries stay valid.
+        let (a, b) = changed_span("año ñ", "año é");
+        assert_eq!(&"año ñ"[a.0..a.1], "ñ");
+        assert_eq!(&"año é"[b.0..b.1], "é");
+        assert_eq!(changed_span("same", "same"), ((4, 4), (4, 4)));
+    }
+
+    #[test]
+    fn coauthor_trailers() {
+        assert_eq!(with_coauthors("feat: x\n", ""), "feat: x");
+        assert_eq!(
+            with_coauthors("feat: x", "A <a@x>, B <b@x>"),
+            "feat: x\n\nCo-authored-by: A <a@x>\nCo-authored-by: B <b@x>"
+        );
+    }
+
+    #[test]
+    fn fifty_seventy_two() {
+        assert_eq!(message_metrics("short\n\nbody line"), (5, 9));
+        assert_eq!(message_metrics(""), (0, 0));
+    }
+}
