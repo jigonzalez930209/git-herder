@@ -4,20 +4,27 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch / PR cancels the previous run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  TOOLCHAIN: "1.99.1"
 
 jobs:
-  check:
-    name: fmt · clippy · test (Linux)
+  lint:
+    name: Lint (file size · fmt · clippy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.99.1"
+          toolchain: ${{ env.TOOLCHAIN }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: System packages
@@ -25,13 +32,32 @@ jobs:
       - run: scripts/check-file-size.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - name: Git identity and version
+        run: git --version
+      - run: cargo test --workspace --no-fail-fast
 
   msrv:
-    name: MSRV 1.95 build
+    name: MSRV 1.95
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.95"
@@ -44,7 +70,65 @@ jobs:
     name: cargo-deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           rust-version: "1.99.1"
+
+  gates:
+    name: Performance gates (release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      # Cold start < 300 ms, tab switch < 16 ms, < 150 MB with 10 tabs.
+      - run: cargo test --release -p git-herder --test perf -- --ignored --nocapture
+
+  screenshots:
+    name: UI screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages (software Vulkan for wgpu)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev mesa-vulkan-drivers
+      - run: cargo test -p git-herder --test screenshots -- --ignored
+        env:
+          GH_SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ github.sha }}
+          path: shots/*.png
+          retention-days: 14
+
+  bench:
+    name: Benchmarks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - name: Graph layout and workbench frame
+        run: |
+          cargo bench -p git-graph -- --noplot | tee bench-graph.txt
+          GH_BENCH_COMMITS=20000 cargo bench -p git-herder --bench ui -- --noplot | tee bench-ui.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: |
+            bench-*.txt
+            target/criterion/**/estimates.json
+          retention-days: 90
