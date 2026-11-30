@@ -40,6 +40,8 @@ rfd = "0.15"
 interprocess = "2"
 open = "5"
 arboard = { version = "3", default-features = false }
+# Opt-in OS notifications (off by default).
+notify-rust = "4"
 # Image diff preview (decoded on the Git worker thread).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 
