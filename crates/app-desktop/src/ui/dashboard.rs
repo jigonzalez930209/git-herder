@@ -134,7 +134,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                         ui.label(RichText::new(c.short()).monospace());
                         if ui.link(&c.summary).clicked() {
                             cmds.push(Cmd::OpenTab(*pid));
-                            cmds.push(Cmd::SelectCommit(*pid, c.oid.clone()));
+                            cmds.push(Cmd::GoToCommit(*pid, c.oid.clone()));
                         }
                         ui.label(crate::ui::muted(
                             ui,
