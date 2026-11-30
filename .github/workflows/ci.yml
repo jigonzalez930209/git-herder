@@ -75,8 +75,12 @@ jobs:
           rust-version: "1.99.1"
 
   gates:
-    name: Performance gates (release)
-    runs-on: ubuntu-latest
+    name: Performance & large repositories (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -84,9 +88,15 @@ jobs:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - name: System packages
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
       # Cold start < 300 ms, tab switch < 16 ms, < 150 MB with 10 tabs.
-      - run: cargo test --release -p git-herder --test perf -- --ignored --nocapture
+      - name: Performance gates
+        run: cargo test --release -p git-herder --test perf -- --ignored --nocapture
+      # 100 000 commits, 10 000 tracked + 2 000 untracked files: status, log paging,
+      # layout, analytics, app frame time and memory against budgets.
+      - name: Large repository
+        run: cargo test --release -p git-herder --test large -- --ignored --nocapture
 
   screenshots:
     name: UI screenshots
