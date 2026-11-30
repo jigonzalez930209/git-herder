@@ -131,13 +131,19 @@ jobs:
       - name: System packages
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
       - name: Graph layout and workbench frame
+        shell: bash
+        env:
+          # Fresh results every run (the Rust cache must not restore half a baseline).
+          CRITERION_HOME: ${{ runner.temp }}/criterion
+          GH_BENCH_COMMITS: "20000"
         run: |
-          cargo bench -p git-graph -- --noplot | tee bench-graph.txt
-          GH_BENCH_COMMITS=20000 cargo bench -p git-herder --bench ui -- --noplot | tee bench-ui.txt
+          set -o pipefail
+          cargo bench -p git-graph --bench layout -- --noplot | tee bench-graph.txt
+          cargo bench -p git-herder --bench ui -- --noplot | tee bench-ui.txt
       - uses: actions/upload-artifact@v7
         with:
           name: benchmarks-${{ github.sha }}
           path: |
             bench-*.txt
-            target/criterion/**/estimates.json
+            ${{ runner.temp }}/criterion/**/estimates.json
           retention-days: 90
