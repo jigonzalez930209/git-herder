@@ -199,10 +199,20 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     Severity::Info => ("ℹ", ui.visuals().hyperlink_color),
                     _ => ("⚠", ui.visuals().warn_fg_color),
                 };
+                // Translated by kind; alerts cached before `kind` existed keep English.
+                let (title, detail) = if al.kind.is_empty() {
+                    (al.title.clone(), al.detail.clone())
+                } else {
+                    let args: Vec<&dyn std::fmt::Display> =
+                        al.args.iter().map(|a| a as &dyn std::fmt::Display).collect();
+                    (
+                        t(&format!("health.{}.title", al.kind)).to_owned(),
+                        tf(&format!("health.{}.detail", al.kind), &args),
+                    )
+                };
                 ui.horizontal(|ui| {
                     ui.colored_label(c, icon);
-                    ui.label(RichText::new(&al.title).strong())
-                        .on_hover_text(&al.detail);
+                    ui.label(RichText::new(title).strong()).on_hover_text(detail);
                 });
             }
             if !a.health.merged_branches.is_empty() {

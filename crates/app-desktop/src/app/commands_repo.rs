@@ -78,7 +78,14 @@ impl App {
                 self.store.data.settings.language = l;
                 self.store.mark_dirty();
             }
-            Cmd::ToggleHighContrast => self.high_contrast = !self.high_contrast,
+            Cmd::ToggleHighContrast => {
+                self.high_contrast = !self.high_contrast;
+                // High contrast overwrites the theme's visuals every frame; turning it off
+                // must restore them.
+                if !self.high_contrast {
+                    self.theme.apply(ctx);
+                }
+            }
             Cmd::ExportDiagnostics => {
                 if let Some(dest) = rfd::FileDialog::new()
                     .set_file_name("git-herder-diagnostics.txt")

@@ -143,3 +143,22 @@ fn graph_is_usable_with_a_screen_reader_and_keyboard() {
     assert_eq!(h.state().views[&id].selected.as_deref(), Some(first.as_str()));
     h.state_mut().shutdown();
 }
+
+#[test]
+fn high_contrast_turns_off_cleanly() {
+    let _lang = lang_lock();
+    hermetic_env();
+    let mut h = harness();
+    let normal = h.ctx.style_of(h.ctx.theme()).visuals.clone();
+    send(&mut h, Cmd::ToggleHighContrast);
+    h.run_steps(3);
+    let hc = h.ctx.style_of(h.ctx.theme()).visuals.clone();
+    assert_eq!(hc.widgets.inactive.bg_stroke.width, 1.5, "high contrast applied");
+    send(&mut h, Cmd::ToggleHighContrast);
+    h.run_steps(3);
+    let mut after = h.ctx.style_of(h.ctx.theme()).visuals.clone();
+    // The test harness disables cursor blinking; re-applying the theme turns it back on.
+    after.text_cursor.blink = normal.text_cursor.blink;
+    assert_eq!(after, normal, "theme visuals restored");
+    h.state_mut().shutdown();
+}

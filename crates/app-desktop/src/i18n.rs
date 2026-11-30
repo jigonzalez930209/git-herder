@@ -65,6 +65,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_health_alert_is_translated() {
+        for kind in git_analytics::health::ALERT_KINDS {
+            for part in ["title", "detail"] {
+                let key = format!("health.{kind}.{part}");
+                assert!(entry(&key).is_some(), "missing translation {key}");
+            }
+        }
+    }
+
+    #[test]
     fn table_is_sorted_and_unique() {
         let rows: Vec<_> = all().collect();
         for w in rows.windows(2) {

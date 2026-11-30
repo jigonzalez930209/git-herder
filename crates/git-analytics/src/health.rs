@@ -10,11 +10,30 @@ pub enum Severity {
     Warning,
 }
 
+/// Every [`Alert::kind`] (the UI has a title and detail translation for each).
+pub const ALERT_KINDS: [&str; 7] = [
+    "merged_branches",
+    "upstream_gone",
+    "stale_worktrees",
+    "stashes",
+    "loose_objects",
+    "packfiles",
+    "large_files",
+];
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alert {
     pub severity: Severity,
+    /// English title and detail (logs, diagnostics, caches written before `kind`).
     pub title: String,
     pub detail: String,
+    /// Stable id for translations: `merged_branches`, `upstream_gone`, `stale_worktrees`,
+    /// `stashes`, `loose_objects`, `packfiles`, `large_files`.
+    #[serde(default)]
+    pub kind: String,
+    /// Values for the `{}` placeholders of the translated detail, in order.
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,16 +94,21 @@ pub fn analyze_health(
     h.worktrees = wts.len();
     h.stale_worktrees = wts.iter().filter(|w| w.prunable).count();
 
-    let mut alert = |severity, title: &str, detail: String| {
+    let mut alert = |severity, kind: &str, args: Vec<String>, title: &str, detail: String| {
+        debug_assert!(ALERT_KINDS.contains(&kind), "unlisted alert kind {kind}");
         h.alerts.push(Alert {
             severity,
             title: title.to_owned(),
             detail,
+            kind: kind.to_owned(),
+            args,
         })
     };
     if !h.merged_branches.is_empty() {
         alert(
             Severity::Info,
+            "merged_branches",
+            vec![h.merged_branches.len().to_string(), h.merged_branches.join(", ")],
             "Merged branches",
             format!(
                 "{} local branches are already merged: {}",
@@ -96,6 +120,8 @@ pub fn analyze_health(
     if !h.gone_branches.is_empty() {
         alert(
             Severity::Warning,
+            "upstream_gone",
+            vec![h.gone_branches.len().to_string(), h.gone_branches.join(", ")],
             "Upstream gone",
             format!(
                 "{} branches track a deleted remote branch: {}",
@@ -107,6 +133,8 @@ pub fn analyze_health(
     if h.stale_worktrees > 0 {
         alert(
             Severity::Warning,
+            "stale_worktrees",
+            vec![h.stale_worktrees.to_string()],
             "Stale worktrees",
             format!(
                 "{} worktrees point to missing directories (prune them)",
@@ -117,6 +145,8 @@ pub fn analyze_health(
     if h.stashes >= 5 {
         alert(
             Severity::Info,
+            "stashes",
+            vec![h.stashes.to_string()],
             "Accumulated stashes",
             format!("{} stashes are stored", h.stashes),
         );
@@ -125,6 +155,8 @@ pub fn analyze_health(
         if d.git.loose_count > 6_700 {
             alert(
                 Severity::Warning,
+                "loose_objects",
+                vec![d.git.loose_count.to_string()],
                 "Fragmented .git",
                 format!("{} loose objects: run `git gc`", d.git.loose_count),
             );
@@ -132,6 +164,8 @@ pub fn analyze_health(
         if d.git.pack_count > 50 {
             alert(
                 Severity::Warning,
+                "packfiles",
+                vec![d.git.pack_count.to_string()],
                 "Many packfiles",
                 format!("{} packs: run `git maintenance run`", d.git.pack_count),
             );
@@ -145,6 +179,8 @@ pub fn analyze_health(
         if !large.is_empty() {
             alert(
                 Severity::Warning,
+                "large_files",
+                vec![large.join(", ")],
                 "Large tracked files",
                 format!("Consider Git LFS for: {}", large.join(", ")),
             );
