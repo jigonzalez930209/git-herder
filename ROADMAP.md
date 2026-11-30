@@ -516,7 +516,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 
 ### Phase 8 — `1.0.0-rc.1`
 - [ ] Feature freeze declared
-- [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names)
+- [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names) *(Linux verified: empty/shallow/partial/sparse, symlinks, special names, deleted repos; Windows long paths, case-insensitive FS and network drives pending)*
 - [x] Corrupted state recovery + sanitized diagnostic export
 - [x] Crash handler + session restore after crash
 - [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
