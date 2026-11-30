@@ -41,7 +41,10 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
         return cmds;
     }
     if v.failure == Some(git_core::FailureKind::DubiousOwnership) {
-        let cmd = format!("git config --global --add safe.directory '{}'", path.display());
+        let cmd = format!(
+            "git config --global --add safe.directory {}",
+            crate::ops::shell_quote(&path.display().to_string())
+        );
         crisol::banner(ui, warn, t("banner.dubious"), |ui| {
             if ui.button(t("action.copy_fix")).clicked() {
                 cmds.push(Cmd::CopyText(cmd.clone()));
