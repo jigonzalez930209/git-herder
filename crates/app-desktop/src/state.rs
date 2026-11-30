@@ -76,6 +76,8 @@ pub struct GraphRow {
     pub id: String,
     pub parents: Vec<String>,
     pub commit: Option<usize>,
+    /// Local / remote branch names at this commit (for stable lane colours).
+    pub branches: Vec<String>,
 }
 
 impl GraphNode for GraphRow {
@@ -84,6 +86,9 @@ impl GraphNode for GraphRow {
     }
     fn parent_ids(&self) -> &[String] {
         &self.parents
+    }
+    fn branch_names(&self) -> Vec<&str> {
+        self.branches.iter().map(String::as_str).collect()
     }
 }
 
@@ -130,6 +135,9 @@ pub struct RepoView {
     pub tree_view: bool,
     pub diff: Option<(DiffKey, Vec<FileDiff>)>,
     pub diff_loading: bool,
+    /// Image diff preview and the file currently being loaded.
+    pub images: Option<crate::engine::ImagePair>,
+    pub images_loading: Option<String>,
     pub side_by_side: bool,
     pub ignore_ws: bool,
     pub selected_file: Option<(DiffKey, String)>,
@@ -201,6 +209,7 @@ impl RepoView {
                 id: WORKTREE_ROW.into(),
                 parents: head.into_iter().collect(),
                 commit: None,
+                branches: Vec::new(),
             });
         }
         let known: std::collections::HashSet<&str> = self.commits.iter().map(|c| c.oid.as_str()).collect();
@@ -223,9 +232,26 @@ impl RepoView {
                 id: c.oid.clone(),
                 parents,
                 commit: Some(i),
+                branches: c
+                    .refs
+                    .iter()
+                    .filter_map(|r| match r {
+                        git_core::RefLabel::HeadBranch(n)
+                        | git_core::RefLabel::Local(n)
+                        | git_core::RefLabel::Remote(n) => {
+                            Some(n.rsplit_once('/').map(|x| x.1).unwrap_or(n).to_owned())
+                        }
+                        _ => None,
+                    })
+                    .collect(),
             });
         }
         let mut layout = GraphLayout::new();
+        if self.prefs.stable_colors {
+            for b in rows.iter().flat_map(|r| &r.branches) {
+                layout.pin_color(b.clone(), git_graph::stable_color(b));
+            }
+        }
         layout.extend(&rows);
         self.rows = rows;
         self.layout = layout;
