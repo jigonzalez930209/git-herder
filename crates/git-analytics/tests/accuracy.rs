@@ -47,7 +47,13 @@ fn categories_sum_to_real_size() {
     assert_eq!(d.temporary, 701);
     assert_eq!(d.tracked_files, 3);
     assert!(d.git.total() > 0);
-    assert_eq!(find_repositories(t.path().parent().unwrap(), 1, &CancelToken::new()).iter().filter(|p| *p == t.path()).count(), 1);
+    assert_eq!(
+        find_repositories(t.path().parent().unwrap(), 1, &CancelToken::new())
+            .iter()
+            .filter(|p| *p == t.path())
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -56,7 +62,10 @@ fn cancellation_is_fast_and_leak_free() {
     let mut t = TestRepo::new();
     t.commit_file("a", "a", "init");
     for i in 0..3_000 {
-        t.write(&format!("node_modules/pkg{}/f{i}.js", i % 50), "module.exports = 1;\n");
+        t.write(
+            &format!("node_modules/pkg{}/f{i}.js", i % 50),
+            "module.exports = 1;\n",
+        );
     }
     let repo = Repo::new(Git::discover().unwrap(), t.path());
     let threads_before = thread_count();
