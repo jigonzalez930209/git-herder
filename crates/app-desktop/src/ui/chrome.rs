@@ -13,7 +13,21 @@ use crate::ops::GitOp;
 
 pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
-    let mut bar = TitleBar::new("Git Herder");
+    // The centered title is drawn over the bar; hide it when it would cover the menus
+    // (narrow windows, longer translations). Menu width is measured on the previous frame.
+    let menus_id = egui::Id::NULL.with("title-menus-right");
+    let menus_right = ui.ctx().data(|d| d.get_temp::<f32>(menus_id)).unwrap_or(f32::MAX);
+    let title_w = ui
+        .painter()
+        .layout_no_wrap(
+            "Git Herder".into(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::WHITE,
+        )
+        .size()
+        .x;
+    let fits = ui.max_rect().center().x - title_w / 2.0 - 16.0 > menus_right;
+    let mut bar = TitleBar::new(if fits { "Git Herder" } else { "" });
     bar.maximized = is_maximized(ui.ctx());
     let active = app.active().filter(|a| *a != DASHBOARD);
     let sidebar = app.store.data.session.sidebar_visible;
@@ -156,6 +170,8 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                     }
                 }
             });
+            let right = ui.min_rect().right();
+            ui.ctx().data_mut(|d| d.insert_temp(menus_id, right));
         },
         |_, _| {},
     );
@@ -350,10 +366,9 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 .unwrap_or_else(|| format!("({})", t("status.detached")));
             left.push(StatusItem::new(format!("{branch}  ⬆{} ⬇{}", s.ahead, s.behind)));
             if s.is_dirty() {
-                left.push(StatusItem::new(tf(
-                    "status.changes",
-                    &[&(s.staged() + s.unstaged() + s.untracked())],
-                )));
+                let n = s.staged() + s.unstaged() + s.untracked();
+                let key = if n == 1 { "status.change" } else { "status.changes" };
+                left.push(StatusItem::new(tf(key, &[&n])));
             }
         }
         if let Some(i) = app.views.get(&id).and_then(|v| v.info.as_ref()) {

@@ -1,6 +1,5 @@
 //! Visual tokens shared by every view: spacing, panel margins, icon buttons and the
 //! single badge used for branches, tags and states. Values sit on a 4 px grid.
-use std::cell::RefCell;
 
 use crisol::Icons;
 use crisol::egui::{self, Color32, FontId, Margin, Rect, Response, RichText, Sense, Stroke, Ui, Vec2};
@@ -22,13 +21,18 @@ const BADGE_PAD_X: f32 = 6.0;
 const BADGE_ICON_GAP: f32 = 4.0;
 const BADGE_RADIUS: f32 = 4.0;
 
-thread_local! {
-    /// Lucide/UI icon textures for the shared widgets (the UI runs on one thread).
-    static ICONS: RefCell<Icons> = RefCell::new(Icons::new());
-}
-
-fn with_icons<R>(f: impl FnOnce(&mut Icons) -> R) -> R {
-    ICONS.with(|i| f(&mut i.borrow_mut()))
+/// Lucide/UI icon textures for the shared widgets. Textures belong to one egui context, so
+/// the cache lives in the context's data: a cache shared across contexts (a thread-local)
+/// would hand one context texture ids allocated by another and draw the wrong icons.
+fn with_icons<R>(ctx: &egui::Context, f: impl FnOnce(&mut Icons) -> R) -> R {
+    type Cache = std::sync::Arc<parking_lot::Mutex<Icons>>;
+    let cache: Cache = ctx.data_mut(|d| {
+        d.get_temp_mut_or_insert_with(egui::Id::NULL.with("git-herder-icons"), Cache::default)
+            .clone()
+    });
+    // The context lock is released before `f` draws.
+    let mut icons = cache.lock();
+    f(&mut icons)
 }
 
 /// Apply the spacing tokens (idempotent; cheap to call every frame).
@@ -91,13 +95,17 @@ pub fn section(ui: &mut Ui, title: &str) {
 
 /// Square icon-only button with a tooltip (accessible label = tooltip).
 pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> bool {
-    with_icons(|icons| crisol::small_button(ui, icons, icon, tooltip))
+    with_icons(&ui.ctx().clone(), |icons| {
+        crisol::small_button(ui, icons, icon, tooltip)
+    })
 }
 
 /// Button with a leading icon and a text label.
 pub fn icon_text_button(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let color = ui.visuals().text_color();
-    match with_icons(|icons| icons.texture_sized(ui.ctx(), icon, ICON)) {
+    match with_icons(&ui.ctx().clone(), |icons| {
+        icons.texture_sized(ui.ctx(), icon, ICON)
+    }) {
         Some(tex) => ui.add(egui::Button::image_and_text(
             egui::Image::new(&tex)
                 .fit_to_exact_size(Vec2::splat(ICON))
@@ -113,7 +121,9 @@ pub fn icon_label(ui: &mut Ui, icon: &str, text: impl Into<egui::WidgetText>) ->
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = BADGE_ICON_GAP + 2.0;
         let (r, _) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
-        with_icons(|icons| icons.paint(ui, icon, r.center(), ICON, ui.visuals().weak_text_color()));
+        with_icons(&ui.ctx().clone(), |icons| {
+            icons.paint(ui, icon, r.center(), ICON, ui.visuals().weak_text_color())
+        });
         ui.label(text)
     })
     .inner
@@ -166,7 +176,7 @@ pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: 
         .rect(rect, BADGE_RADIUS, bg, stroke, egui::StrokeKind::Inside);
     let mut x = rect.left() + BADGE_PAD_X;
     if let Some(icon) = icon {
-        with_icons(|icons| {
+        with_icons(&ui.ctx().clone(), |icons| {
             icons.paint(
                 ui,
                 icon,
@@ -210,7 +220,9 @@ pub fn strip<R>(
 }
 
 fn icon_image(ui: &Ui, icon: &str, color: Color32) -> Option<egui::Image<'static>> {
-    let tex = with_icons(|icons| icons.texture_sized(ui.ctx(), icon, ICON))?;
+    let tex = with_icons(&ui.ctx().clone(), |icons| {
+        icons.texture_sized(ui.ctx(), icon, ICON)
+    })?;
     Some(
         egui::Image::new(&tex)
             .fit_to_exact_size(Vec2::splat(ICON))
@@ -245,7 +257,9 @@ pub fn icon_menu(ui: &mut Ui, icon: &str, tooltip: &str, add: impl FnOnce(&mut U
 /// A non-interactive icon of the standard size, tinted with `color`.
 pub fn icon(ui: &mut Ui, name: &str, color: Color32) {
     let (r, _) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
-    with_icons(|icons| icons.paint(ui, name, r.center(), ICON, color));
+    with_icons(&ui.ctx().clone(), |icons| {
+        icons.paint(ui, name, r.center(), ICON, color)
+    });
 }
 
 /// Lucide icon for a file, by extension.

@@ -199,6 +199,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("stashes.pop", "Pop", "Pop"),
     ("stashes.show", "Show", "Mostrar"),
     ("status.cancelled", "Cancelled", "Cancelado"),
+    ("status.change", "{} change", "{} cambio"),
     ("status.changes", "{} changes", "{} cambios"),
     ("status.detached", "detached HEAD", "HEAD separado"),
     ("status.pending", "{} pending", "{} pendientes"),

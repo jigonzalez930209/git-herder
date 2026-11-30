@@ -318,8 +318,9 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
 
 fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
+    // Buttons first (right to left), then the title truncated to the space left, so a
+    // narrow sidebar never pushes the buttons out or overlaps them.
     ui.horizontal(|ui| {
-        ui.label(RichText::new(t("sidebar.title")).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if crate::ui::style::icon_button(ui, "plus", t("cmd.add-repo")) {
                 cmds.push(Cmd::AddRepository);
@@ -338,6 +339,9 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                         ui.close();
                     }
                 }
+            });
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(t("sidebar.title")).strong()).truncate());
             });
         });
     });
