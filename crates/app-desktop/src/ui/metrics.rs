@@ -1,7 +1,7 @@
 //! Top-right panel: repository metrics and health. KPI cards, exact disk breakdown,
 //! commit frequency (crisol-plot), weekday/hour heatmap, churn, authors, alerts and
 //! safe maintenance actions (always previewed first).
-use crisol::components::plot::{Plot, Series};
+use crisol::components::plot::{LegendPosition, Plot, PlotState, Series};
 use crisol::egui::{self, Color32, RichText, Sense, Ui};
 use git_analytics::health::Severity;
 use repo_store::ProjectId;
@@ -10,6 +10,29 @@ use crate::app::{App, Cmd};
 use crate::i18n::{t, tf};
 
 const DAY: i64 = 86_400;
+
+/// A read-only chart: no toolbox, no legend, no hover popup and no pan / zoom.
+fn static_chart(ui: &mut Ui, icons: &mut crisol::Icons, state: &mut PlotState, plot: Plot<'_>) {
+    let mut cfg = plot.current_config().clone();
+    cfg.toolbar = false;
+    cfg.legend = LegendPosition::Hidden;
+    cfg.legend_frame = false;
+    cfg.hover_popup = false;
+    cfg.hover_guides = false;
+    let resp = plot
+        .config(cfg)
+        .settings_button(false)
+        .export_button(false)
+        .show(ui, icons, state);
+    // Topmost hit target over the chart swallows drag, scroll and clicks.
+    let rect = resp.response.rect;
+    if ui
+        .interact(rect, resp.response.id.with("static"), Sense::click_and_drag())
+        .hovered()
+    {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+    }
+}
 
 fn kpi(ui: &mut Ui, value: String, label: &str) {
     egui::Frame::group(ui.style())
@@ -25,7 +48,7 @@ fn kpi(ui: &mut Ui, value: String, label: &str) {
 /// Horizontal stacked bar with a text legend (sizes are always written out).
 fn stacked_bar(ui: &mut Ui, parts: &[(&str, u64, Color32)]) {
     let total: u64 = parts.iter().map(|p| p.1).sum::<u64>().max(1);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 14.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 10.0), Sense::hover());
     let mut x = rect.left();
     for (_, v, c) in parts {
         let w = rect.width() * (*v as f32 / total as f32);
@@ -36,20 +59,29 @@ fn stacked_bar(ui: &mut Ui, parts: &[(&str, u64, Color32)]) {
         );
         x += w;
     }
-    ui.horizontal_wrapped(|ui| {
-        for (label, v, c) in parts {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-            ui.painter().rect_filled(r, 2.0, *c);
-            ui.label(
-                RichText::new(format!(
-                    "{label} {} ({:.0}%)",
-                    crate::ui::bytes(*v),
-                    *v as f64 * 100.0 / total as f64
-                ))
-                .small(),
-            );
-        }
-    });
+    ui.add_space(4.0);
+    // Two aligned columns: swatch + label + size, never clipped by the panel edge.
+    egui::Grid::new(ui.next_auto_id())
+        .num_columns(2)
+        .spacing([24.0, 4.0])
+        .show(ui, |ui| {
+            for (i, (label, v, c)) in parts.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().rect_filled(r, 2.0, *c);
+                    ui.label(*label);
+                    let pct = *v as f64 * 100.0 / total as f64;
+                    ui.label(crate::ui::muted(
+                        ui,
+                        format!("{} · {pct:.0}%", crate::ui::bytes(*v)),
+                    ));
+                });
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
+        });
 }
 
 fn heatmap(ui: &mut Ui, data: &[Vec<u32>]) {
@@ -78,6 +110,10 @@ fn heatmap(ui: &mut Ui, data: &[Vec<u32>]) {
 }
 
 pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+    crate::ui::style::panel(ui, |ui| show_inner(app, ui, id))
+}
+
+fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     let enabled = app.store.data.settings.analytics_enabled
         && !app
@@ -101,13 +137,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         cmds.push(Cmd::Analytics(id, false));
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new(t("metrics.title")).strong());
+        crate::ui::style::section(ui, t("metrics.title"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .small_button("⟳")
-                .on_hover_text(t("metrics.recompute"))
-                .clicked()
-            {
+            if crate::ui::style::icon_button(ui, "refresh-cw", t("metrics.recompute")) {
                 cmds.push(Cmd::Analytics(id, true));
             }
             ui.menu_button(t("metrics.maintenance"), |ui| {
@@ -198,7 +230,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             // Disk.
             if let Some(d) = &a.disk {
                 ui.add_space(4.0);
-                ui.label(RichText::new(t("metrics.disk")).strong());
+                crate::ui::style::section(ui, t("metrics.disk"));
                 stacked_bar(
                     ui,
                     &[
@@ -252,7 +284,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
 
             // Commit frequency.
             ui.add_space(4.0);
-            ui.label(RichText::new(tf("metrics.frequency", &[&range])).strong());
+            crate::ui::style::section(ui, &tf("metrics.frequency", &[&range]));
             let series: Vec<[f64; 2]> = if range > 90 {
                 a.activity
                     .weekly(now, range / 7)
@@ -269,23 +301,20 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             let total: f64 = series.iter().map(|p| p[1]).sum();
             ui.label(crate::ui::muted(ui, tf("metrics.in_range", &[&(total as u64)])));
             let w = ui.available_width();
-            Plot::new(("freq", id))
+            let plot = Plot::new(("freq", id))
                 .series(
                     Series::bars(t("metrics.commits"), series).bar_width(if range > 90 { 5.0 } else { 0.8 }),
                 )
-                .x_label(t("metrics.days_ago"))
+                .y_limits(Some(0.0), None)
                 .width(w)
-                .height(130.0)
-                .show(
-                    ui,
-                    &mut app.icons,
-                    &mut app.views.get_mut(&id).expect("view").plot_freq,
-                );
+                .height(120.0);
+            let state = &mut app.views.get_mut(&id).expect("view").plot_freq;
+            static_chart(ui, &mut app.icons, state, plot);
 
             // Heatmap.
             if !a.activity.heatmap.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new(t("metrics.heatmap")).strong());
+                crate::ui::style::section(ui, t("metrics.heatmap"));
                 heatmap(ui, &a.activity.heatmap);
             }
 
@@ -294,7 +323,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             let churn: Vec<_> = a.activity.churn.range(from..).collect();
             if !churn.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new(t("metrics.churn")).strong());
+                crate::ui::style::section(ui, t("metrics.churn"));
                 let added: Vec<[f64; 2]> = churn
                     .iter()
                     .map(|(d, (ad, _))| [(**d - now / DAY) as f64, *ad as f64])
@@ -303,16 +332,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     .iter()
                     .map(|(d, (_, r))| [(**d - now / DAY) as f64, -(*r as f64)])
                     .collect();
-                Plot::new(("churn", id))
+                let plot = Plot::new(("churn", id))
                     .series(Series::bars(t("metrics.added"), added).bar_width(5.0))
                     .series(Series::bars(t("metrics.removed"), removed).bar_width(5.0))
                     .width(w)
-                    .height(110.0)
-                    .show(
-                        ui,
-                        &mut app.icons,
-                        &mut app.views.get_mut(&id).expect("view").plot_churn,
-                    );
+                    .height(100.0);
+                let state = &mut app.views.get_mut(&id).expect("view").plot_churn;
+                static_chart(ui, &mut app.icons, state, plot);
             }
 
             // Authors (.mailmap-aware).
