@@ -4,13 +4,21 @@
 # draw frames, then it exits. With SMOKE_SHOT_DIR set, the native window is also saved
 # to $SMOKE_SHOT_DIR/LABEL.png (visual review of each package on each OS).
 # On Linux without a display it uses a virtual X server (xvfb-run) with Mesa's software
-# OpenGL. Builds that predate `--smoke-test` are skipped.
+# OpenGL. A build without `--smoke-test` fails, unless SMOKE_ALLOW_SKIP is set (old tags).
 set -euo pipefail
 bin=$1
 label=${2:-$(basename "$bin")}
-if ! "$bin" --help | grep -q -- --smoke-test; then
-  echo "smoke-test: $bin predates --smoke-test; skipped"
-  exit 0
+# Read the whole help first: `bin --help | grep -q` under pipefail fails at random
+# (grep exits early, the writer gets SIGPIPE) and silently skipped the test on macOS.
+help=$("$bin" --help)
+if [[ "$help" != *--smoke-test* ]]; then
+  # Only builds older than the flag may skip; anything else is a failure.
+  if [[ -n "${SMOKE_ALLOW_SKIP:-}" ]]; then
+    echo "smoke-test: $bin predates --smoke-test; skipped"
+    exit 0
+  fi
+  echo "smoke-test: FAILED ($bin has no --smoke-test; set SMOKE_ALLOW_SKIP=1 for old tags)"
+  exit 1
 fi
 
 # Demo repository with a little history and a pending change.

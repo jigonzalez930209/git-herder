@@ -22,6 +22,10 @@ on:
         description: "Upload the packages to the release (off = build and test only)"
         type: boolean
         default: true
+      allow_smoke_skip:
+        description: "Allow skipping the window test (only for tags older than --smoke-test)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,6 +34,8 @@ env:
   CARGO_TERM_COLOR: always
   TAG: ${{ inputs.tag || github.ref_name }}
   UPLOAD: ${{ github.event_name == 'push' || inputs.upload }}
+  # Rebuilding a tag older than `--smoke-test`: build it without the window test.
+  SMOKE_ALLOW_SKIP: ${{ inputs.allow_smoke_skip && '1' || '' }}
 
 jobs:
   linux:
@@ -97,7 +103,7 @@ jobs:
           test ! -e /usr/bin/git-herder
       - name: Install test (.deb, minimal Debian)
         run: |
-          docker run --rm -v "$PWD:/w" -w /w debian:stable-slim bash -euxo pipefail -c '
+          docker run --rm -e SMOKE_ALLOW_SKIP -v "$PWD:/w" -w /w debian:stable-slim bash -euxo pipefail -c '
             apt-get update
             apt-get install -y --no-install-recommends ./dist/*.deb xvfb xauth libgl1-mesa-dri
             git-herder --version
@@ -105,7 +111,7 @@ jobs:
             apt-get remove -y git-herder'
       - name: Install test (.rpm, Fedora)
         run: |
-          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -euxo pipefail -c '
+          docker run --rm -e SMOKE_ALLOW_SKIP -v "$PWD:/w" -w /w fedora:latest bash -euxo pipefail -c '
             # Only the package and a virtual display: the runtime libraries must come
             # from the .rpm dependencies.
             dnf install -y ./dist/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers
@@ -207,7 +213,10 @@ jobs:
           Copy-Item dist/*.exe "$run/git-herder.exe"
           & "$run/git-herder.exe" --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not ((& "$run/git-herder.exe" --help) -match 'smoke-test')) { "tag predates --smoke-test; skipped"; exit 0 }
+          if (-not ((& "$run/git-herder.exe" --help) -match 'smoke-test')) {
+            if ($env:SMOKE_ALLOW_SKIP) { "tag predates --smoke-test; skipped"; exit 0 }
+            throw "no --smoke-test in this build (set allow_smoke_skip for old tags)"
+          }
           # Hosted runners have no GPU OpenGL driver: Mesa's software rasterizer, placed
           # next to the executable, stands in for it (only for this test copy).
           gh release download --repo pal1000/mesa-dist-win --pattern '*release-msvc.7z' --dir mesa
