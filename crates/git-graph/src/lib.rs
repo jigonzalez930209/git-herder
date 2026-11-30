@@ -132,7 +132,10 @@ impl GraphLayout {
             Some(&l) => (l, self.lanes[l as usize].as_ref().map(|s| s.color).unwrap_or(0)),
             None => {
                 let color = pinned.unwrap_or_else(|| self.new_color());
-                let l = self.alloc(Slot { waiting_for: id.to_owned(), color });
+                let l = self.alloc(Slot {
+                    waiting_for: id.to_owned(),
+                    color,
+                });
                 (l, color)
             }
         };
@@ -141,9 +144,17 @@ impl GraphLayout {
             let Some(s) = s else { continue };
             let i = i as Lane;
             if waiting.contains(&i) {
-                top.push(Edge { from: i, to: lane, color: s.color });
+                top.push(Edge {
+                    from: i,
+                    to: lane,
+                    color: s.color,
+                });
             } else if i != lane {
-                top.push(Edge { from: i, to: i, color: s.color });
+                top.push(Edge {
+                    from: i,
+                    to: i,
+                    color: s.color,
+                });
             }
         }
         // Free every lane that converged into this node.
@@ -154,49 +165,88 @@ impl GraphLayout {
         let mut bottom = Vec::new();
         if let Some(first) = parents.first() {
             // First parent continues in the node's lane unless another lane already waits for it.
-            let existing = self.lanes.iter().position(|s| s.as_ref().is_some_and(|s| &s.waiting_for == first));
+            let existing = self
+                .lanes
+                .iter()
+                .position(|s| s.as_ref().is_some_and(|s| &s.waiting_for == first));
             match existing {
                 Some(e) if e as Lane != lane => {
                     let col = self.lanes[e].as_ref().map(|s| s.color).unwrap_or(color);
                     // Join the existing lane instead of opening a duplicate one.
-                    bottom.push(Edge { from: lane, to: e as Lane, color: col });
+                    bottom.push(Edge {
+                        from: lane,
+                        to: e as Lane,
+                        color: col,
+                    });
                 }
                 _ => {
-                    self.lanes[lane as usize] = Some(Slot { waiting_for: first.clone(), color });
-                    bottom.push(Edge { from: lane, to: lane, color });
+                    self.lanes[lane as usize] = Some(Slot {
+                        waiting_for: first.clone(),
+                        color,
+                    });
+                    bottom.push(Edge {
+                        from: lane,
+                        to: lane,
+                        color,
+                    });
                 }
             }
         }
         for p in parents.iter().skip(1) {
-            let existing = self.lanes.iter().position(|s| s.as_ref().is_some_and(|s| &s.waiting_for == p));
+            let existing = self
+                .lanes
+                .iter()
+                .position(|s| s.as_ref().is_some_and(|s| &s.waiting_for == p));
             let (target, col) = match existing {
                 Some(e) => (e as Lane, self.lanes[e].as_ref().map(|s| s.color).unwrap_or(0)),
                 None => {
                     let col = self.new_color();
-                    (self.alloc(Slot { waiting_for: p.clone(), color: col }), col)
+                    (
+                        self.alloc(Slot {
+                            waiting_for: p.clone(),
+                            color: col,
+                        }),
+                        col,
+                    )
                 }
             };
-            bottom.push(Edge { from: lane, to: target, color: col });
+            bottom.push(Edge {
+                from: lane,
+                to: target,
+                color: col,
+            });
         }
         // Pass-through lanes continue to the next row.
         for (i, s) in self.lanes.iter().enumerate() {
             let Some(s) = s else { continue };
             let i = i as Lane;
             if i != lane && !bottom.iter().any(|e| e.to == i) {
-                bottom.push(Edge { from: i, to: i, color: s.color });
+                bottom.push(Edge {
+                    from: i,
+                    to: i,
+                    color: s.color,
+                });
             }
         }
         while matches!(self.lanes.last(), Some(None)) {
             self.lanes.pop();
         }
-        let width = self
-            .lanes
-            .len()
-            .max(lane as usize + 1)
-            .max(top.iter().map(|e| e.from.max(e.to) as usize + 1).max().unwrap_or(0)) as Lane;
+        let width = self.lanes.len().max(lane as usize + 1).max(
+            top.iter()
+                .map(|e| e.from.max(e.to) as usize + 1)
+                .max()
+                .unwrap_or(0),
+        ) as Lane;
         self.max_width = self.max_width.max(width);
         self.index.insert(id.to_owned(), self.rows.len());
-        self.rows.push(Row { lane, color, top, bottom, is_merge: parents.len() > 1, width });
+        self.rows.push(Row {
+            lane,
+            color,
+            top,
+            bottom,
+            is_merge: parents.len() > 1,
+            width,
+        });
     }
 
     /// Debug/snapshot rendering: one line per row, `*` for the node, `|` for lanes.
@@ -224,14 +274,16 @@ impl GraphLayout {
         for (i, r) in self.rows.iter().enumerate() {
             let mut seen: HashMap<Lane, Lane> = HashMap::new();
             for e in &r.bottom {
-                if e.to == e.from || e.from == r.lane {
-                    if let Some(prev) = seen.insert(e.to, e.from)
-                        && prev != e.from
-                        && e.from != r.lane
-                        && prev != r.lane
-                    {
-                        return Err(format!("row {i}: lanes {prev} and {} collide on {}", e.from, e.to));
-                    }
+                if (e.to == e.from || e.from == r.lane)
+                    && let Some(prev) = seen.insert(e.to, e.from)
+                    && prev != e.from
+                    && e.from != r.lane
+                    && prev != r.lane
+                {
+                    return Err(format!(
+                        "row {i}: lanes {prev} and {} collide on {}",
+                        e.from, e.to
+                    ));
                 }
             }
             if let Some(next) = self.rows.get(i + 1) {
@@ -263,7 +315,11 @@ pub struct SimpleNode {
 
 impl SimpleNode {
     pub fn new(id: &str, parents: &[&str]) -> Self {
-        Self { id: id.into(), parents: parents.iter().map(|p| (*p).to_owned()).collect(), branches: Vec::new() }
+        Self {
+            id: id.into(),
+            parents: parents.iter().map(|p| (*p).to_owned()).collect(),
+            branches: Vec::new(),
+        }
     }
 }
 
@@ -328,18 +384,18 @@ pub fn synthetic(n: usize) -> Vec<SimpleNode> {
     let mut main: Option<String> = None;
     let mut i = 0;
     while nodes.len() < n {
-        if i % 10 == 9 {
-            if let Some(m) = main.clone() {
-                let b1 = format!("b{i}a");
-                let b2 = format!("b{i}b");
-                nodes.push(SimpleNode::new(&b1, &[&m]));
-                nodes.push(SimpleNode::new(&b2, &[&b1]));
-                let id = format!("m{i}");
-                nodes.push(SimpleNode::new(&id, &[&m, &b2]));
-                main = Some(id);
-                i += 1;
-                continue;
-            }
+        if i % 10 == 9
+            && let Some(m) = main.clone()
+        {
+            let b1 = format!("b{i}a");
+            let b2 = format!("b{i}b");
+            nodes.push(SimpleNode::new(&b1, &[&m]));
+            nodes.push(SimpleNode::new(&b2, &[&b1]));
+            let id = format!("m{i}");
+            nodes.push(SimpleNode::new(&id, &[&m, &b2]));
+            main = Some(id);
+            i += 1;
+            continue;
         }
         let id = format!("c{i}");
         let parents: Vec<&str> = main.iter().map(String::as_str).collect();
@@ -353,114 +409,4 @@ pub fn synthetic(n: usize) -> Vec<SimpleNode> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn layout(nodes: &[SimpleNode]) -> GraphLayout {
-        let mut g = GraphLayout::new();
-        g.extend(nodes);
-        g.check_collisions().unwrap();
-        g
-    }
-
-    #[test]
-    fn linear() {
-        let g = layout(&[SimpleNode::new("c", &["b"]), SimpleNode::new("b", &["a"]), SimpleNode::new("a", &[])]);
-        assert_eq!(g.ascii(), "*\n*\n*\n");
-        assert_eq!(g.max_width(), 1);
-    }
-
-    #[test]
-    fn simple_merge() {
-        // m merges b2 (branch) into a1
-        let g = layout(&[
-            SimpleNode::new("m", &["a1", "b2"]),
-            SimpleNode::new("b2", &["b1"]),
-            SimpleNode::new("a1", &["base"]),
-            SimpleNode::new("b1", &["base"]),
-            SimpleNode::new("base", &[]),
-        ]);
-        assert_eq!(g.ascii(), "*\n| *\n* |\n| *\n*\n");
-        assert!(g.rows()[0].is_merge);
-        // b1 joins lane 0 (already waiting for base) instead of opening a duplicate lane.
-        assert_eq!(g.rows()[3].bottom, vec![Edge { from: 1, to: 0, color: 0 }]);
-        assert_eq!(g.rows()[4].top.len(), 1);
-        assert_eq!(g.max_width(), 2);
-    }
-
-    #[test]
-    fn octopus_merge() {
-        let g = layout(&[
-            SimpleNode::new("o", &["a", "b", "c"]),
-            SimpleNode::new("a", &["r"]),
-            SimpleNode::new("b", &["r"]),
-            SimpleNode::new("c", &["r"]),
-            SimpleNode::new("r", &[]),
-        ]);
-        assert_eq!(g.rows()[0].bottom.len(), 3);
-        assert_eq!(g.max_width(), 3);
-        // b joins a's lane as soon as both wait for r, freeing lane 1 early.
-        assert_eq!(g.ascii(), "*\n* | |\n| * |\n|   *\n*\n");
-    }
-
-    #[test]
-    fn orphan_branches_and_lane_reuse() {
-        let g = layout(&[
-            SimpleNode::new("x2", &["x1"]),
-            SimpleNode::new("x1", &[]),
-            SimpleNode::new("y2", &["y1"]),
-            SimpleNode::new("y1", &[]),
-        ]);
-        // second root reuses lane 0 after the first history ends
-        assert!(g.rows().iter().all(|r| r.lane == 0));
-        assert_ne!(g.rows()[0].color, g.rows()[2].color);
-    }
-
-    #[test]
-    fn crossing_branches() {
-        // Two branches interleaved in date order, both merged at the top.
-        let g = layout(&[
-            SimpleNode::new("m2", &["m1", "f3"]),
-            SimpleNode::new("f3", &["f2"]),
-            SimpleNode::new("m1", &["m0", "g2"]),
-            SimpleNode::new("g2", &["g1"]),
-            SimpleNode::new("f2", &["f1"]),
-            SimpleNode::new("g1", &["m0"]),
-            SimpleNode::new("f1", &["m0"]),
-            SimpleNode::new("m0", &[]),
-        ]);
-        assert_eq!(g.rows()[7].lane, 0);
-        assert_eq!(g.max_width(), 3);
-        insta_like(&g, "*\n| *\n* |\n| | *\n| * |\n| | *\n| *\n*\n");
-    }
-
-    #[test]
-    fn incremental_equals_batch() {
-        let nodes = synthetic(5_000);
-        let mut a = GraphLayout::new();
-        a.extend(&nodes);
-        let mut b = GraphLayout::new();
-        for chunk in nodes.chunks(500) {
-            b.extend(chunk);
-        }
-        assert_eq!(a.rows(), b.rows());
-        a.check_collisions().unwrap();
-        assert!(a.max_width() <= 3);
-    }
-
-    #[test]
-    fn pinned_colors_and_palette() {
-        let mut g = GraphLayout::new();
-        g.pin_color("main", 7);
-        let mut n = SimpleNode::new("a", &[]);
-        n.branches.push("main".into());
-        g.extend(&[n]);
-        assert_eq!(g.rows()[0].color, 7);
-        assert_eq!(stable_color("main"), stable_color("main"));
-        assert_ne!(color_rgb(0, true), color_rgb(0, false));
-    }
-
-    fn insta_like(g: &GraphLayout, expected: &str) {
-        assert_eq!(g.ascii(), expected, "\n{}", g.ascii());
-    }
-}
+mod tests;
