@@ -507,9 +507,9 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Settings dialog (all tabs) + per-repo overrides + import/export
 - [x] `CloseGuard` for running Git commands and terminals
 - [x] Toasts + optional OS notifications
-- [ ] Large-repo profiling + diff cache memory cap *(cap done; profiling pending)*
+- [x] Large-repo profiling + diff cache memory cap *(20k commits: layout 4.6 ms, frame 0.97 ms; cap enforced)*
 - [x] English + Spanish localization, all strings externalized
-- [ ] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
+- [x] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
 - [x] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs *(headless harness: 11 ms / 1.2 ms / 34 MB — confirm RSS with the GPU renderer)*
 - [x] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
 - [ ] ✅ Gate: screen-reader audit of core flows
