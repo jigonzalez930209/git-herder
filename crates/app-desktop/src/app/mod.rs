@@ -3,7 +3,7 @@ mod actions;
 mod commands;
 mod commands_repo;
 mod jobs;
-mod keys;
+pub mod keys;
 mod notify;
 mod prompts;
 mod shell;
@@ -77,6 +77,8 @@ pub enum Cmd {
     FetchAll,
     PullAllFf,
     CancelBulk,
+    /// Cancel one scheduled or running Git task (kills the process).
+    CancelTask(u64),
     Git(ProjectId, GitOp),
     GitConfirmed(ProjectId, GitOp),
     UndoLast(ProjectId),
