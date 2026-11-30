@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
-use interprocess::local_socket::traits::{Listener as _, Stream as _};
+use interprocess::local_socket::traits::{ListenerExt as _, Stream as _};
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream, ToNsName};
 
 /// Messages from other invocations.
@@ -15,15 +15,21 @@ pub enum Remote {
 }
 
 fn socket_name() -> String {
-    let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
+    let user = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default();
     let suffix = std::env::var("GIT_HERDER_INSTANCE").unwrap_or_default();
     format!("git-herder-{user}{suffix}.sock")
 }
 
 /// Try to hand `path` to a running instance. Returns true when it was delivered.
 pub fn forward(path: Option<&PathBuf>) -> bool {
-    let Ok(name) = socket_name().to_ns_name::<GenericNamespaced>() else { return false };
-    let Ok(mut stream) = Stream::connect(name) else { return false };
+    let Ok(name) = socket_name().to_ns_name::<GenericNamespaced>() else {
+        return false;
+    };
+    let Ok(mut stream) = Stream::connect(name) else {
+        return false;
+    };
     let line = match path {
         Some(p) => format!("open\t{}\n", p.display()),
         None => "focus\n".to_owned(),
