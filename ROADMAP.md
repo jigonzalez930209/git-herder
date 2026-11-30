@@ -1,0 +1,556 @@
+# Development Roadmap: Git Herder — Native Multi-Repository Git Manager in Rust (`crisol`)
+
+> **Target version:** `1.0.0-rc.1`
+> **Stack:** 100% native Rust + [`crisol`](https://jigonzalez930209.github.io/crisol/) (`egui`/`eframe`)
+> **UX inspiration:** **VS Code**-style workbench, **GitHub Desktop**-style multi-project management, and **Git Graph / GitKraken**-style branch graph.
+
+---
+
+## 1. Product Vision and Design Principles
+
+Build a native, ultra-fast, low-memory desktop application written entirely in Rust to manage **all local repositories and their commits from a single workbench**, keeping the system's native Git authentication and avoiding performance collapse when dozens of repositories are open at once.
+
+### Non-Negotiable Architectural Principles
+1. **Sequential, Deterministic Git by Default:** No uncontrolled bursts of `git` subprocesses at startup. Every operation goes through a **sequential orchestrator with a priority queue**, deduplication, cooperative cancellation and incremental caching.
+2. **Transparent Local Git Authentication:** The user's local environment is fully respected (`~/.gitconfig`, `~/.ssh/config`, `ssh-agent`, OS credential helpers, GPG/SSH signing keys). No proprietary OAuth flows, no parallel credential storage.
+3. **Strict Model / UI Separation:** Following the `crisol` ecosystem philosophy, all Git, metrics, cache and terminal logic lives in crates independent of `egui`, enabling exhaustive automated testing without a GUI.
+4. **Verified Progression ("Test-Before-Advance"):** No milestone advances without passing its automated test battery (synthetic repositories, load tests and UI tests with `egui_kittest`).
+5. **Never Lose User Work:** Every destructive operation (discard, reset `--hard`, branch delete, force push, clean) requires explicit confirmation and, where possible, is recoverable through an **undo journal backed by the reflog and automatic safety stashes**.
+6. **Privacy by Default:** No telemetry. No network traffic other than the Git operations the user (or an opt-in setting) triggers. Diagnostics are local and sanitized before export.
+
+---
+
+## 2. Visual Architecture and `crisol` Mapping (v1.12+)
+
+The application builds directly on the `crisol` workbench shell (`chrome`, `components`, `app`, `commands`, `theme`, `crisol-plot`):
+
+```text
++-----------------------------------------------------------------------------------+
+| [TitleBar: crisol::show_title_bar] Menus (File, Repo, View, Terminal) | Palette   |
++----------------------+------------------------------------------------------------+
+|                      | [TabStrip: crisol::show_tab_strip]                         |
+|  SIDEBAR             | [● MyApi (blue)] [● Frontend (green) •] [● Core (orange)]  |
+|  (Groups / Repos /   +-----------------------------+------------------------------+
+|   Worktrees)         |                             |  TOP-RIGHT PANEL             |
+|                      |  LEFT HALF OF THE TAB       |  Repo Metrics & Health       |
+|  [Filter / Search]   |                             |  - Disk: Total / .git /      |
+|                      |  Branch Graph (Git Graph)   |    Ignored / Temporary       |
+|  ▾ Work              |  + Virtualized Commit List  |  - Commit Frequency chart    |
+|    ■ MyApi      •2↑  |                             |    (crisol-plot)             |
+|      main (dirty: 3) |   *  a1b2c3  feat: parser   |  - Churn, branches, ahead/   |
+|    ■ Frontend   •1↑  |   |\                        |    behind                    |
+|      feat/ui         |   | * d4e5f6 fix: lock      +------------------------------+
+|  ▾ Personal          |   |/                        |  BOTTOM-RIGHT PANEL          |
+|    ■ Core            |   *  789abc  chore: init    |  Contextual Inspector        |
+|      develop         |                             |  [Changes] [Commit] [Diff]   |
+|    ■ Scripts (clean) |                             |  [Branches] [Stashes]        |
+|  + Active worktrees  |                             |  - Stage/Unstage per file    |
+|                      |                             |    and per hunk + Commit Box |
++----------------------+-----------------------------+------------------------------+
+| [COLLAPSIBLE BOTTOM PANEL] Integrated Console (PTY in active project's CWD)       |
+| [Terminal: MyApi] [Git Output / Audit Log] [Operations / Undo]                    |
++-----------------------------------------------------------------------------------+
+| [StatusBar: crisol::show_status_bar] Repo | Branch | Git Queue: Idle (0) | Auth: SSH|
++-----------------------------------------------------------------------------------+
+```
+
+### Key `crisol` Component Details
+* **Window and Chrome:** `crisol::native_options`, `ensure_undecorated`, `handle_window_edges`, `show_title_bar`, `show_tab_strip`, `show_status_bar`, `split_panes`, `banner`.
+* **Multi-Repository Sidebar:** Built on `show_tree` (`TreeNode`, `TreeState`, `MaterialIcons`) extended with custom rendering for:
+  * **Per-project color scheme:** Configurable color stripe/dot per repository, replicated on its tab (`TabItem`), console header and status bar.
+  * **Repository groups:** User-defined, collapsible groups (e.g. *Work*, *Personal*, *Clients*), with drag & drop, pinning and favorites.
+  * **Sync indicators:** Dots (`•`) and compact counters when there are local commits not pushed (`ahead`) or pending to pull (`behind`).
+  * **Uncommitted-changes highlighting:** Typographic highlight/badge for repositories with modified (*unstaged*), *staged* or *untracked* files, plus a distinct badge for in-progress operations (merge/rebase/cherry-pick/bisect).
+* **Left Half of the Tab (Git Graph):** High-performance native 2D rendering on `egui::Painter` with virtualized scrolling (only visible rows are drawn), deterministic lane assignment, cubic Bézier curves, badges for local/remote branches, tags and HEAD, and a full context menu.
+* **Right Half of the Tab (vertical split with `split_panes`):**
+  * **Top (Telemetry and Health):** Interactive charts with `crisol-plot` / `crisol::components` (commit frequency per day/week, visual disk breakdown: tracked code vs `.git` vs ignored vs temporary/untracked, loose object count, author activity).
+  * **Bottom (Contextual Operations):** Multi-purpose view synced with the selection:
+    * *Working Tree mode:* File and hunk staging, diff viewer, commit composition (amend, templates, validation), quick push/pull/fetch.
+    * *Commit Inspection mode:* When a Git Graph node is selected, shows full metadata (hash, author, signature status, parents), changed-file tree and interactive diff.
+    * *Repo Resources mode:* Stashes, Git worktrees, remotes, tags, submodules and cleanup of merged branches.
+* **Integrated Console:** Real pseudo-terminal (PTY) automatically attached to the root of the active tab's project, switching instantly when tabs change, with sibling tabs **"Git Output"** (live stream of commands dispatched by the sequential engine) and **"Operations / Undo"** (journal of mutating operations with one-click undo where safe).
+* **Commands and Shortcuts:** `crisol::commands` (`CommandRegistry`, `PaletteState`, `PaletteFeed`, `Keybindings`) for fast navigation across projects, branches, commits and Git actions via `Ctrl+Shift+P`, plus a quick repo switcher via `Ctrl+P`.
+
+---
+
+## 3. Rust Workspace Architecture and Sequential Git Engine
+
+### 3.1. Crate Structure (Cargo Workspace)
+```text
+workspace/
+├── Cargo.toml
+├── crates/
+│   ├── git-core/        # Git abstraction (CLI + gix), domain models, parsers
+│   ├── git-scheduler/   # Sequential queue engine with priorities, cancellation and locks
+│   ├── git-graph/       # Topological lane algorithm, colors and layout
+│   ├── git-analytics/   # Disk analysis (ignored/temporary), frequency and metrics
+│   ├── git-ops-journal/ # Undo journal: pre/post refs, safety stashes, reflog-based recovery
+│   ├── repo-store/      # SQLite/JSON persistence (projects, groups, colors, metrics cache, session)
+│   ├── term-pty/        # Cross-platform PTY abstraction + VT100/ANSI emulator state
+│   ├── test-fixtures/   # Synthetic repo builders, bare remotes, large-history generators
+│   └── app-desktop/     # Native app with crisol (UI, workbench, reactive state, CLI launcher)
+```
+
+### 3.2. Fine-Grained Git Strategy (The Technical Core)
+
+To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
+
+1. **Smart Hybrid Model (`git-core`):**
+   * **Network and mutating operations (`fetch`, `pull`, `push`, `commit`, `merge`, `rebase`, `checkout`, `stash`, `gc`):** Executed through the system `git` binary (inheriting environment, `SSH_AUTH_SOCK`, `git-credential`, hooks and the user's `.gitconfig`), always with safe arguments (`--no-optional-locks` on reads, `GIT_TERMINAL_PROMPT=0` and `GIT_SSH_COMMAND` with `BatchMode=yes` on background tasks so a background process never hangs waiting for a password).
+   * **Intensive local reads (massive graph, ref reading, fast status):** Progressive support via `gix` (gitoxide, pure Rust) where it delivers sub-millisecond latency without spawning OS processes, validated against `git` binary output in parity tests.
+   * **Argument safety:** All paths and refs are passed after `--` and validated; no shell interpolation ever. Ref names are checked with `git check-ref-format` semantics.
+   * **Repository trust:** Detect `safe.directory` / dubious-ownership errors and surface an explicit, explained prompt instead of a cryptic failure. Hooks run exactly as the user's Git would run them; hook output is captured and shown.
+2. **Sequential Priority Orchestrator (`git-scheduler`):**
+   * **A single sequential worker by default (`max_in_flight = 1`)** for external Git commands, eliminating disk contention, `index.lock` collisions and startup saturation. A per-repo lock guarantees that even an opt-in higher concurrency never runs two mutating commands against the same repo.
+   * **Strict priority levels:**
+     * `P0 (Critical / Interactive):` User-triggered actions (commit, checkout, push, open diff, open a tab). May postpone lower-priority tasks.
+     * `P1 (Active Project):` Status, graph and branch refresh for the currently visible tab.
+     * `P2 (Sidebar Inventory):` Sequential scan of the other projects (dirty state + ahead/behind), one after another, yielding immediately when a `P0` or `P1` task arrives.
+     * `P3 (Heavy Analytics):` Disk size computation (ignored/temporary) and historical metrics. Runs in the background, auto-pauses on user activity, results cached by `(repo_id, head_oid, index_mtime)`.
+   * **Deduplication (Coalescing):** If the file watcher sees 200 file changes in 500 ms (e.g. while running `cargo build`), they are debounced into a single `RefreshStatus(repo_id)` task in the queue.
+   * **Per-command timeouts and watchdog:** Every command has a configurable timeout; stuck processes are terminated cleanly and reported, never left orphaned.
+   * **Authentication-hang prevention:**
+     * Automatic background tasks never block waiting for interaction; if a remote requires a passphrase or 2FA, the state cleanly moves to `AuthRequired` with an explicit button to run it interactively or in the integrated console.
+3. **Operation Journal (`git-ops-journal`):**
+   * Before any mutating operation, record the affected refs (`HEAD`, branch tips, `ORIG_HEAD`) and, for destructive working-tree operations, create a **safety stash / backup ref** (`refs/git-herder/backup/*`) with automatic expiry.
+   * Exposes "Undo last operation" for commit, amend, reset, checkout, branch delete, merge (pre-push), discard and stash drop, plus a reflog browser for manual recovery.
+
+---
+
+## 4. Detailed Roadmap to `1.0.0-rc.1`
+
+---
+
+### Phase 0 — Workspace Foundations and Base Shell (`0.1.0-alpha.1`)
+**Goal:** Have the multi-crate architecture compiling, the VS Code-style shell running on `crisol`, and persistent project storage.
+
+* **Technical scope:**
+  * Set up the Cargo workspace with the base crates and build profiles (`dev`, `release`), `clippy`, `rustfmt`, `cargo-deny` (licenses/advisories) and a pinned MSRV.
+  * Basic CI (Linux) from day one: `fmt`, `clippy -D warnings`, tests.
+  * Bring up the initial workbench in `app-desktop` using `crisol::native_options`, `show_title_bar`, `show_tab_strip`, `show_status_bar` and `split_panes`.
+  * Implement `crisol` theme management (`ThemeState`, 9 bundled themes) and configuration persistence in `repo-store` (SQLite or TOML/JSON in the OS config directory) with **versioned schema migrations**.
+  * Add/remove/reorder local repositories (folder picker + optional scan of a root directory to detect `.git` folders, including bare repos and worktrees).
+  * **Repository groups:** create/rename/delete groups, drag & drop repos between groups, pin favorites.
+  * **Per-project color palette:** automatic assignment of a distinguishable color when a repo is added, plus a manual picker per project.
+  * Integrate `CommandRegistry` and the Command Palette (`Ctrl+Shift+P`) with basic navigation and window commands; quick repo switcher (`Ctrl+P`).
+  * **CLI launcher and single instance:** `git-herder [path]` opens (or focuses) the running instance and adds/activates the given repository.
+  * Structured logging with `tracing` to a rotating local log file.
+* **Testing Gate (mandatory before advancing):**
+  * Unit tests in `repo-store`: migrations, repo list persistence, groups, colors and detection of duplicates/non-existent paths.
+  * UI smoke test with `egui_kittest` verifying no panics with 0 repos (using `crisol::show_empty_state`) and with 20 fake repos.
+* **Deliverable:** Native app that opens, remembers repositories with their assigned color and group, and opens/closes empty per-project tabs when clicking the sidebar.
+
+---
+
+### Phase 1 — Sequential Git Engine and Sidebar State (`0.2.0-alpha.2`)
+**Goal:** Master communication with Git without saturating the system, producing reliable indicators of local changes and remote sync for every repository.
+
+* **Technical scope:**
+  * Implement `git-core`:
+    * Discovery of the local `git` binary and minimum-version check (with a clear error screen if missing/too old).
+    * Strict parsers using stable machine-readable formats (`git status --porcelain=v2 --branch -z`, `-z` everywhere paths are involved).
+    * Extraction of: current branch, *detached HEAD* state, `ahead`/`behind` counts, number of *staged*, *unstaged*, *untracked* files, and in-progress conflict/merge/rebase/cherry-pick/revert/bisect state.
+    * Detection of Git worktrees linked to a repository (`git worktree list --porcelain`) and submodules (`git submodule status`).
+    * `safe.directory` / dubious-ownership detection.
+  * Implement `git-scheduler`:
+    * Single sequential worker with `P0 / P1 / P2 / P3` queues, token-based cancellation, coalescing of duplicate tasks, per-repo locks and per-command timeouts.
+    * Full instrumentation: record every executed command (duration, exit code, summarized stdout/stderr) to later feed the **"Git Output"** panel and show activity in the `StatusBar` (`Git Queue: Processing repo X (3 pending)`).
+  * Wire the **Project Sidebar** to real states:
+    * Show a dot/badge when there are unpushed commits (`ahead > 0`) and a notice when remote changes are known (`behind > 0`).
+    * Visually highlight projects with a dirty working tree (uncommitted or untracked files) and projects with an operation in progress.
+    * Show the project's assigned color in the sidebar and active tab.
+    * Sidebar filter: by name, by group, and quick toggles (*dirty only*, *ahead only*, *behind only*).
+  * Integrate `notify` (selective file watcher) with configurable debounce (e.g. 400–800 ms) that enqueues refreshes only for the modified project, ignoring heavy folders like `.git/objects`, and watching `.git/HEAD`, `.git/refs` and `.git/index` for external Git activity. Fallback to polling when watcher limits (e.g. inotify) are exhausted.
+  * Handling of repos that disappear, move or become unreadable (marked as *missing* with *Locate…* / *Remove* actions).
+* **Testing Gate (mandatory):**
+  * Integration suite with `tempfile` (via `test-fixtures`) creating real repositories in every state: clean, untracked, unstaged, staged, ahead, behind, diverged, detached HEAD, conflicts, worktrees, submodules and empty repo (no commits).
+  * **Startup stress test:** open the app with **50 real repositories** and verify via scheduler metrics that there is never more than 1 `git` process running at a time, no CPU/I/O spikes, and a stable 60 FPS UI while the queue drains progressively.
+  * Fuzz/property tests for the porcelain parsers (paths with spaces, Unicode, newlines, quotes).
+* **Deliverable:** Live GitHub Desktop/VS Code-style sidebar with per-project colors, groups, unpushed-change dots and uncommitted-file highlighting, backed by a 100% sequential, auditable Git engine.
+
+---
+
+### Phase 2 — Git Graph-Style Branch Graph (`0.3.0-alpha.3`)
+**Goal:** Build the left half of the tab with a fluid, clear commit and branch graph that scales to large histories.
+
+* **Technical scope:**
+  * Implement `git-graph`:
+    * Paged/incremental log reading (`git log --all --date-order` / `gix` for ultra-fast loading in blocks of e.g. 500 commits, loading more on demand while scrolling).
+    * Deterministic lane assignment algorithm: straight lines for main history, Bézier curves for forks and merges, clean reuse of closed lanes to keep the width compact.
+    * Branch color palette readable in both light and dark `crisol` themes; option to pin a stable color per branch name.
+    * Ref modeling on each commit: `HEAD`, local branches, remote branches (`origin/*`), tags, stash entries (optional) and an optional virtual *"Uncommitted Changes"* node at the top of the graph.
+    * Graph options: *first-parent only*, *current branch only*, *hide remote branches*, *show/hide tags*.
+  * Rendering in the **Left Half of the Tab**:
+    * Virtualized list (only renders rows inside the visible viewport).
+    * Configurable columns: Graph + branch/tag pills + commit message + author (with avatar initials) + relative date + short hash.
+    * Compact graph toolbar: search by message/hash/author/path, branch filter/all branches, *jump to HEAD*, and manual refresh button.
+    * Commit selection (keyboard `↑`/`↓`, `Home`/`End`, `PgUp`/`PgDn` and mouse) synced with the right panel; multi-select of two commits to **compare** them.
+    * Copy actions: hash, short hash, message, `git` command for the commit.
+* **Testing Gate (mandatory):**
+  * Deterministic topology tests in `git-graph`: linear history, simple merge, octopus merge, orphan branches, crossing branches and complex merges (verifying no visual lane collisions). Snapshot tests of the computed layout.
+  * `criterion` benchmarks on a synthetic **20,000-commit** repository: layout computation `< 50 ms` for the first block and frame rendering `< 4 ms`.
+* **Deliverable:** Opening any project in a tab shows a complete, interactive and fluid Git Graph in its left half.
+
+---
+
+### Phase 3 — Bottom-Right Panel: Staging, Commits, Diffs and Inspection (`0.4.0-alpha.4`)
+**Goal:** Run the full local Git workflow directly from the bottom-right panel of the tab.
+
+* **Technical scope:**
+  * Design the **Bottom-Right Panel** with contextual sub-tabs (`Changes`, `Commit Details`, `Branches & Worktrees`, `Stashes`, `Tags`):
+    * **Local Changes View (Working Tree):**
+      * Separate *Staged*, *Unstaged* and *Untracked* lists with file icons (`crisol` `MaterialIcons`) and status (`M`, `A`, `D`, `R`, `C`, `U`, `?`); list and tree view toggle.
+      * Per-file and bulk actions: Stage, Unstage, Discard (with `crisol::show_confirm_prompt` and a safety stash), open in external editor or OS folder, add to `.gitignore` / `.git/info/exclude`, copy path.
+      * **Stage/Unstage per hunk and per line** (safely applying partial patches with `git apply --cached`).
+      * **Commit Box:** title with character counter (50/72), multi-line description, *Amend* option, `Co-authored-by` helper, commit template support (`commit.template`), optional Conventional Commits linting, signing indicator (GPG/SSH/X.509) if configured in local Git, and validation before dispatching `P0`.
+      * **Pre-commit safety checks (warnings, never blocking unless configured):** large files above a threshold, likely secrets (lightweight pattern scan), merge conflict markers, CRLF/LF mixing.
+      * Commit hook output (`pre-commit`, `commit-msg`) shown inline when a hook fails.
+    * **Integrated Diff Viewer:**
+      * *Unified* and *Side-by-Side* modes, line numbers, whitespace toggle, word-level (intra-line) highlighting, binary/large file indicator, image diff preview for common formats, and lightweight syntax highlighting (`syntect` or lazy `tree-sitter`).
+      * Rename/copy detection and file mode change display.
+    * **Commit Inspection View:**
+      * When a commit is selected in the Git Graph, show author, committer, dates, parent hashes, signature verification status, branches/tags containing the commit, list of touched files (`+X / -Y`) and their diff.
+      * **Compare** two selected commits or a commit against the working tree.
+    * **File History and Blame:** per-file log (`git log --follow`) and blame view with jump-to-commit.
+    * **Branch and Commit Operations from the Graph Context Menu:**
+      * Checkout (with auto-stash option), create branch, rename, delete (local/remote, with merged/unmerged warning), set upstream, merge (ff/no-ff/squash), rebase onto, cherry-pick, revert, reset (`soft`/`mixed`/`hard` with strict confirmation), create tag (lightweight/annotated), create/apply/pop/drop stash (including *stash untracked* and partial stash), export as patch.
+  * **Undo journal v1:** `git-ops-journal` records every mutating operation from this phase; "Undo last operation" available for commit, amend, reset, discard, branch delete and stash drop.
+* **Testing Gate (mandatory):**
+  * End-to-end tests on temporary repositories running the full cycle: modify file -> partial hunk stage -> commit -> amend -> create branch -> merge -> stash -> pop -> undo, verifying repository integrity with `git fsck`.
+  * Error-handling tests: empty commit attempt, pre-existing `.git/index.lock` (guided recovery without corrupting data), failing hooks, binary files and files with spaces/Unicode in the path.
+  * Undo tests: every undoable operation restores the exact previous refs and working-tree content.
+* **Deliverable:** Full commit, diff, branch, stash, blame and undo workflow running natively and safely.
+
+---
+
+### Phase 4 — Top-Right Panel: Metrics, Disk Usage and Telemetry (`0.5.0-beta.1`)
+**Goal:** Give the top-right half of the tab deep visibility into the health, real disk weight and activity cadence of each repository.
+
+* **Technical scope:**
+  * Implement `git-analytics` (always run at `P3` priority with cancellation and a persistent cache in `repo-store`):
+    * **Disk Usage Analysis (exact breakdown):**
+      * Use the `ignore` + `walkdir` crates, honoring the real `.gitignore`, `.git/info/exclude` and global gitignore rules, to classify every byte without blocking the UI:
+        1. **Tracked Code:** Files under version control.
+        2. **`.git` Database:** Packed objects (`pack`), loose objects, LFS objects if applicable, worktree/submodule metadata.
+        3. **Ignored Files:** Heavy ignored artifacts (`target/`, `node_modules/`, `dist/`, `.venv/`, etc.) with the top-5 heaviest folders.
+        4. **Temporary and Untracked:** Untracked files and temporary patterns (`.tmp`, `.log`, `.cache`, `*.swp`, etc.).
+      * Safe quick maintenance actions: run `git gc --auto`, `git maintenance run`, `git prune` (preview first), `git clean -n` preview, or inspect heavy ignored folders (never destructive deletion without explicit double confirmation).
+    * **Commit Frequency and Activity:**
+      * Interactive charts built with **`crisol-plot` / `crisol::components`**:
+        * Commit frequency (range selector: 7 days, 30 days, 90 days, 1 year) and a day-of-week × hour heatmap.
+        * Disk size distribution (stacked bar / distribution chart).
+        * Code churn (lines added vs removed per period).
+      * Author identity normalization via `.mailmap`.
+    * **KPI Cards and Project Health:**
+      * Total commits, active/stale branches, accumulated stashes, `ahead`/`behind` state, last commit date, top contributors and health alerts (e.g. fragmented `.git`, accidentally tracked large files, local branches already merged, branches whose upstream is gone, stale worktrees).
+  * **Cross-repository dashboard (workspace view):** a dedicated tab summarizing all repos — dirty/ahead/behind matrix, total disk usage per repo, largest ignored folders across the workspace, last activity.
+  * **Caching Strategy:**
+    * `git-analytics` results are stored in SQLite keyed by `(repo_id, head_oid, timestamp)`. On tab switch they render immediately from cache and are recomputed at `P3` only if `HEAD` changed or the user requests a manual recompute.
+* **Testing Gate (mandatory):**
+  * Unit tests in `git-analytics` with folder structures containing tracked files, nested `.gitignore`, symlinks (avoiding infinite loops) and temporary files, verifying that the sum of categories matches the real on-disk size.
+  * Cancellation test: rapidly switch between 10 tabs while a disk scan is running and verify previous scans are cancelled in `< 50 ms` with no thread or memory leaks.
+* **Deliverable:** Top-right panel rich in real metrics, native `crisol-plot` charts, exact disk breakdown (tracked, `.git`, ignored and temporary) and a workspace-wide overview.
+
+---
+
+### Phase 5 — Project-Linked Integrated Console and Git Audit (`0.6.0-beta.2`)
+**Goal:** Integrate a native VS Code-style terminal automatically positioned in the active project, along with the Git command audit viewer.
+
+* **Technical scope:**
+  * Implement `term-pty`:
+    * Native cross-platform pseudo-terminals (`portable-pty`) using the user's default shell (`$SHELL` on Linux/macOS, configurable PowerShell/cmd/Git Bash on Windows).
+    * ANSI/VT100 terminal emulation (`alacritty_terminal` or `vt100`) with 256/TrueColor, cursor, text selection, copy/paste (`Ctrl+Shift+C`/`V`), clickable links and file paths, configurable scrollback, in-terminal search, and automatic resize when the bottom `split_panes` moves.
+  * **Sync with the Selected Project:**
+    * Each project/tab keeps its own persistent PTY session (created lazily the first time the console is opened for that project) whose working directory (`CWD`) is the repository root.
+    * When switching tabs in the workbench, the console instantly switches to the selected project's session, showing a pill with the active project's name and color.
+    * Option to open multiple terminal tabs per project, split terminals, or restart the session.
+    * "Run in terminal" for any Git action that needs interaction (passphrase, 2FA, editor).
+  * **"Git Output / Scheduler Monitor" sub-tab:**
+    * Real-time stream of every Git command dispatched by `git-scheduler`, its priority (`P0–P3`), execution time in milliseconds and raw output for immediate diagnosis; filter by repo/priority/status and copy-as-command.
+  * **"Operations / Undo" sub-tab:** chronological journal of mutating operations from `git-ops-journal` with undo buttons and reflog links.
+* **Testing Gate (mandatory):**
+  * PTY lifecycle tests: spawn, write commands, read ANSI output, resize and clean termination of child processes when closing a tab or quitting the app (zero zombie processes).
+  * Integration tests verifying that running `git commit` or `git checkout` manually from the integrated console triggers the file watcher and automatically updates the Git Graph, sidebar indicators and tab state.
+* **Deliverable:** VS Code-style bottom panel with a native console linked to the selected project + Git engine activity monitor + operations journal.
+
+---
+
+### Phase 6 — Remote Sync, Local Authentication and Conflict Resolution (`0.7.0-beta.3`)
+**Goal:** Consolidate all remote operations while respecting local Git authentication, and provide solid conflict, worktree, rebase and submodule handling.
+
+* **Technical scope:**
+  * **Safe Remote Operations (`fetch`, `pull`, `push`, `clone`):**
+    * Execution with the user's local authentication environment (`ssh-agent`, `credential.helper`, proxy configuration and `includeIf` in `~/.gitconfig`).
+    * Non-blocking/modal progress indicator (`crisol::show_progress` or `StatusBar` bar) parsing `--progress` output, with cancellation support (`SIGINT`/clean termination).
+    * Explicit handling of authentication cases: if a `fetch`/`push` fails because of an SSH key with an unloaded passphrase or missing credentials, show a `crisol::banner` with a direct button to run the command interactively in the project's integrated console.
+    * **Push safety:** `--force-with-lease` only (never bare `--force`), warning when pushing to protected-looking branches (`main`, `master`, `release/*`, configurable), and publish-branch flow for branches without upstream.
+    * **Pull strategy:** respect `pull.rebase` / `pull.ff`; offer explicit *fast-forward only*, *merge* or *rebase* choices when divergence is detected.
+    * **Clone dialog:** URL/path, destination folder, optional shallow/partial clone, automatic registration in a chosen group with an assigned color.
+    * Remote management: add/rename/remove remotes, edit URLs, prune stale remote branches.
+    * **Strictly sequential** global manual `Fetch` (one by one with progress bar and pause/cancel) + **bulk "Pull all (fast-forward only)"** across repos + opt-in periodic *auto-fetch* (off by default) with a conservative interval.
+  * **Merge/Rebase Conflict Assistance:**
+    * Top alert banner (`crisol::banner` in `warn_fg_color`) when the repo is in the middle of a merge/rebase/cherry-pick/revert with conflicts.
+    * List of conflicted files, quick actions (*Accept ours / Accept theirs / Open in external merge tool (`merge.tool`) / Open in editor / Mark resolved*), a built-in **3-way conflict view** with per-hunk ours/theirs selection, and *Continue* / *Skip* / *Abort* buttons.
+  * **Interactive Rebase UI:** reorder, squash, fixup, reword, edit and drop commits with drag & drop over a generated todo list (via `GIT_SEQUENCE_EDITOR`), refused on already-pushed commits unless confirmed.
+  * **Bisect assistant:** start/good/bad/skip/reset with the current bisect range highlighted in the Git Graph.
+  * **Full Git Worktree Support:**
+    * Show linked worktrees under their main repository in the sidebar (dedicated icon, same project color family), create a worktree from any branch/commit, open it in its own tab, and remove/prune worktrees safely.
+  * **Submodule Support:** list submodules with their status, init/update/sync, open a submodule as its own project tab.
+  * **Git LFS awareness:** detect LFS, show pointer vs content state, and run LFS commands through the system `git lfs` when installed.
+* **Testing Gate (mandatory):**
+  * Automated tests with local remotes (`git init --bare`) simulating `push`, `pull --rebase`, `fetch --prune`, *fast-forward*, rejected *non-fast-forward*, `--force-with-lease` rejection and real conflicts.
+  * Interactive rebase and bisect tests on synthetic histories, verified with `git fsck` and expected final topology.
+  * Guided manual tests (checklist) validating real authentication with: SSH with `ssh-agent`, HTTPS with the OS credential helper, GPG-signed and SSH-signed commits.
+* **Deliverable:** Complete, robust remote cycle using the system's native authentication, plus conflict resolution, interactive rebase, bisect, worktrees, submodules and LFS awareness.
+
+---
+
+### Phase 7 — VS Code-Style UX Polish, Extreme Performance and Accessibility (`0.8.0-beta.4`)
+**Goal:** Raise the daily experience to the level of a professional production tool, optimizing memory, latency and keyboard workflows.
+
+* **Technical scope:**
+  * **Productivity and Keyboard:**
+    * Full integration with `crisol::commands`: `KeybindingsEditorState`, remappable shortcuts, `WhenContext` (contexts such as `repo.active`, `repo.dirty`, `terminal.focused`, `graph.focused`).
+    * Asynchronous `PaletteFeed` to search projects, branches, commits and files from the Command Palette without blocking any frame.
+    * Fast tab navigation (`Ctrl+Tab`, `Ctrl+W`, drag & drop / reordering) and full session restoration on close/reopen (open tabs, `split_panes` ratios, console state, graph scroll position and filters).
+    * **Global search across repositories:** commits (message/author/hash) and branch names across the whole workspace.
+  * **Configuration Management (`crisol::show_settings_dialog`):**
+    * Settings tabs: *Appearance & Themes*, *Git Engine & Concurrency*, *Remotes & Auto-fetch*, *Metrics & Disk Exclusions*, *Integrated Console*, *External Tools* (editor, diff tool, merge tool), *Keyboard Shortcuts*, *Privacy & Diagnostics*.
+    * Per-repository overrides (e.g. auto-fetch disabled, analytics excluded, default pull strategy).
+    * Settings import/export.
+  * **Safety Guards (`crisol::app::CloseGuard`):**
+    * Clean warning on close if a mutating Git command (`P0`) is running or terminals have running processes.
+  * **Notifications:** non-intrusive in-app toasts (and optional OS notifications) for finished long operations, failed background fetches and repos that fell behind.
+  * **Memory Optimization and Large Repositories:**
+    * CPU and memory profiling with large-scale repositories (>50k commits, >100k files).
+    * Memory cap on the diff cache and automatic release of heavy buffers when closing tabs.
+    * Base localization using `crisol::localization` (English and Spanish from the start), with all UI strings externalized.
+  * **Accessibility:**
+    * Screen reader support through egui's AccessKit integration on core views (sidebar, changes list, commit box, dialogs).
+    * Full keyboard operability (no mouse-only actions), visible focus indicators, high-contrast theme, UI scale/zoom (`Ctrl+=`/`Ctrl+-`), and never encoding state by color alone (icons/letters accompany every color badge).
+* **Testing Gate (mandatory):**
+  * Regression benchmarks (`criterion`): cold start `< 300 ms`, tab switch `< 16 ms` (1 frame), idle memory with 10 open tabs `< 150 MB` RAM.
+  * Complete UI tests with `egui_kittest` covering keyboard shortcuts, resizing to minimum sizes (`640x420`, verifying `STACK_BELOW`), light/dark/high-contrast theme switches, language switch and safe close.
+  * Accessibility audit of core flows with a screen reader on at least one platform.
+* **Deliverable:** Polished, bilingual, accessible, fast and customizable application, comfortable for intensive daily use.
+
+---
+
+### Phase 8 — Stabilization, Cross-Platform Packaging and Release Candidate (`1.0.0-rc.1`)
+**Goal:** Freeze new features, harden stability, audit edge cases on the three major operating systems and produce distributable binaries.
+
+* **Technical scope:**
+  * **Feature Freeze:** Only bug fixes, performance and visual polish.
+  * **Edge-Case Hardening:**
+    * Repositories with submodules, empty repos (freshly initialized, no commits), shallow and partial clones, sparse checkouts, very long paths on Windows, symlinks, case-insensitive filesystems, repos on network drives, repos moved or deleted while the app is open, and branch names with special characters.
+    * Graceful recovery from corrupted state files (store backup + rebuild) and export of **sanitized** diagnostic logs (no sensitive paths/data exposed when the user shares a bug report).
+    * Crash handler that writes a local crash report and offers to restore the previous session on next launch.
+  * **Security Review:**
+    * Audit of command construction (no shell injection via paths/refs/branch names), handling of untrusted repositories (hooks, `core.fsmonitor`, `core.sshCommand` in repo-local config), and `cargo audit` / `cargo deny` clean.
+  * **CI/CD and Native Packaging:**
+    * Automated pipelines (GitHub Actions) running `cargo fmt --check`, `cargo clippy -- -D warnings`, unit/integration tests and `egui_kittest` on **Linux, Windows and macOS**, plus benchmark regression tracking.
+    * Generation of signable/installable native artifacts: `.AppImage` / `.deb` / `.rpm` (Linux), `.msi` / `.exe` (Windows) and `.dmg` / `.app` (macOS, signed and notarized), with SHA-256 checksums and reproducible release notes generated from the changelog.
+    * Opt-in update check (off by default, respecting privacy principle #6) pointing to GitHub Releases.
+  * **User Documentation:**
+    * Installation guide, keyboard shortcuts reference, sequential scheduler architecture, undo/recovery guide, and troubleshooting for common SSH/GPG/HTTPS authentication problems.
+    * Contributor documentation: architecture overview, crate boundaries, how to run tests/benchmarks, release process.
+* **Final Testing Gate (`1.0.0-rc.1` Sign-Off):**
+  * 0 open critical or data-loss bugs.
+  * Real dogfooding for at least 2 weeks managing all everyday repositories exclusively from the app.
+  * Clean-install verification on fresh Windows, macOS and Linux machines/VMs.
+* **Deliverable:** Official **`v1.0.0-rc.1`** release with native binaries ready for open testing before `1.0.0`.
+
+---
+
+## 5. Milestone Summary Table
+
+| Version | Main Milestone | Key Technical Focus | Mandatory Verification |
+| :--- | :--- | :--- | :--- |
+| **`0.1.0-alpha.1`** | Workbench Shell & Projects | `crisol` chrome, tabs, groups, per-project colors, `repo-store`, CLI launcher | Persistence tests + `egui_kittest` |
+| **`0.2.0-alpha.2`** | Sequential Git Engine & Sidebar | `git-scheduler` (`P0–P3`), ahead/behind dots, dirty highlight, `notify` | 50-repo stress test (max 1 concurrent `git`) |
+| **`0.3.0-alpha.3`** | Git Graph (Left Half) | Lane algorithm, virtualized `egui::Painter`, filters, commit compare | Complex topologies + 20k-commit benchmark |
+| **`0.4.0-alpha.4`** | Staging, Commits & Diffs (Bottom Right) | Hunk/line staging, commit/amend, diff viewer, blame, branch actions, undo v1 | Full E2E cycle + `git fsck` + undo tests |
+| **`0.5.0-beta.1`** | Metrics & Disk (Top Right) | `git-analytics` (`ignore`), `crisol-plot`, SQLite cache, workspace dashboard | Size accuracy + cancellation `< 50 ms` |
+| **`0.6.0-beta.2`** | Integrated Console & Audit Log | `portable-pty` + VT100 emulator linked to active tab, operations journal | Zero zombie processes + watcher sync |
+| **`0.7.0-beta.3`** | Remotes, Local Auth & Conflicts | SSH/HTTPS/GPG native, conflicts, interactive rebase, bisect, worktrees, submodules | `bare` repo tests + real auth matrix |
+| **`0.8.0-beta.4`** | VS Code Polish, Performance & A11y | Async palette, settings, keybindings, i18n, accessibility, profiling | Start `< 300 ms`, `< 150 MB` RAM |
+| **`1.0.0-rc.1`** | Stabilization & Packaging | Edge cases, security review, cross-platform CI, `.deb`/`.msi`/`.dmg` | 2-week dogfooding + 0 critical bugs |
+
+---
+
+## 6. Technical Risk Matrix and Mitigations
+
+| Risk | Impact | Mitigation Strategy |
+| :--- | :--- | :--- |
+| **`git` process storm when opening 50+ repos** | OS freeze, high CPU, `.git/index.lock` failures | Strictly sequential queue (`max_in_flight = 1`), `P0–P3` priorities, `--no-optional-locks` on reads and lazy scanning. |
+| **Disk scan blocking I/O on `node_modules` or `target`** | Slow computation of ignored/temporary space | Always run at `P3`, cache by `(repo_id, head_oid)`, immediate cooperative cancellation and optional depth limit/timeout. |
+| **Hidden SSH/HTTPS password prompts** | Sequential worker hanging forever on `stdin` | Force `GIT_TERMINAL_PROMPT=0` and `BatchMode=yes` on automatic tasks + strict per-command timeout; delegate explicit interaction to the integrated console. |
+| **Slow graph on giant monorepos** | FPS drops while scrolling | Incremental commit paging + per-block lane computation + virtualized rendering of only the visible range. |
+| **PTY incompatibility on Windows vs Unix** | Broken console or orphaned processes | `portable-pty` wrapped in `term-pty` with automated CI tests on all 3 OSes and guaranteed cleanup in `Drop`. |
+| **Data loss from destructive operations** | Lost user work, loss of trust | Strict confirmations, safety stashes/backup refs, undo journal, `--force-with-lease` only, preview before `clean`/`prune`. |
+| **Malicious or untrusted repository config** | Arbitrary code via hooks/`core.fsmonitor`/`core.sshCommand` | Respect `safe.directory`, warn on untrusted repos, never execute repo-local config in background reads beyond what Git itself does, security review in Phase 8. |
+| **File watcher limits exhausted (inotify, FSEvents)** | Stale UI state | Watch only key paths, fallback to periodic polling at `P2`, surface a status hint. |
+| **Scope creep before rc.1** | Delayed release | Hard feature freeze at Phase 8; non-essential ideas go to the post-1.0 backlog (§8). |
+
+---
+
+## 7. Final Checklist up to `1.0.0-rc.1`
+
+Each box must be checked (with its Testing Gate green) before moving to the next phase.
+
+### Phase 0 — `0.1.0-alpha.1`
+- [ ] Cargo workspace with all crates compiling (`git-core`, `git-scheduler`, `git-graph`, `git-analytics`, `git-ops-journal`, `repo-store`, `term-pty`, `test-fixtures`, `app-desktop`)
+- [ ] `rustfmt`, `clippy -D warnings`, `cargo-deny` and pinned MSRV configured
+- [ ] Linux CI running fmt + clippy + tests
+- [ ] Workbench shell: title bar, tab strip, status bar, split panes
+- [ ] Theme management with the 9 `crisol` themes, persisted
+- [ ] `repo-store` with versioned schema migrations
+- [ ] Add / remove / reorder repositories + root-directory scan
+- [ ] Repository groups (create/rename/delete, drag & drop, favorites)
+- [ ] Automatic + manual per-project color
+- [ ] Command Palette (`Ctrl+Shift+P`) + quick repo switcher (`Ctrl+P`)
+- [ ] CLI launcher `git-herder [path]` + single-instance behavior
+- [ ] `tracing` logging to a rotating local file
+- [ ] ✅ Gate: `repo-store` unit tests + `egui_kittest` smoke (0 and 20 repos)
+
+### Phase 1 — `0.2.0-alpha.2`
+- [ ] `git` binary discovery + minimum-version check + error screen
+- [ ] Porcelain v2 `-z` parsers (branch, detached HEAD, ahead/behind, staged/unstaged/untracked, in-progress operations)
+- [ ] Worktree and submodule detection
+- [ ] `safe.directory` / dubious-ownership detection
+- [ ] Sequential scheduler: `P0–P3`, cancellation, coalescing, per-repo locks, timeouts
+- [ ] Command instrumentation feeding status bar activity
+- [ ] Sidebar: ahead/behind dots, dirty highlight, in-progress badge, color
+- [ ] Sidebar filter (name, group, dirty/ahead/behind toggles)
+- [ ] `notify` watcher with debounce + polling fallback
+- [ ] Missing/moved repo handling (*Locate…* / *Remove*)
+- [ ] ✅ Gate: integration suite for all repo states
+- [ ] ✅ Gate: 50-repo stress test (never > 1 concurrent `git`, stable 60 FPS)
+- [ ] ✅ Gate: parser fuzz/property tests
+
+### Phase 2 — `0.3.0-alpha.3`
+- [ ] Paged/incremental log loading (500-commit blocks)
+- [ ] Deterministic lane algorithm with lane reuse
+- [ ] Theme-aware branch palette + stable per-branch color option
+- [ ] Ref badges: HEAD, local, remote, tags, uncommitted-changes node
+- [ ] Graph options: first-parent, current branch only, hide remotes, tags toggle
+- [ ] Virtualized rendering with configurable columns
+- [ ] Toolbar: search (message/hash/author/path), branch filter, jump to HEAD, refresh
+- [ ] Keyboard/mouse selection synced with the right panel; two-commit compare
+- [ ] Copy actions (hash, message, command)
+- [ ] ✅ Gate: topology tests + layout snapshots
+- [ ] ✅ Gate: 20k-commit benchmark (layout `< 50 ms`, frame `< 4 ms`)
+
+### Phase 3 — `0.4.0-alpha.4`
+- [ ] Changes view: staged/unstaged/untracked, list/tree toggle
+- [ ] Per-file and bulk actions (stage, unstage, discard with safety stash, ignore, open, copy path)
+- [ ] Hunk-level and line-level staging
+- [ ] Commit box: 50/72 counter, amend, co-authors, template, Conventional Commits lint, signing indicator
+- [ ] Pre-commit warnings: large files, secrets, conflict markers, line endings
+- [ ] Hook output displayed on failure
+- [ ] Diff viewer: unified/side-by-side, word-level, whitespace toggle, syntax highlighting, binary/image handling, renames
+- [ ] Commit inspection with signature status and containing branches
+- [ ] Commit compare (commit ↔ commit, commit ↔ working tree)
+- [ ] File history and blame
+- [ ] Graph context menu: checkout, branch CRUD, upstream, merge, rebase onto, cherry-pick, revert, reset, tags, stash, export patch
+- [ ] Undo journal v1 (commit, amend, reset, discard, branch delete, stash drop)
+- [ ] ✅ Gate: full E2E cycle + `git fsck`
+- [ ] ✅ Gate: error-handling tests (empty commit, `index.lock`, hooks, binary, Unicode paths)
+- [ ] ✅ Gate: undo restoration tests
+
+### Phase 4 — `0.5.0-beta.1`
+- [ ] Disk breakdown: tracked, `.git` (pack/loose/LFS), ignored (top-5), temporary/untracked
+- [ ] Safe maintenance actions with previews (`gc`, `maintenance`, `prune`, `clean -n`)
+- [ ] Commit frequency chart with ranges + weekday/hour heatmap
+- [ ] Disk distribution and churn charts
+- [ ] `.mailmap`-aware author stats
+- [ ] KPI cards and health alerts (large files, merged/gone branches, stale worktrees)
+- [ ] Cross-repository workspace dashboard
+- [ ] SQLite analytics cache keyed by `(repo_id, head_oid, timestamp)`
+- [ ] ✅ Gate: size-accuracy tests (nested ignores, symlinks)
+- [ ] ✅ Gate: cancellation `< 50 ms` with no leaks
+
+### Phase 5 — `0.6.0-beta.2`
+- [ ] `term-pty` with user's default shell on all OSes
+- [ ] Emulator: TrueColor, selection, copy/paste, links, scrollback, search, resize
+- [ ] Lazy per-project PTY session with project pill and instant switching
+- [ ] Multiple/split terminals per project + restart
+- [ ] "Run in terminal" for interactive Git actions
+- [ ] Git Output monitor with filters and copy-as-command
+- [ ] Operations / Undo sub-tab
+- [ ] ✅ Gate: PTY lifecycle tests (zero zombie processes)
+- [ ] ✅ Gate: console Git commands refresh graph/sidebar automatically
+
+### Phase 6 — `0.7.0-beta.3`
+- [ ] fetch / pull / push / clone with native auth and progress + cancel
+- [ ] `AuthRequired` banner with "run in console" action
+- [ ] `--force-with-lease` only + protected-branch warnings + publish branch
+- [ ] Pull strategy handling (ff-only / merge / rebase)
+- [ ] Clone dialog (shallow/partial, group, color)
+- [ ] Remote management (add/rename/remove/edit/prune)
+- [ ] Sequential global fetch + bulk "Pull all (ff-only)" + opt-in auto-fetch
+- [ ] Conflict banner, conflict list, quick actions, built-in 3-way view, continue/skip/abort
+- [ ] Interactive rebase UI
+- [ ] Bisect assistant
+- [ ] Worktrees: sidebar display, create, open in tab, remove/prune
+- [ ] Submodules: status, init/update/sync, open as tab
+- [ ] Git LFS awareness
+- [ ] ✅ Gate: bare-remote tests (ff, non-ff, lease rejection, conflicts)
+- [ ] ✅ Gate: interactive rebase + bisect tests
+- [ ] ✅ Gate: manual auth matrix (SSH agent, HTTPS helper, GPG, SSH signing)
+
+### Phase 7 — `0.8.0-beta.4`
+- [ ] Keybindings editor + `WhenContext` contexts
+- [ ] Async palette search (projects, branches, commits, files)
+- [ ] Tab navigation + full session restore
+- [ ] Global cross-repository search
+- [ ] Settings dialog (all tabs) + per-repo overrides + import/export
+- [ ] `CloseGuard` for running Git commands and terminals
+- [ ] Toasts + optional OS notifications
+- [ ] Large-repo profiling + diff cache memory cap
+- [ ] English + Spanish localization, all strings externalized
+- [ ] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
+- [ ] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs
+- [ ] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
+- [ ] ✅ Gate: screen-reader audit of core flows
+
+### Phase 8 — `1.0.0-rc.1`
+- [ ] Feature freeze declared
+- [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names)
+- [ ] Corrupted state recovery + sanitized diagnostic export
+- [ ] Crash handler + session restore after crash
+- [ ] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
+- [ ] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
+- [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
+- [ ] Opt-in update check (off by default)
+- [ ] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
+- [ ] Contributor documentation (architecture, tests, release process)
+- [ ] CHANGELOG and release notes
+- [ ] ✅ Gate: 0 open critical or data-loss bugs
+- [ ] ✅ Gate: 2 weeks of real dogfooding
+- [ ] ✅ Gate: clean install verified on fresh Windows, macOS and Linux
+
+### `1.0.0-rc.1` Release Acceptance Criteria
+- [ ] All configured repositories load in the sidebar with their color, group, unpushed-change dot and uncommitted-file highlight, without uncontrolled parallel Git requests.
+- [ ] Clicking a repository focuses its existing tab or opens a new one with the exact layout: Git Graph on the left, metrics/disk usage top-right, inspector/staging/diff bottom-right.
+- [ ] The disk breakdown accurately separates tracked code, `.git`, ignored and temporary files, with native commit-frequency charts in `crisol-plot`.
+- [ ] The integrated console opens in the selected project's directory and its changes sync automatically with the UI.
+- [ ] `push`, `pull`, `fetch` and signed commits work transparently with the local Git configuration and authentication.
+- [ ] Every destructive operation is confirmed and every undoable operation can be undone from the Operations journal.
+- [ ] Conflicts, interactive rebase, worktrees and submodules can be handled end-to-end without leaving the app.
+- [ ] The "Git Output" monitor confirms sequential, ordered behavior free of silent errors.
+- [ ] Full unit, integration, benchmark and `egui_kittest` suites green on Linux, Windows and macOS.
+- [ ] Signed installers published as **`v1.0.0-rc.1`** on GitHub Releases.
+
+---
+
+## 8. Post-1.0 Backlog (Out of Scope for rc.1)
+
+Explicitly deferred to protect the rc.1 scope:
+* Pull/merge request integration (GitHub, GitLab, Gitea) via user-provided tokens or the `gh`/`glab` CLIs.
+* CI status badges per branch.
+* Multi-window support (detach a tab into its own window).
+* Plugin/extension API.
+* Partial `gix`-only mode (no system `git` dependency) for read-only use.
+* AI-assisted commit message suggestions (opt-in, local-first).
+* Git notes and `git range-diff` viewers.
