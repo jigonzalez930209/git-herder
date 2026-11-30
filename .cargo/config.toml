@@ -1,0 +1,3 @@
+[build]
+# Never more than 6 parallel rustc jobs (see scripts/limited.sh for the hard limits).
+jobs = 6
