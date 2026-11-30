@@ -511,7 +511,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] English + Spanish localization, all strings externalized
 - [ ] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
 - [x] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs *(headless harness: 11 ms / 1.2 ms / 34 MB — confirm RSS with the GPU renderer)*
-- [ ] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
+- [x] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
 - [ ] ✅ Gate: screen-reader audit of core flows
 
 ### Phase 8 — `1.0.0-rc.1`
