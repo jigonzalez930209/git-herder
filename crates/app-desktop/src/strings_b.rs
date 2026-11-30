@@ -1,7 +1,6 @@
 // Translation table, part B: (key, English, Spanish), sorted by key. Every key here
 // sorts after every key of part A.
 pub static STRINGS_B: &[(&str, &str, &str)] = &[
-    ("graph.copy_command", "Copy as command", "Copiar como comando"),
     ("graph.copy_hash", "Copy hash", "Copiar hash"),
     ("graph.copy_message", "Copy message", "Copiar mensaje"),
     ("graph.copy_short", "Copy short hash", "Copiar hash corto"),
@@ -79,8 +78,10 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("output.failures_only", "Failures only", "Solo fallos"),
     ("output.filter", "Filter commands…", "Filtrar comandos…"),
     ("output.totals", "{} commands · {} failed", "{} comandos · {} fallidos"),
+    ("palette.changed_file", "changed file", "archivo modificado"),
     ("palette.checkout", "Checkout {}", "Checkout de {}"),
     ("palette.empty", "No matches", "Sin coincidencias"),
+    ("palette.file", "Open {}", "Abrir {}"),
     ("palette.hint", "Type a command, repository or branch…", "Escribe un comando, repositorio o rama…"),
     ("palette.quick_title", "Go to repository", "Ir a repositorio"),
     ("palette.title", "Command palette", "Paleta de comandos"),
