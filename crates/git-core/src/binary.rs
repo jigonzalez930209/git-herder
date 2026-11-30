@@ -4,7 +4,11 @@ use std::process::Command;
 use crate::GitError;
 
 /// Oldest Git release supported (porcelain v2 `-z`, `worktree list -z`, `--no-optional-locks`).
-pub const MIN_GIT_VERSION: GitVersion = GitVersion { major: 2, minor: 36, patch: 0 };
+pub const MIN_GIT_VERSION: GitVersion = GitVersion {
+    major: 2,
+    minor: 36,
+    patch: 0,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct GitVersion {
@@ -19,7 +23,11 @@ impl GitVersion {
         let rest = text.trim().strip_prefix("git version ")?;
         let token = rest.split_whitespace().next()?;
         let mut nums = token.split('.').map(|p| {
-            p.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().ok()
+            p.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse::<u32>()
+                .ok()
         });
         let major = nums.next()??;
         let minor = nums.next()??;
@@ -52,21 +60,37 @@ impl GitBinary {
     }
 
     pub fn at(path: &Path) -> Result<Self, GitError> {
-        let out = Command::new(path).arg("--version").env("LC_ALL", "C").output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound { GitError::NotFound } else { GitError::Spawn(e) }
-        })?;
+        let out = Command::new(path)
+            .arg("--version")
+            .env("LC_ALL", "C")
+            .output()
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    GitError::NotFound
+                } else {
+                    GitError::Spawn(e)
+                }
+            })?;
         let text = String::from_utf8_lossy(&out.stdout);
         let version = GitVersion::parse(&text).ok_or_else(|| GitError::Parse(text.to_string()))?;
         if version < MIN_GIT_VERSION {
-            return Err(GitError::TooOld { found: version.to_string(), required: MIN_GIT_VERSION.to_string() });
+            return Err(GitError::TooOld {
+                found: version.to_string(),
+                required: MIN_GIT_VERSION.to_string(),
+            });
         }
-        Ok(Self { path: path.to_path_buf(), version })
+        Ok(Self {
+            path: path.to_path_buf(),
+            version,
+        })
     }
 }
 
 fn find_in_path(name: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths).map(|dir| dir.join(name)).find(|p| p.is_file())
+    std::env::split_paths(&paths)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
 }
 
 #[cfg(test)]
@@ -74,14 +98,29 @@ mod tests {
     use super::*;
     #[test]
     fn parses_versions() {
-        assert_eq!(GitVersion::parse("git version 2.43.0\n"), Some(GitVersion { major: 2, minor: 43, patch: 0 }));
+        assert_eq!(
+            GitVersion::parse("git version 2.43.0\n"),
+            Some(GitVersion {
+                major: 2,
+                minor: 43,
+                patch: 0
+            })
+        );
         assert_eq!(
             GitVersion::parse("git version 2.39.3 (Apple Git-146)"),
-            Some(GitVersion { major: 2, minor: 39, patch: 3 })
+            Some(GitVersion {
+                major: 2,
+                minor: 39,
+                patch: 3
+            })
         );
         assert_eq!(
             GitVersion::parse("git version 2.41.0.windows.1"),
-            Some(GitVersion { major: 2, minor: 41, patch: 0 })
+            Some(GitVersion {
+                major: 2,
+                minor: 41,
+                patch: 0
+            })
         );
         assert_eq!(GitVersion::parse("nope"), None);
         assert!(GitVersion::parse("git version 2.20.1").unwrap() < MIN_GIT_VERSION);
