@@ -111,7 +111,7 @@ fn twenty_repositories_load_sequentially_and_open() {
     let clean = app.store.data.projects[1].name.clone();
     assert!(h.get_all_by_label(&clean).count() >= 1, "clean repo listed");
     assert!(
-        h.get_all_by_label(&format!("{}, • Changes", first.name)).count() >= 1,
+        h.get_all_by_label(&format!("{}, Changes", first.name)).count() >= 1,
         "dirty repo listed"
     );
 
