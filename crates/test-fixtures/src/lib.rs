@@ -38,7 +38,14 @@ fn base_cmd(dir: &Path) -> Command {
         .env("GIT_CONFIG_GLOBAL", null_path())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
-        .args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"]);
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "protocol.file.allow=always",
+        ]);
     c
 }
 
@@ -85,11 +92,17 @@ pub struct TestRepo {
 impl TestRepo {
     /// Empty repository (no commits).
     pub fn new() -> Self {
-        let dir = tempfile::Builder::new().prefix("gh-fixture-").tempdir().expect("tempdir");
+        let dir = tempfile::Builder::new()
+            .prefix("gh-fixture-")
+            .tempdir()
+            .expect("tempdir");
         git(dir.path(), &["init", "-q"]);
         git(dir.path(), &["config", "user.name", "Test Author"]);
         git(dir.path(), &["config", "user.email", "author@example.com"]);
-        Self { dir, clock: 1_700_000_000 }
+        Self {
+            dir,
+            clock: 1_700_000_000,
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -160,7 +173,10 @@ impl TestRepo {
 
     /// Bare clone acting as `origin`, with upstream configured for `main`.
     pub fn add_bare_remote(&self) -> TempDir {
-        let bare = tempfile::Builder::new().prefix("gh-remote-").tempdir().expect("tempdir");
+        let bare = tempfile::Builder::new()
+            .prefix("gh-remote-")
+            .tempdir()
+            .expect("tempdir");
         git(bare.path(), &["init", "-q", "--bare"]);
         self.git(&["remote", "add", "origin", bare.path().to_str().expect("utf8")]);
         self.git(&["push", "-q", "-u", "origin", "HEAD:main"]);
@@ -171,11 +187,17 @@ impl TestRepo {
 
     /// Clone `remote` into a fresh temp dir (a second "user").
     pub fn clone_from(remote: &Path) -> Self {
-        let dir = tempfile::Builder::new().prefix("gh-clone-").tempdir().expect("tempdir");
+        let dir = tempfile::Builder::new()
+            .prefix("gh-clone-")
+            .tempdir()
+            .expect("tempdir");
         git(dir.path(), &["clone", "-q", remote.to_str().expect("utf8"), "."]);
         git(dir.path(), &["config", "user.name", "Other"]);
         git(dir.path(), &["config", "user.email", "other@example.com"]);
-        Self { dir, clock: 1_800_000_000 }
+        Self {
+            dir,
+            clock: 1_800_000_000,
+        }
     }
 
     /// Generate `n` linear commits fast with `git fast-import` (branches every `branch_every`).
@@ -189,26 +211,37 @@ impl TestRepo {
         let mut mark_main = 0usize;
         for i in 1..=n {
             let on_side = branch_every > 0 && i % branch_every == 0 && mark_main > 0;
-            let branch = if on_side { format!("refs/heads/side{i}") } else { "refs/heads/main".to_owned() };
+            let branch = if on_side {
+                format!("refs/heads/side{i}")
+            } else {
+                "refs/heads/main".to_owned()
+            };
             let content = format!("line {i}\n");
+            let msg = format!("commit {i}");
+            let (author, ts) = (i % 7, 1_600_000_000 + i * 600);
             s.push_str(&format!(
-                "commit {branch}\nmark :{i}\nauthor A{} <a{}@x> {} +0000\ncommitter C <c@x> {} +0000\ndata {}\n{}\n",
-                i % 7,
-                i % 7,
-                1_600_000_000 + i * 600,
-                1_600_000_000 + i * 600,
-                format!("commit {i}").len(),
-                format!("commit {i}")
+                "commit {branch}\nmark :{i}\nauthor A{author} <a{author}@x> {ts} +0000\ncommitter C <c@x> {ts} +0000\ndata {}\n{msg}\n",
+                msg.len()
             ));
             if mark_main > 0 {
                 s.push_str(&format!("from :{mark_main}\n"));
             }
-            s.push_str(&format!("M 644 inline f{}.txt\ndata {}\n{}\n", i % 50, content.len(), content));
+            s.push_str(&format!(
+                "M 644 inline f{}.txt\ndata {}\n{}\n",
+                i % 50,
+                content.len(),
+                content
+            ));
             if !on_side {
                 mark_main = i;
             }
         }
-        child.stdin.take().expect("stdin").write_all(s.as_bytes()).expect("write");
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(s.as_bytes())
+            .expect("write");
         assert!(child.wait().expect("wait").success());
         self.git(&["reset", "-q", "--hard", "main"]);
     }
@@ -310,15 +343,33 @@ pub fn build(s: Scenario) -> Built {
             let _ = git_raw(r.path(), &["merge", "other"]);
         }
         Scenario::WithWorktree => {
-            let wt = tempfile::Builder::new().prefix("gh-wt-").tempdir().expect("tempdir");
+            let wt = tempfile::Builder::new()
+                .prefix("gh-wt-")
+                .tempdir()
+                .expect("tempdir");
             let p = wt.path().join("wt");
-            r.git(&["worktree", "add", "-q", "-b", "wt-branch", p.to_str().expect("utf8")]);
+            r.git(&[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "wt-branch",
+                p.to_str().expect("utf8"),
+            ]);
             keep.push(wt);
         }
         Scenario::WithSubmodule => {
             let mut sub = TestRepo::new();
             sub.commit_file("lib.rs", "pub fn x() {}\n", "lib");
-            r.git(&["-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.path().to_str().expect("utf8"), "libs/sub"]);
+            r.git(&[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "-q",
+                sub.path().to_str().expect("utf8"),
+                "libs/sub",
+            ]);
             r.commit_all("add submodule");
             keep.push(sub.dir);
         }
