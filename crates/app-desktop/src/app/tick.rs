@@ -1,0 +1,128 @@
+//! Per-frame logic: polling, watchers, autosave and shutdown.
+use super::*;
+
+impl App {
+    // ------------------------------------------------------------------ per-frame logic
+
+    pub fn tick(&mut self, ctx: &egui::Context) {
+        let dt = ctx.input(|i| i.stable_dt);
+        self.frame_times.push_back(dt);
+        if self.frame_times.len() > 120 {
+            self.frame_times.pop_front();
+        }
+        self.process_jobs();
+        // Remote instance requests.
+        let remote: Vec<Remote> = self
+            .remote_rx
+            .as_ref()
+            .map(|r| r.try_iter().collect())
+            .unwrap_or_default();
+        for r in remote {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            if let Remote::Open(Some(p)) = r {
+                self.handle(ctx, Cmd::AddPath(p));
+            }
+        }
+        // File watcher -> coalesced refreshes.
+        for (id, change) in self.watcher.poll() {
+            let active = self.active() == Some(id);
+            let prio = if active { Priority::P1 } else { Priority::P2 };
+            self.refresh(id, prio, change == Change::Git);
+            if change == Change::Git && active {
+                // External git activity (e.g. a commit from the console): reload the graph.
+                if let Some(v) = self.views.get(&id)
+                    && !v.commits.is_empty()
+                {
+                    self.reload_graph(id);
+                }
+            }
+        }
+        // Polling fallback + periodic refresh of the active repo.
+        let poll_every = Duration::from_secs(self.store.data.settings.poll_interval_secs.max(5));
+        if self.last_poll.elapsed() > poll_every {
+            self.last_poll = Instant::now();
+            for id in self.watcher.polling().to_vec() {
+                self.refresh(id, Priority::P2, false);
+            }
+            for (id, v) in &mut self.views {
+                if v.missing {
+                    continue;
+                }
+                let _ = id;
+            }
+            let missing = self.store.missing();
+            for id in self.store.data.sorted_ids() {
+                let m = missing.contains(&id);
+                self.view(id).missing = m;
+            }
+        }
+        // Opt-in auto-fetch, strictly sequential at P2.
+        let s = &self.store.data.settings;
+        if s.auto_fetch
+            && self.last_auto_fetch.elapsed() > Duration::from_secs(s.auto_fetch_minutes.max(5) * 60)
+        {
+            self.last_auto_fetch = Instant::now();
+            let ids: Vec<(ProjectId, PathBuf, bool)> = self
+                .store
+                .data
+                .projects
+                .iter()
+                .map(|p| (p.id, p.path.clone(), p.overrides.auto_fetch.unwrap_or(true)))
+                .collect();
+            for (id, path, enabled) in ids {
+                if enabled && path.exists() {
+                    self.engine.run_background(
+                        id,
+                        &path,
+                        GitOp::Fetch {
+                            remote: None,
+                            prune: false,
+                        },
+                    );
+                }
+            }
+        }
+        if self.last_save.elapsed() > Duration::from_secs(2) {
+            self.last_save = Instant::now();
+            if let Err(e) = self.store.save_if_dirty() {
+                tracing::warn!("saving workspace: {e}");
+            }
+        }
+        // Keep repainting while work is in flight so results appear promptly.
+        if !self.engine.sched.is_idle() || self.watcher.has_pending() || self.console.is_active() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    pub fn has_running_work(&self) -> bool {
+        self.engine.sched.has_interactive_work() || self.console.has_running_processes()
+    }
+
+    pub fn shutdown(&mut self) {
+        self.store.data.session.running = false;
+        self.store.mark_dirty();
+        let _ = self.store.save();
+        let _ = self.engine.journal.lock().save();
+        self.console.shutdown();
+    }
+
+    pub fn pull_strategy(&self, id: ProjectId) -> PullStrategy {
+        let pref = self
+            .store
+            .project(id)
+            .and_then(|p| p.overrides.pull)
+            .unwrap_or(self.store.data.settings.default_pull);
+        match pref {
+            PullPreference::Configured => PullStrategy::Configured,
+            PullPreference::FastForwardOnly => PullStrategy::FastForwardOnly,
+            PullPreference::Merge => PullStrategy::Merge,
+            PullPreference::Rebase => PullStrategy::Rebase,
+        }
+    }
+
+    pub fn uptime(&self) -> Duration {
+        self.started.elapsed()
+    }
+}
