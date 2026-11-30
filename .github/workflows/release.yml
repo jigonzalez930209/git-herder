@@ -83,6 +83,8 @@ jobs:
           ls -l dist
       - name: Install test (.deb)
         run: |
+          # apt pulls the runtime libraries through the .deb dependencies (also checked on
+          # a minimal Debian below).
           sudo apt-get install -y ./dist/*.deb
           git-herder --version
           test -f /usr/share/applications/git-herder.desktop
@@ -91,10 +93,20 @@ jobs:
           tooling/packaging/smoke-test.sh "$(command -v git-herder)" linux-deb
           sudo apt-get remove -y git-herder
           ! command -v git-herder
+      - name: Install test (.deb, minimal Debian)
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w debian:stable-slim bash -euxo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends ./dist/*.deb xvfb xauth libgl1-mesa-dri
+            git-herder --version
+            SMOKE_SHOT_DIR=/w/native-shots tooling/packaging/smoke-test.sh /usr/bin/git-herder linux-deb-debian
+            apt-get remove -y git-herder'
       - name: Install test (.rpm, Fedora)
         run: |
           docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -euxo pipefail -c '
-            dnf install -y ./dist/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers mesa-libEGL libxkbcommon-x11 libXcursor libXi libXrandr
+            # Only the package and a virtual display: the runtime libraries must come
+            # from the .rpm dependencies.
+            dnf install -y ./dist/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers
             git-herder --version
             test -f /usr/share/applications/git-herder.desktop
             test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png

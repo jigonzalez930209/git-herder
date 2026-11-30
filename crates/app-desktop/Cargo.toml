@@ -59,7 +59,9 @@ harness = false
 [package.metadata.deb]
 name = "git-herder"
 section = "devel"
-depends = "git (>= 1:2.36)"
+# Windowing and OpenGL are loaded at runtime (dlopen), so they are not found by
+# shlibdeps: name them, or the window fails to open on a minimal system.
+depends = "git (>= 1:2.36), libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, libx11-6, libxcursor1, libxrandr2, libxi6"
 assets = [
     ["target/release/git-herder", "usr/bin/", "755"],
     ["../../packaging/linux/git-herder.desktop", "usr/share/applications/", "644"],
@@ -74,7 +76,7 @@ assets = [
 ]
 
 [package.metadata.generate-rpm]
-requires = { git = ">= 2.36" }
+requires = { git = ">= 2.36", libxkbcommon = "*", libxkbcommon-x11 = "*", mesa-libGL = "*", mesa-libEGL = "*", libX11 = "*", libXcursor = "*", libXrandr = "*", libXi = "*" }
 assets = [
     { source = "target/release/git-herder", dest = "/usr/bin/git-herder", mode = "755" },
     { source = "../../packaging/linux/git-herder.desktop", dest = "/usr/share/applications/git-herder.desktop", mode = "644" },
