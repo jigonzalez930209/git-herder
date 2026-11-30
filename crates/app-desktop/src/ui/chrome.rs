@@ -302,7 +302,7 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     if app.store.project(id).is_none() {
         return cmds;
     }
-    cmds.extend(repo_banners(app, ui, id));
+    cmds.extend(super::banners::repo_banners(app, ui, id));
     let mut left_ratio = 1.0 - app.store.data.session.left_ratio;
     let mut right_top = app.store.data.session.right_top_ratio;
     let mut c1 = Vec::new();
@@ -332,92 +332,6 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     cmds.extend(c1);
     cmds.extend(c2);
     cmds.extend(c3);
-    cmds
-}
-
-/// Missing repo, dubious ownership, in-progress operations, auth required, untrusted config.
-fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
-    let mut cmds = Vec::new();
-    let warn = ui.visuals().warn_fg_color;
-    let err = ui.visuals().error_fg_color;
-    let trusted = app.store.project(id).is_some_and(|p| p.overrides.trusted);
-    let path = app.store.project(id).map(|p| p.path.clone()).unwrap_or_default();
-    let v = app.view(id);
-    if v.missing {
-        crisol::banner(ui, err, &tf("banner.missing", &[&path.display()]), |ui| {
-            if ui.button(t("action.locate")).clicked() {
-                cmds.push(Cmd::LocateProject(id));
-            }
-            if ui.button(t("action.remove")).clicked() {
-                cmds.push(Cmd::RemoveProject(id));
-            }
-        });
-        return cmds;
-    }
-    if v.failure == Some(git_core::FailureKind::DubiousOwnership) {
-        let cmd = format!("git config --global --add safe.directory '{}'", path.display());
-        crisol::banner(ui, warn, t("banner.dubious"), |ui| {
-            if ui.button(t("action.copy_fix")).clicked() {
-                cmds.push(Cmd::CopyText(cmd.clone()));
-            }
-            if ui.button(t("action.run_in_terminal")).clicked() {
-                cmds.push(Cmd::RunInTerminal(id, cmd.clone()));
-            }
-        });
-    } else if let Some(e) = &v.status_error {
-        crisol::banner(ui, err, e.lines().next().unwrap_or(""), |_| {});
-    }
-    if let Some(s) = &v.status
-        && let Some(op) = s.operation
-    {
-        let conflicts = s.conflicted();
-        let text = tf("banner.in_progress", &[&op.label(), &conflicts]);
-        crisol::banner(ui, warn, &text, |ui| {
-            use git_core::repo::SequencerAction as A;
-            if op == git_core::InProgressOp::Bisect {
-                if ui.button(t("action.bisect_reset")).clicked() {
-                    cmds.push(Cmd::Git(id, GitOp::BisectReset));
-                }
-                return;
-            }
-            if conflicts == 0 && ui.button(t("action.continue")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::Sequencer {
-                        op,
-                        action: A::Continue,
-                    },
-                ));
-            }
-            if op != git_core::InProgressOp::Merge && ui.button(t("action.skip")).clicked() {
-                cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: A::Skip }));
-            }
-            if ui.button(t("action.abort")).clicked() {
-                cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: A::Abort }));
-            }
-        });
-    }
-    if let Some(f) = &v.last_failure
-        && f.kind == Some(git_core::FailureKind::AuthRequired)
-    {
-        let command = f.interactive_command.clone().unwrap_or_default();
-        crisol::banner(ui, warn, &tf("banner.auth", &[&f.label]), |ui| {
-            if ui.button(t("action.run_in_terminal")).clicked() {
-                cmds.push(Cmd::RunInTerminal(id, command.clone()));
-            }
-        });
-    }
-    if !trusted
-        && let Some(i) = &v.info
-        && !i.risky_config.is_empty()
-    {
-        let keys: Vec<String> = i.risky_config.iter().map(|(k, v)| format!("{k} = {v}")).collect();
-        crisol::banner(ui, warn, &tf("banner.risky", &[&keys.join(", ")]), |ui| {
-            if ui.button(t("action.trust")).clicked() {
-                cmds.push(Cmd::TrustRepo(id));
-            }
-        });
-    }
     cmds
 }
 
@@ -460,7 +374,13 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let queue = match snap.running.first() {
         None if snap.paused => tf("status.queue_paused", &[&snap.total_pending()]),
         None => tf("status.queue_idle", &[&snap.total_pending()]),
-        Some((_, p, label, _)) => tf("status.queue_busy", &[&p.label(), label, &snap.total_pending()]),
+        Some((task, p, label, _)) => {
+            let busy = tf("status.queue_busy", &[&p.label(), label, &snap.total_pending()]);
+            match snap.progress.iter().find(|(t, _)| t == task) {
+                Some((_, line)) => format!("{busy} · {line}"),
+                None => busy,
+            }
+        }
     };
     let mut q = StatusItem::new(queue).tooltip(tf(
         "status.queue_tip",
