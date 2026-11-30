@@ -1,0 +1,246 @@
+//! Cross-repository workspace dashboard: one row per repository (sync / dirty /
+//! in-progress state, size, last activity), bulk actions and global commit search.
+use crisol::egui::{self, RichText, Ui};
+use git_core::Commit;
+use repo_store::ProjectId;
+
+use crate::app::{App, Cmd};
+use crate::i18n::{t, tf};
+
+#[derive(Default)]
+pub struct SearchState {
+    pub query: String,
+    pub running: bool,
+    pub last_query: String,
+    pub results: Vec<(ProjectId, Commit)>,
+}
+
+pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
+    let mut cmds = Vec::new();
+    let now = crate::app::now_secs();
+    ui.horizontal(|ui| {
+        ui.heading(t("dashboard.title"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .button(t("cmd.pull-all"))
+                .on_hover_text(t("dashboard.pull_all_hint"))
+                .clicked()
+            {
+                cmds.push(Cmd::PullAllFf);
+            }
+            if ui.button(t("cmd.fetch-all")).clicked() {
+                cmds.push(Cmd::FetchAll);
+            }
+            if ui.button(t("cmd.refresh-all")).clicked() {
+                cmds.push(Cmd::RefreshAll);
+            }
+        });
+    });
+
+    // KPI row.
+    let views = &app.views;
+    let projects = &app.store.data.projects;
+    let dirty = projects
+        .iter()
+        .filter(|p| {
+            views
+                .get(&p.id)
+                .and_then(|v| v.status.as_ref())
+                .is_some_and(|s| s.is_dirty())
+        })
+        .count();
+    let ahead = projects
+        .iter()
+        .filter(|p| {
+            views
+                .get(&p.id)
+                .and_then(|v| v.status.as_ref())
+                .is_some_and(|s| s.ahead > 0)
+        })
+        .count();
+    let behind = projects
+        .iter()
+        .filter(|p| {
+            views
+                .get(&p.id)
+                .and_then(|v| v.status.as_ref())
+                .is_some_and(|s| s.behind > 0)
+        })
+        .count();
+    let busy = projects
+        .iter()
+        .filter(|p| {
+            views
+                .get(&p.id)
+                .and_then(|v| v.status.as_ref())
+                .is_some_and(|s| s.operation.is_some())
+        })
+        .count();
+    ui.horizontal(|ui| {
+        for (k, n) in [
+            ("dashboard.repos", projects.len()),
+            ("dashboard.dirty", dirty),
+            ("dashboard.ahead", ahead),
+            ("dashboard.behind", behind),
+            ("dashboard.in_progress", busy),
+        ] {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(n.to_string()).size(20.0).strong());
+                    ui.label(crate::ui::muted(ui, t(k)));
+                });
+            });
+        }
+    });
+    ui.add_space(6.0);
+
+    // Global search.
+    let s = &mut app.global_search;
+    ui.horizontal(|ui| {
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut s.query)
+                .hint_text(t("dashboard.search_hint"))
+                .desired_width(320.0),
+        );
+        let go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (ui.button(t("dashboard.search")).clicked() || go) && !s.query.trim().is_empty() && !s.running {
+            cmds.push(Cmd::GlobalSearch(s.query.trim().to_owned()));
+        }
+        if s.running {
+            ui.spinner();
+        }
+    });
+    if !s.last_query.is_empty() {
+        ui.label(crate::ui::muted(
+            ui,
+            tf("dashboard.results", &[&s.results.len(), &s.last_query]),
+        ));
+        egui::ScrollArea::vertical()
+            .id_salt("gsearch")
+            .max_height(180.0)
+            .show(ui, |ui| {
+                for (pid, c) in &s.results {
+                    let name = projects
+                        .iter()
+                        .find(|p| p.id == *pid)
+                        .map(|p| p.name.as_str())
+                        .unwrap_or("?");
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(name).strong());
+                        ui.label(RichText::new(c.short()).monospace());
+                        if ui.link(&c.summary).clicked() {
+                            cmds.push(Cmd::OpenTab(*pid));
+                            cmds.push(Cmd::SelectCommit(*pid, c.oid.clone()));
+                        }
+                        ui.label(crate::ui::muted(
+                            ui,
+                            format!(
+                                "{} · {}",
+                                c.author_name,
+                                crate::ui::relative_time(c.author_time, now)
+                            ),
+                        ));
+                    });
+                }
+            });
+    }
+    ui.separator();
+
+    // Repository table.
+    egui::ScrollArea::vertical()
+        .id_salt("dash-table")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            egui::Grid::new("dash-grid")
+                .striped(true)
+                .num_columns(7)
+                .spacing([14.0, 6.0])
+                .show(ui, |ui| {
+                    for k in [
+                        "dashboard.col_repo",
+                        "dashboard.col_branch",
+                        "dashboard.col_changes",
+                        "dashboard.col_sync",
+                        "dashboard.col_size",
+                        "dashboard.col_last",
+                        "",
+                    ] {
+                        ui.label(RichText::new(if k.is_empty() { "" } else { t(k) }).strong());
+                    }
+                    ui.end_row();
+                    for p in projects {
+                        let v = views.get(&p.id);
+                        let st = v.and_then(|v| v.status.as_ref());
+                        ui.horizontal(|ui| {
+                            crate::ui::pill(ui, " ", crate::ui::rgb(p.color));
+                            if ui.link(&p.name).clicked() {
+                                cmds.push(Cmd::OpenTab(p.id));
+                            }
+                        });
+                        match st {
+                            Some(s) => {
+                                let branch = s
+                                    .branch
+                                    .clone()
+                                    .unwrap_or_else(|| t("status.detached").to_owned());
+                                ui.label(RichText::new(branch).monospace());
+                                if s.is_dirty() {
+                                    ui.label(tf(
+                                        "dashboard.changes",
+                                        &[&s.staged(), &(s.entries.len() - s.staged())],
+                                    ));
+                                } else {
+                                    ui.label(crate::ui::muted(ui, t("sidebar.clean")));
+                                }
+                                let mut sync = String::new();
+                                if s.ahead > 0 {
+                                    sync += &format!("⬆{} ", s.ahead);
+                                }
+                                if s.behind > 0 {
+                                    sync += &format!("⬇{}", s.behind);
+                                }
+                                if let Some(op) = s.operation {
+                                    sync += &format!(" {op:?}");
+                                }
+                                ui.label(if sync.is_empty() { "✔".into() } else { sync });
+                            }
+                            None => {
+                                let txt = if v.is_some_and(|v| v.missing) {
+                                    t("sidebar.missing")
+                                } else {
+                                    "…"
+                                };
+                                ui.label(txt);
+                                ui.label("");
+                                ui.label("");
+                            }
+                        }
+                        let size = v
+                            .and_then(|v| v.analytics.as_ref())
+                            .and_then(|a| a.disk.as_ref())
+                            .map(|d| crate::ui::bytes(d.total));
+                        ui.label(size.unwrap_or_else(|| "—".into()));
+                        let last = v
+                            .and_then(|v| v.commits.first())
+                            .map(|c| crate::ui::relative_time(c.committer_time, now));
+                        ui.label(last.unwrap_or_else(|| "—".into()));
+                        ui.horizontal(|ui| {
+                            if ui.small_button("⟳").on_hover_text(t("cmd.refresh")).clicked() {
+                                cmds.push(Cmd::Refresh(p.id));
+                            }
+                            if ui.small_button("⬇").on_hover_text(t("cmd.fetch")).clicked() {
+                                cmds.push(Cmd::Git(
+                                    p.id,
+                                    crate::ops::GitOp::Fetch {
+                                        remote: None,
+                                        prune: false,
+                                    },
+                                ));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+    cmds
+}
