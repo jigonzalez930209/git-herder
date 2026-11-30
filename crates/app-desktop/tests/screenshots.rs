@@ -49,6 +49,30 @@ fn capture_workbench() {
     a.checkout("main");
     a.git(&["merge", "--no-ff", "-q", "-m", "merge feature/ui", "feature/ui"]);
     a.write("dirty.txt", "x\n").write("f1.txt", "changed\n");
+    // Syntax-highlighted source and an image change for the diff viewer.
+    a.commit_file(
+        "lib.rs",
+        "pub fn add(a: u32, b: u32) -> u32 {\n    a + b\n}\n",
+        "feat: add",
+    );
+    let png = |c: [u8; 4]| {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_fn(48, 32, |x, _| {
+            if x < 24 {
+                image::Rgba(c)
+            } else {
+                image::Rgba([0, 0, 0, 0])
+            }
+        })
+        .write_to(&mut buf, image::ImageFormat::Png)
+        .unwrap();
+        buf.into_inner()
+    };
+    a.write_bytes("logo.png", &png([200, 40, 40, 255]));
+    a.commit_all("feat: logo");
+    a.write_bytes("logo.png", &png([40, 120, 220, 255]));
+    a.write("lib.rs", "/// Adds two numbers.\npub fn add(a: u32, b: u32) -> u32 {\n    let s = \"sum\"; // note\n    a + b + 0\n}\n");
+    a.write("dirty.txt", "x\n").write("f1.txt", "changed\n");
     let mut b = TestRepo::new();
     b.commit_file("a.txt", "a\n", "init");
 
@@ -80,6 +104,21 @@ fn capture_workbench() {
     h.state_mut().handle(&ctx, Cmd::SelectCommit(id, oid));
     settle(&mut h);
     save(&mut h, &out, "03-commit");
+    for (file, name) in [("lib.rs", "07-diff-syntax"), ("logo.png", "08-diff-image")] {
+        h.state_mut()
+            .handle(&ctx, Cmd::SelectCommit(id, "WORKTREE".into()));
+        h.state_mut().handle(
+            &ctx,
+            Cmd::LoadDiff(id, git_herder::engine::DiffKey::Unstaged(file.into())),
+        );
+        h.state_mut().view(id).selected_file =
+            Some((git_herder::engine::DiffKey::Unstaged(file.into()), file.into()));
+        h.state_mut().store.data.session.right_top_ratio = 0.15;
+        settle(&mut h);
+        settle(&mut h);
+        save(&mut h, &out, name);
+    }
+    h.state_mut().store.data.session.right_top_ratio = 0.4;
     h.state_mut().store.data.session.right_top_ratio = 0.85;
     settle(&mut h);
     save(&mut h, &out, "06-metrics");
