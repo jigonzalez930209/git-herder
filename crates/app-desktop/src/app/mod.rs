@@ -321,7 +321,11 @@ impl App {
             engine,
             remote_rx: opts.remote_rx,
             theme,
-            icons: Icons::new(),
+            icons: {
+                let mut icons = Icons::new();
+                icons.register("logo", crate::LOGO_SVG);
+                icons
+            },
             toasts: Toasts::default(),
             keymap: default_keymap(),
             close_guard: CloseGuard::new(),
