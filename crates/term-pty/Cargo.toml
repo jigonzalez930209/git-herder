@@ -1,6 +1,20 @@
 [package]
 name = "term-pty"
+description = "Cross-platform PTY sessions with a VT100/ANSI screen model."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[dependencies]
+portable-pty = "0.9"
+vt100 = "0.16"
+parking_lot.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
