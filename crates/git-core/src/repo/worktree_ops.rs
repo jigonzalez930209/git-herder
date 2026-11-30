@@ -1,0 +1,277 @@
+//! Refs, working-tree changes (stage, discard, ignore) and commits.
+use super::*;
+
+impl Repo {
+    // ----------------------------------------------------------------- refs
+
+    pub fn branches(&self, cancel: &CancelToken) -> Result<Vec<Branch>, GitError> {
+        let o = self.out(
+            self.read()
+                .args(["for-each-ref", BRANCH_FORMAT, "refs/heads", "refs/remotes"]),
+            cancel,
+        )?;
+        Ok(parse_branches(&o))
+    }
+
+    pub fn tags(&self, cancel: &CancelToken) -> Result<Vec<Tag>, GitError> {
+        Ok(parse_tags(&self.out(
+            self.read().args(["for-each-ref", TAG_FORMAT, "refs/tags"]),
+            cancel,
+        )?))
+    }
+
+    pub fn stashes(&self, cancel: &CancelToken) -> Result<Vec<Stash>, GitError> {
+        let o = self
+            .git
+            .run_unchecked(&self.read().args(["stash", "list", STASH_FORMAT]), cancel)?;
+        Ok(parse_stashes(&o.stdout_str()))
+    }
+
+    pub fn remotes(&self, cancel: &CancelToken) -> Result<Vec<Remote>, GitError> {
+        Ok(parse_remotes(
+            &self.out(self.read().args(["remote", "-v"]), cancel)?,
+        ))
+    }
+
+    pub fn worktrees(&self, cancel: &CancelToken) -> Result<Vec<Worktree>, GitError> {
+        let o = self.run(
+            self.read().args(["worktree", "list", "--porcelain", "-z"]),
+            cancel,
+        )?;
+        Ok(parse_worktrees(&o.stdout))
+    }
+
+    pub fn submodules(&self, cancel: &CancelToken) -> Result<Vec<Submodule>, GitError> {
+        if !self.root.join(".gitmodules").exists() {
+            return Ok(Vec::new());
+        }
+        Ok(parse_submodules(
+            &self.out(self.read().args(["submodule", "status"]), cancel)?,
+        ))
+    }
+
+    /// Local branches fully merged into `target`.
+    pub fn merged_branches(&self, target: &str, cancel: &CancelToken) -> Result<Vec<String>, GitError> {
+        validate_revision(target).map_err(inv)?;
+        let o = self.out(
+            self.read().args([
+                "for-each-ref",
+                "--format=%(refname:short)",
+                "--merged",
+                target,
+                "refs/heads",
+            ]),
+            cancel,
+        )?;
+        Ok(o.lines().filter(|b| *b != target).map(str::to_owned).collect())
+    }
+
+    pub fn reflog(
+        &self,
+        refname: &str,
+        limit: usize,
+        cancel: &CancelToken,
+    ) -> Result<Vec<(String, String)>, GitError> {
+        let o = self.git.run_unchecked(
+            &self.read().args([
+                "reflog",
+                "show",
+                "--format=%H%x1f%gs",
+                &format!("-n{limit}"),
+                refname,
+                "--",
+            ]),
+            cancel,
+        )?;
+        Ok(o.stdout_str()
+            .lines()
+            .filter_map(|l| l.split_once('\x1f'))
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect())
+    }
+
+    pub fn uses_lfs(&self) -> bool {
+        std::fs::read_to_string(self.root.join(".gitattributes")).is_ok_and(|s| s.contains("filter=lfs"))
+    }
+
+    /// `git lfs ls-files` (pointer vs downloaded) when LFS is installed.
+    pub fn lfs_files(&self, cancel: &CancelToken) -> Result<Vec<(String, bool)>, GitError> {
+        let o = self.out(self.read().args(["lfs", "ls-files"]), cancel)?;
+        // "<oid> * path" (downloaded) or "<oid> - path" (pointer only)
+        Ok(o.lines()
+            .filter_map(|l| {
+                let mut p = l.splitn(3, ' ');
+                let _oid = p.next()?;
+                let mark = p.next()?;
+                Some((p.next()?.to_owned(), mark == "*"))
+            })
+            .collect())
+    }
+
+    // ----------------------------------------------------------------- working tree
+
+    pub fn stage(&self, paths: &[&str], cancel: &CancelToken) -> Result<(), GitError> {
+        self.run(self.mutating().args(["add", "-A"]).paths(paths), cancel)
+            .map(drop)
+    }
+
+    pub fn stage_all(&self, cancel: &CancelToken) -> Result<(), GitError> {
+        self.run(self.mutating().args(["add", "-A"]), cancel).map(drop)
+    }
+
+    pub fn unstage(&self, paths: &[&str], cancel: &CancelToken) -> Result<(), GitError> {
+        if self.head_oid(cancel)?.is_none() {
+            return self
+                .run(
+                    self.mutating().args(["rm", "--cached", "-r", "-q"]).paths(paths),
+                    cancel,
+                )
+                .map(drop);
+        }
+        self.run(self.mutating().args(["restore", "--staged"]).paths(paths), cancel)
+            .map(drop)
+    }
+
+    pub fn unstage_all(&self, cancel: &CancelToken) -> Result<(), GitError> {
+        if self.head_oid(cancel)?.is_none() {
+            return self
+                .run(self.mutating().args(["rm", "--cached", "-r", "-q", "."]), cancel)
+                .map(drop);
+        }
+        self.run(self.mutating().args(["reset", "-q"]), cancel).map(drop)
+    }
+
+    /// Apply a patch to the index (`reverse` to unstage).
+    pub fn apply_cached(&self, patch: &str, reverse: bool, cancel: &CancelToken) -> Result<(), GitError> {
+        let mut c = self
+            .mutating()
+            .args(["apply", "--cached", "--whitespace=nowarn", "--unidiff-zero"]);
+        if reverse {
+            c = c.arg("-R");
+        }
+        self.run(c.arg("-").stdin(patch.as_bytes().to_vec()), cancel)
+            .map(drop)
+    }
+
+    /// Reverse-apply a patch to the working tree (discard hunk/lines).
+    pub fn apply_worktree_reverse(&self, patch: &str, cancel: &CancelToken) -> Result<(), GitError> {
+        self.run(
+            self.mutating()
+                .args(["apply", "-R", "--whitespace=nowarn", "--unidiff-zero", "-"])
+                .stdin(patch.as_bytes().to_vec()),
+            cancel,
+        )
+        .map(drop)
+    }
+
+    /// Restore tracked paths from the index and delete untracked ones. Callers must
+    /// create a safety snapshot first (see `git-ops-journal`).
+    pub fn discard(
+        &self,
+        tracked: &[&str],
+        untracked: &[&str],
+        cancel: &CancelToken,
+    ) -> Result<(), GitError> {
+        if !tracked.is_empty() {
+            self.run(
+                self.mutating().args(["restore", "--worktree"]).paths(tracked),
+                cancel,
+            )?;
+        }
+        if !untracked.is_empty() {
+            self.run(
+                self.mutating().args(["clean", "-f", "-q"]).paths(untracked),
+                cancel,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Create a commit object for the current working tree state *without* touching
+    /// the index, refs or files (`git stash create` + untracked). Returns `None` when clean.
+    pub fn snapshot_worktree(&self, cancel: &CancelToken) -> Result<Option<String>, GitError> {
+        let o = self.out(
+            self.mutating()
+                .args(["stash", "create", "git-herder safety snapshot"]),
+            cancel,
+        )?;
+        let oid = o.trim();
+        Ok((!oid.is_empty()).then(|| oid.to_owned()))
+    }
+
+    pub fn add_to_ignore(
+        &self,
+        pattern: &str,
+        local_exclude: bool,
+        cancel: &CancelToken,
+    ) -> Result<(), GitError> {
+        if pattern.contains('\n') {
+            return Err(inv("pattern contains a newline".into()));
+        }
+        let file = if local_exclude {
+            let p = self.git_dir(cancel)?.join("info").join("exclude");
+            std::fs::create_dir_all(p.parent().expect("has parent"))?;
+            p
+        } else {
+            self.root.join(".gitignore")
+        };
+        let mut content = std::fs::read_to_string(&file).unwrap_or_default();
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(pattern);
+        content.push('\n');
+        std::fs::write(file, content)?;
+        Ok(())
+    }
+
+    // ----------------------------------------------------------------- commit
+
+    pub fn commit(
+        &self,
+        message: &str,
+        opts: &CommitOptions,
+        cancel: &CancelToken,
+    ) -> Result<GitOutput, GitError> {
+        if message.trim().is_empty() && !opts.amend {
+            return Err(inv("commit message is empty".into()));
+        }
+        let mut c = self.mutating().args(["commit", "--cleanup=strip"]);
+        if opts.amend {
+            c = c.arg("--amend");
+        }
+        if opts.allow_empty {
+            c = c.arg("--allow-empty");
+        }
+        if opts.no_verify {
+            c = c.arg("--no-verify");
+        }
+        if opts.signoff {
+            c = c.arg("--signoff");
+        }
+        if message.trim().is_empty() {
+            c = c.arg("--no-edit");
+        } else {
+            c = c.args(["-F", "-"]).stdin(message.as_bytes().to_vec());
+        }
+        // Hooks and signing can be slow (pinentry, pre-commit suites).
+        self.run(c.timeout(Duration::from_secs(900)), cancel)
+    }
+
+    pub fn last_commit_message(&self, cancel: &CancelToken) -> Result<String, GitError> {
+        Ok(self
+            .out(self.read().args(["log", "-1", "--format=%B"]), cancel)?
+            .trim_end()
+            .to_owned())
+    }
+
+    pub fn commit_template(&self, cancel: &CancelToken) -> Option<String> {
+        let path = self.config_get("commit.template", cancel).ok()??;
+        let path = if let Some(rest) = path.strip_prefix("~/") {
+            dirs_home()?.join(rest)
+        } else {
+            self.root.join(path)
+        };
+        std::fs::read_to_string(path).ok()
+    }
+}
