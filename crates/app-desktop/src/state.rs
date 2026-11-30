@@ -1,0 +1,229 @@
+//! Per-repository view state (everything the UI shows for one project).
+use std::collections::BTreeSet;
+use std::time::Instant;
+
+use git_core::blame::BlameLine;
+use git_core::diff::FileDiff;
+use git_core::log::LogQuery;
+use git_core::repo::CommitDetails;
+use git_core::{Commit, FailureKind, RebaseTodoItem, RepoStatus};
+use git_graph::{GraphLayout, GraphNode};
+use repo_store::GraphPrefs;
+
+use crate::engine::{Analytics, DiffKey, RepoInfo};
+use crate::ops::{CommitWarning, OpOutcome};
+
+pub const PAGE: usize = 500;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InspectorTab {
+    #[default]
+    Changes,
+    Commit,
+    Branches,
+    Stashes,
+    Tags,
+    Remotes,
+    Worktrees,
+    File,
+    Tools,
+}
+
+impl InspectorTab {
+    pub const ALL: [InspectorTab; 9] = [
+        InspectorTab::Changes,
+        InspectorTab::Commit,
+        InspectorTab::Branches,
+        InspectorTab::Stashes,
+        InspectorTab::Tags,
+        InspectorTab::Remotes,
+        InspectorTab::Worktrees,
+        InspectorTab::File,
+        InspectorTab::Tools,
+    ];
+    pub fn key(self) -> &'static str {
+        match self {
+            InspectorTab::Changes => "tab.changes",
+            InspectorTab::Commit => "tab.commit",
+            InspectorTab::Branches => "tab.branches",
+            InspectorTab::Stashes => "tab.stashes",
+            InspectorTab::Tags => "tab.tags",
+            InspectorTab::Remotes => "tab.remotes",
+            InspectorTab::Worktrees => "tab.worktrees",
+            InspectorTab::File => "tab.file",
+            InspectorTab::Tools => "tab.tools",
+        }
+    }
+}
+
+/// A row of the graph: a real commit or the virtual "uncommitted changes" node.
+#[derive(Clone, Debug)]
+pub struct GraphRow {
+    pub id: String,
+    pub parents: Vec<String>,
+    pub commit: Option<usize>,
+}
+
+impl GraphNode for GraphRow {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn parent_ids(&self) -> &[String] {
+        &self.parents
+    }
+}
+
+pub const WORKTREE_ROW: &str = "WORKTREE";
+
+#[derive(Default)]
+pub struct CommitBox {
+    pub message: String,
+    pub amend: bool,
+    pub signoff: bool,
+    pub no_verify: bool,
+    pub coauthor: String,
+    pub warnings: Vec<CommitWarning>,
+    pub warnings_for: Option<u64>,
+    pub prefilled_template: bool,
+}
+
+#[derive(Default)]
+pub struct RepoView {
+    pub status: Option<RepoStatus>,
+    pub status_error: Option<String>,
+    pub failure: Option<FailureKind>,
+    pub info: Option<RepoInfo>,
+    pub info_error: Option<String>,
+    // graph
+    pub commits: Vec<Commit>,
+    pub rows: Vec<GraphRow>,
+    pub layout: GraphLayout,
+    pub log_generation: u64,
+    pub log_loading: bool,
+    pub log_done: bool,
+    pub log_error: Option<String>,
+    pub prefs: GraphPrefs,
+    pub search: String,
+    pub search_author: String,
+    pub search_path: String,
+    pub branch_filter: Option<String>,
+    pub selected: Option<String>,
+    pub compare: Option<String>,
+    pub scroll_to_row: Option<usize>,
+    pub graph_focused: bool,
+    // inspector
+    pub tab: InspectorTab,
+    pub tree_view: bool,
+    pub diff: Option<(DiffKey, Vec<FileDiff>)>,
+    pub diff_loading: bool,
+    pub side_by_side: bool,
+    pub ignore_ws: bool,
+    pub selected_file: Option<(DiffKey, String)>,
+    pub line_sel: BTreeSet<(usize, usize)>,
+    pub details: Option<CommitDetails>,
+    pub details_files: Vec<FileDiff>,
+    pub commit_box: CommitBox,
+    pub blame: Option<(String, Vec<BlameLine>)>,
+    pub history: Option<(String, Vec<Commit>)>,
+    pub file_query: String,
+    pub conflict: Option<(String, [Option<String>; 3])>,
+    pub conflict_choice: Vec<u8>,
+    pub rebase_plan: Option<(String, Vec<RebaseTodoItem>)>,
+    pub bisect_good: String,
+    pub bisect_bad: String,
+    pub preview: Option<(String, String)>,
+    // metrics
+    pub analytics: Option<Analytics>,
+    pub analytics_head: Option<String>,
+    pub analytics_loading: bool,
+    pub analytics_error: Option<String>,
+    pub range_days: i64,
+    pub plot_freq: crisol::components::plot::PlotState,
+    pub plot_heat: crisol::components::plot::PlotState,
+    pub plot_churn: crisol::components::plot::PlotState,
+    // operations
+    pub running_ops: usize,
+    pub last_failure: Option<OpOutcome>,
+    pub last_refresh: Option<Instant>,
+    pub missing: bool,
+}
+
+impl RepoView {
+    pub fn new() -> Self {
+        Self { range_days: 30, tree_view: false, ..Default::default() }
+    }
+
+    pub fn log_query(&self, skip: usize) -> LogQuery {
+        let opt = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
+        let mut q = LogQuery {
+            skip,
+            limit: PAGE,
+            first_parent: self.prefs.first_parent,
+            current_branch_only: self.prefs.current_branch_only,
+            hide_remotes: self.prefs.hide_remotes,
+            include_stash: false,
+            author: opt(&self.search_author),
+            grep: None,
+            path: opt(&self.search_path),
+            revisions: Vec::new(),
+        };
+        if let Some(b) = &self.branch_filter {
+            q.revisions.push(b.clone());
+        }
+        q
+    }
+
+    /// Rebuild graph rows + layout from `commits` (cheap: only on new pages).
+    pub fn rebuild_layout(&mut self) {
+        let dirty = self.status.as_ref().is_some_and(|s| s.is_dirty());
+        let head = self.status.as_ref().and_then(|s| s.head_oid.clone());
+        let mut rows = Vec::with_capacity(self.commits.len() + 1);
+        if dirty && self.selected_filter_is_clear() {
+            rows.push(GraphRow { id: WORKTREE_ROW.into(), parents: head.into_iter().collect(), commit: None });
+        }
+        let known: std::collections::HashSet<&str> = self.commits.iter().map(|c| c.oid.as_str()).collect();
+        for (i, c) in self.commits.iter().enumerate() {
+            // With filters (first-parent / search) parents may be outside the list.
+            let parents = if self.prefs.first_parent { c.parents.iter().take(1).cloned().collect() } else { c.parents.clone() };
+            let parents = if self.log_done { parents.into_iter().filter(|p| known.contains(p.as_str())).collect() } else { parents };
+            rows.push(GraphRow { id: c.oid.clone(), parents, commit: Some(i) });
+        }
+        let mut layout = GraphLayout::new();
+        layout.extend(&rows);
+        self.rows = rows;
+        self.layout = layout;
+    }
+
+    fn selected_filter_is_clear(&self) -> bool {
+        self.search_author.trim().is_empty() && self.search_path.trim().is_empty() && self.branch_filter.is_none()
+    }
+
+    pub fn row_of(&self, oid: &str) -> Option<usize> {
+        self.layout.row_of(oid)
+    }
+
+    pub fn head_row(&self) -> Option<usize> {
+        let head = self.status.as_ref()?.head_oid.as_deref()?;
+        self.row_of(head)
+    }
+
+    /// Rows matching the quick search (message / hash / author).
+    pub fn matches(&self, row: usize) -> bool {
+        let q = self.search.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let Some(c) = self.rows.get(row).and_then(|r| r.commit).and_then(|i| self.commits.get(i)) else { return false };
+        c.summary.to_lowercase().contains(&q) || c.oid.starts_with(&q) || c.author_name.to_lowercase().contains(&q)
+    }
+
+    pub fn reset_log(&mut self) {
+        self.commits.clear();
+        self.rows.clear();
+        self.layout = GraphLayout::new();
+        self.log_generation += 1;
+        self.log_done = false;
+        self.log_loading = false;
+        self.log_error = None;
+    }
+}
