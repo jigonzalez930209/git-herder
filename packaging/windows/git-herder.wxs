@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Git Herder Windows installer (WiX Toolset 5).
+  Build:  wix build packaging/windows/git-herder.wxs -arch x64
+            -d Version=1.0.0 -d Exe=target\release\git-herder.exe
+            -d Icon=packaging\icons\git-herder.ico -o git-herder.msi
+  The UpgradeCode never changes: newer installers replace older ones in place.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Git Herder"
+      Manufacturer="Git Herder"
+      Version="$(var.Version)"
+      UpgradeCode="7c68ba62-b3ed-4b5f-8ebd-47aae7a867ae"
+      Scope="perMachine"
+      Compressed="yes">
+    <SummaryInformation Description="Native multi-repository Git manager" />
+
+    <!-- Release candidates share the numeric version of the final release. -->
+    <MajorUpgrade
+        AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of Git Herder is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/jigonzalez930209/git-herder" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Git Herder" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="Application" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Bitness="always64">
+        <File Id="GitHerderExe" Source="$(var.Exe)" Name="git-herder.exe" KeyPath="yes">
+          <Shortcut
+              Id="StartMenuShortcut"
+              Name="Git Herder"
+              Description="Manage all your local Git repositories"
+              Directory="ProgramMenuFolder"
+              WorkingDirectory="INSTALLFOLDER"
+              Icon="AppIcon"
+              Advertise="yes" />
+        </File>
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Git Herder" Level="1">
+      <ComponentGroupRef Id="Application" />
+    </Feature>
+  </Package>
+</Wix>
