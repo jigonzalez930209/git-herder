@@ -2,8 +2,10 @@
 use super::*;
 
 impl App {
+    // `RepoView::new` is not `Default`: it starts with a 30-day metrics range.
+    #[allow(clippy::unwrap_or_default)]
     pub fn view(&mut self, id: ProjectId) -> &mut RepoView {
-        self.views.entry(id).or_default()
+        self.views.entry(id).or_insert_with(RepoView::new)
     }
 
     pub fn active(&self) -> Option<ProjectId> {
