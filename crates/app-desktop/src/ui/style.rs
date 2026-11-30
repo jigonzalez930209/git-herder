@@ -160,6 +160,7 @@ pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: 
     };
     let size = Vec2::new((BADGE_PAD_X * 2.0 + icon_w + galley.size().x).round(), BADGE_H);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     let rect = Rect::from_min_size(rect.min.round(), rect.size());
     ui.painter()
         .rect(rect, BADGE_RADIUS, bg, stroke, egui::StrokeKind::Inside);
