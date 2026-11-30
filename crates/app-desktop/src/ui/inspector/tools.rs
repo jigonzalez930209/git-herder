@@ -66,7 +66,7 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
         ui.separator();
     }
     // Bisect assistant.
-    ui.label(RichText::new(t("bisect.title")).strong());
+    crate::ui::style::section(ui, t("bisect.title"));
     let bisecting = v.status.as_ref().and_then(|s| s.operation) == Some(git_core::InProgressOp::Bisect);
     if bisecting {
         if let Some(info) = &v.info {
