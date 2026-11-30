@@ -113,6 +113,8 @@ pub enum Cmd {
     StartRebasePlan(ProjectId, String),
     LoadConflict(ProjectId, String),
     LoadDiff(ProjectId, DiffKey),
+    /// Load both sides of an image file for the visual diff.
+    LoadImages(ProjectId, DiffKey, String),
     LoadBlame(ProjectId, String),
     LoadHistory(ProjectId, String),
     DismissBanner(usize),
