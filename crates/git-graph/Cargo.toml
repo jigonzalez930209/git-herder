@@ -1,6 +1,20 @@
 [package]
 name = "git-graph"
+description = "Deterministic, incremental lane layout for commit graphs."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "layout"
+harness = false
+
+[lints]
+workspace = true
