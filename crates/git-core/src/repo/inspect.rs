@@ -329,4 +329,14 @@ impl Repo {
             .run(self.read().args(["show", &format!("{rev}:{path}")]), cancel)?
             .stdout)
     }
+
+    /// Contents of `path` as staged in the index (`git show :path`).
+    pub fn show_index_file(&self, path: &str, cancel: &CancelToken) -> Result<Vec<u8>, GitError> {
+        if path.is_empty() || path.starts_with('-') {
+            return Err(inv(format!("invalid path: {path:?}")));
+        }
+        Ok(self
+            .run(self.read().args(["show", &format!(":{path}")]), cancel)?
+            .stdout)
+    }
 }
