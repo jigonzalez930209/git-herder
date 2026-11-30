@@ -254,4 +254,5 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("graph.compare_clear", "Stop comparing", "Dejar de comparar"),
     ("graph.comparing", "comparing from {}", "comparando desde {}"),
     ("graph.copy", "Copy", "Copiar"),
+    ("graph.copy_command", "Copy as command", "Copiar como comando"),
 ];
