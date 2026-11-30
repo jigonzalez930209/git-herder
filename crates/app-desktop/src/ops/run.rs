@@ -1,0 +1,433 @@
+//! Running operations through the undo journal, interactive fallbacks and clone.
+use super::*;
+
+/// Outcome of an operation, shown in toasts and the operations log.
+#[derive(Clone, Debug)]
+pub struct OpOutcome {
+    pub label: String,
+    pub ok: bool,
+    pub message: String,
+    pub kind: Option<FailureKind>,
+    pub journal_id: Option<u64>,
+    /// Command line to run interactively when credentials are needed.
+    pub interactive_command: Option<String>,
+}
+
+/// Run an operation (on a scheduler worker). Records it in the journal.
+pub fn run_op(repo: &Repo, op: &GitOp, journal: &Mutex<Journal>, cancel: &CancelToken) -> OpOutcome {
+    let label = op.label();
+    if let GitOp::Undo(id) = op {
+        let r = journal.lock().undo(*id, repo, cancel);
+        return match r {
+            Ok(msg) => OpOutcome {
+                label,
+                ok: true,
+                message: msg,
+                kind: None,
+                journal_id: None,
+                interactive_command: None,
+            },
+            Err(e) => OpOutcome {
+                label,
+                ok: false,
+                message: e.to_string(),
+                kind: None,
+                journal_id: None,
+                interactive_command: None,
+            },
+        };
+    }
+    let kind = op.journal_kind();
+    let refs = affected_refs(repo, op, cancel);
+    let id = kind.and_then(|k| journal.lock().begin(repo, k, label.clone(), &refs, cancel).ok());
+    if let (Some(id), GitOp::Discard { tracked, untracked }) = (id, op) {
+        let all: Vec<&str> = tracked.iter().chain(untracked).map(String::as_str).collect();
+        if let Err(e) = journal.lock().backup_files(id, repo, &all, cancel) {
+            return OpOutcome {
+                label,
+                ok: false,
+                message: format!("safety backup failed, nothing was discarded: {e}"),
+                kind: None,
+                journal_id: Some(id),
+                interactive_command: None,
+            };
+        }
+    }
+    if let (Some(id), GitOp::DiscardLines { file, .. }) = (id, op) {
+        let _ = journal.lock().backup_files(id, repo, &[file.path()], cancel);
+    }
+    if let (Some(id), GitOp::StashDrop { index }) = (id, op)
+        && let Ok(stashes) = repo.stashes(cancel)
+        && let Some(s) = stashes.iter().find(|s| s.index == *index)
+    {
+        journal.lock().record_stash(id, s.oid.clone(), s.message.clone());
+    }
+    let result = execute(repo, op, cancel);
+    let (ok, message, fkind) = match &result {
+        Ok(m) => (true, m.clone(), None),
+        Err(e) => (false, e.to_string(), e.kind()),
+    };
+    if let Some(id) = id {
+        let _ = journal.lock().finish(id, repo, ok, Some(message.clone()), cancel);
+    }
+    let interactive_command = (fkind == Some(FailureKind::AuthRequired)).then(|| interactive_command(op));
+    OpOutcome {
+        label,
+        ok,
+        message,
+        kind: fkind,
+        journal_id: id,
+        interactive_command,
+    }
+}
+
+pub(crate) fn affected_refs(repo: &Repo, op: &GitOp, cancel: &CancelToken) -> Vec<String> {
+    let head = repo
+        .git
+        .run_unchecked(
+            &git_core::GitCommand::read(&repo.root).args(["symbolic-ref", "-q", "HEAD"]),
+            cancel,
+        )
+        .ok()
+        .filter(|o| o.code == 0)
+        .map(|o| o.stdout_str().trim().to_owned());
+    match op {
+        GitOp::DeleteBranch { name, .. } => vec![format!("refs/heads/{name}")],
+        GitOp::CreateBranch { name, .. } => vec![format!("refs/heads/{name}")],
+        GitOp::RenameBranch { old, new } => vec![format!("refs/heads/{old}"), format!("refs/heads/{new}")],
+        _ => head.into_iter().collect(),
+    }
+}
+
+/// The equivalent command a user can run in the integrated console.
+pub fn interactive_command(op: &GitOp) -> String {
+    match op {
+        GitOp::Fetch { remote, prune } => {
+            format!(
+                "git fetch{}{}",
+                if *prune { " --prune" } else { "" },
+                remote.as_ref().map_or(" --all".into(), |r| format!(" {r}"))
+            )
+        }
+        GitOp::Pull(s) => format!(
+            "git pull{}",
+            match s {
+                PullStrategy::Configured => "",
+                PullStrategy::FastForwardOnly => " --ff-only",
+                PullStrategy::Merge => " --no-rebase",
+                PullStrategy::Rebase => " --rebase",
+            }
+        ),
+        GitOp::Push {
+            remote,
+            branch,
+            set_upstream,
+            force_with_lease,
+            ..
+        } => {
+            let mut s = String::from("git push");
+            if *force_with_lease {
+                s.push_str(" --force-with-lease");
+            }
+            if *set_upstream {
+                s.push_str(" --set-upstream");
+            }
+            if let Some(r) = remote {
+                s.push(' ');
+                s.push_str(r);
+            }
+            if let Some(b) = branch {
+                s.push(' ');
+                s.push_str(b);
+            }
+            s
+        }
+        GitOp::DeleteRemoteBranch { remote, branch } => format!("git push {remote} --delete {branch}"),
+        GitOp::SubmoduleUpdate { init } => format!(
+            "git submodule update --recursive{}",
+            if *init { " --init" } else { "" }
+        ),
+        GitOp::RemotePrune(r) => format!("git remote prune {r}"),
+        _ => "git status".into(),
+    }
+}
+
+pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String, GitError> {
+    fn strs(v: &[String]) -> Vec<&str> {
+        v.iter().map(String::as_str).collect()
+    }
+    let out = |o: git_core::GitOutput| -> String {
+        let s = o.stdout_str();
+        let msg = if s.trim().is_empty() {
+            o.stderr.clone()
+        } else {
+            s.to_string()
+        };
+        msg.lines()
+            .filter(|l| !l.trim().is_empty())
+            .take(4)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    Ok(match op {
+        GitOp::Stage(p) => repo.stage(&strs(p), c).map(|_| String::new())?,
+        GitOp::StageAll => repo.stage_all(c).map(|_| String::new())?,
+        GitOp::Unstage(p) => repo.unstage(&strs(p), c).map(|_| String::new())?,
+        GitOp::UnstageAll => repo.unstage_all(c).map(|_| String::new())?,
+        GitOp::StageLines {
+            file,
+            hunk,
+            lines,
+            reverse,
+        } => {
+            let patch = build_partial_patch(file, *hunk, lines, *reverse)
+                .ok_or_else(|| GitError::InvalidArgument("no changed lines selected".into()))?;
+            repo.apply_cached(&patch, *reverse, c)?;
+            String::new()
+        }
+        GitOp::DiscardLines { file, hunk, lines } => {
+            let patch = build_partial_patch(file, *hunk, lines, false)
+                .ok_or_else(|| GitError::InvalidArgument("no changed lines selected".into()))?;
+            repo.apply_worktree_reverse(&patch, c)?;
+            String::new()
+        }
+        GitOp::Discard { tracked, untracked } => {
+            repo.discard(&strs(tracked), &strs(untracked), c)?;
+            "Discarded (undo available)".into()
+        }
+        GitOp::Ignore { pattern, local } => {
+            repo.add_to_ignore(pattern, *local, c)?;
+            String::new()
+        }
+        GitOp::Commit {
+            message,
+            amend,
+            signoff,
+            no_verify,
+        } => {
+            let o = repo.commit(
+                message,
+                &CommitOptions {
+                    amend: *amend,
+                    allow_empty: false,
+                    no_verify: *no_verify,
+                    signoff: *signoff,
+                },
+                c,
+            )?;
+            out(o)
+        }
+        GitOp::Checkout { target, auto_stash } => {
+            if *auto_stash && repo.status(c)?.is_dirty() {
+                repo.stash_push(
+                    Some(&format!("git-herder: auto-stash before checkout {target}")),
+                    true,
+                    &[],
+                    c,
+                )?;
+                repo.checkout(target, c)?;
+                match repo.stash_apply(0, true, c) {
+                    Ok(_) => "Switched; local changes re-applied".into(),
+                    Err(e) => {
+                        return Err(GitError::Failed {
+                            code: 1,
+                            kind: FailureKind::Conflict,
+                            stderr: format!(
+                                "switched, but re-applying the auto-stash conflicted (kept as stash@{{0}}): {e}"
+                            ),
+                        });
+                    }
+                }
+            } else {
+                repo.checkout(target, c)?;
+                String::new()
+            }
+        }
+        GitOp::CheckoutRemote { remote_branch, local } => {
+            repo.checkout_tracking(remote_branch, local, c)?;
+            String::new()
+        }
+        GitOp::CheckoutDetached(r) => {
+            repo.checkout_detached(r, c)?;
+            String::new()
+        }
+        GitOp::CreateBranch {
+            name,
+            start,
+            checkout,
+        } => {
+            repo.create_branch(name, start.as_deref(), *checkout, c)?;
+            String::new()
+        }
+        GitOp::RenameBranch { old, new } => {
+            repo.rename_branch(old, new, c)?;
+            String::new()
+        }
+        GitOp::DeleteBranch { name, force } => {
+            repo.delete_branch(name, *force, c)?;
+            "Deleted (undo available)".into()
+        }
+        GitOp::DeleteRemoteBranch { remote, branch } => out(repo.git.run(
+            &git_core::GitCommand::network(&repo.root).args(["push", remote, "--delete", branch]),
+            c,
+        )?),
+        GitOp::SetUpstream { branch, upstream } => {
+            repo.set_upstream(branch, upstream, c)?;
+            String::new()
+        }
+        GitOp::Merge { rev, mode } => out(repo.merge(rev, *mode, c)?),
+        GitOp::Rebase { onto } => out(repo.rebase_onto(onto, c)?),
+        GitOp::RebaseInteractive { base, todo } => out(repo.rebase_interactive(base, todo, c)?),
+        GitOp::CherryPick(r) => out(repo.cherry_pick(r, c)?),
+        GitOp::Revert(r) => out(repo.revert(r, c)?),
+        GitOp::Reset { rev, mode } => {
+            repo.reset(rev, *mode, c)?;
+            "Reset (undo available)".into()
+        }
+        GitOp::Sequencer { op, action } => out(repo.sequencer(*op, *action, c)?),
+        GitOp::ResolveSide { path, side } => {
+            repo.checkout_side(path, *side, c)?;
+            String::new()
+        }
+        GitOp::ResolveWith { path, content } => {
+            std::fs::write(repo.root.join(path), content)?;
+            repo.mark_resolved(path, c)?;
+            String::new()
+        }
+        GitOp::MarkResolved(p) => {
+            repo.mark_resolved(p, c)?;
+            String::new()
+        }
+        GitOp::CreateTag { name, rev, message } => {
+            repo.create_tag(name, rev, message.as_deref(), c)?;
+            String::new()
+        }
+        GitOp::DeleteTag(n) => {
+            repo.delete_tag(n, c)?;
+            String::new()
+        }
+        GitOp::StashPush {
+            message,
+            include_untracked,
+            paths,
+        } => {
+            repo.stash_push(message.as_deref(), *include_untracked, &strs(paths), c)?;
+            String::new()
+        }
+        GitOp::StashApply { index, pop } => out(repo.stash_apply(*index, *pop, c)?),
+        GitOp::StashDrop { index } => {
+            repo.stash_drop(*index, c)?;
+            "Dropped (undo available)".into()
+        }
+        GitOp::Fetch { remote, prune } => out(repo.fetch(remote.as_deref(), *prune, c)?),
+        GitOp::Pull(s) => out(repo.pull(*s, c)?),
+        GitOp::Push {
+            remote,
+            branch,
+            set_upstream,
+            force_with_lease,
+            tags,
+        } => {
+            // Lease against the remote-tracking ref we last saw.
+            let expected = if *force_with_lease {
+                match (remote, branch) {
+                    (Some(r), Some(b)) => repo.read_ref(&format!("refs/remotes/{r}/{b}"), c)?,
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            out(repo.push(
+                &PushOptions {
+                    remote: remote.clone(),
+                    branch: branch.clone(),
+                    set_upstream: *set_upstream,
+                    force_with_lease: *force_with_lease,
+                    expected_remote_oid: expected,
+                    tags: *tags,
+                },
+                c,
+            )?)
+        }
+        GitOp::RemoteAdd { name, url } => {
+            repo.remote_add(name, url, c)?;
+            String::new()
+        }
+        GitOp::RemoteRename { old, new } => {
+            repo.remote_rename(old, new, c)?;
+            String::new()
+        }
+        GitOp::RemoteRemove(n) => {
+            repo.remote_remove(n, c)?;
+            String::new()
+        }
+        GitOp::RemoteSetUrl { name, url } => {
+            repo.remote_set_url(name, url, c)?;
+            String::new()
+        }
+        GitOp::RemotePrune(n) => out(repo.remote_prune(n, c)?),
+        GitOp::BisectStart { bad, good } => out(repo.bisect_start(bad, good, c)?),
+        GitOp::BisectMark(m) => {
+            let o = repo.bisect_mark(*m, c)?;
+            match git_core::repo::parse_bisect_result(&o.stdout_str()) {
+                Some(oid) => format!("First bad commit: {}", short(&oid)),
+                None => out(o),
+            }
+        }
+        GitOp::BisectReset => {
+            repo.bisect_reset(c)?;
+            String::new()
+        }
+        GitOp::WorktreeAdd {
+            path,
+            branch,
+            new_branch,
+        } => {
+            repo.worktree_add(path, branch.as_deref(), new_branch.as_deref(), c)?;
+            String::new()
+        }
+        GitOp::WorktreeRemove { path, force } => {
+            repo.worktree_remove(path, *force, c)?;
+            String::new()
+        }
+        GitOp::WorktreePrune => {
+            repo.worktree_prune(c)?;
+            String::new()
+        }
+        GitOp::SubmoduleUpdate { init } => out(repo.submodule_update(*init, c)?),
+        GitOp::SubmoduleSync => {
+            repo.submodule_sync(c)?;
+            String::new()
+        }
+        GitOp::GcAuto => out(repo.gc_auto(c)?),
+        GitOp::Maintenance => out(repo.maintenance_run(c)?),
+        GitOp::Prune => {
+            repo.prune(c)?;
+            String::new()
+        }
+        GitOp::Undo(_) => unreachable!("handled in run_op"),
+    })
+}
+
+/// Clone a repository (used by the clone dialog).
+pub fn clone(
+    git: &git_core::Git,
+    url: &str,
+    dest: &std::path::Path,
+    depth: Option<u32>,
+    blobless: bool,
+    c: &CancelToken,
+) -> Result<Repo, GitError> {
+    Repo::clone_repo(
+        git,
+        url,
+        dest,
+        &CloneOptions {
+            depth,
+            blobless,
+            recurse_submodules: true,
+            background: true,
+        },
+        c,
+    )
+}
