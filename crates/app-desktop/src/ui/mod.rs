@@ -8,6 +8,7 @@ pub mod graph;
 pub mod inspector;
 pub mod metrics;
 pub mod sidebar;
+pub mod style;
 
 use crisol::egui::{self, Color32, RichText, Ui};
 
