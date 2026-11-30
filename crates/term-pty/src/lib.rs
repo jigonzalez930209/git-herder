@@ -4,6 +4,9 @@
 //! it, so closing a tab or quitting never leaves zombie processes. Output is parsed on
 //! a reader thread into a `vt100` screen that the UI paints with
 //! [`Terminal::snapshot`] (TrueColor, bold/italic/underline/inverse, cursor).
+mod links;
+#[allow(unused_imports)]
+pub use links::*;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,7 +35,10 @@ pub fn default_shell() -> String {
     if cfg!(windows) {
         std::env::var("COMSPEC").unwrap_or_else(|_| "powershell.exe".into())
     } else {
-        std::env::var("SHELL").ok().filter(|s| Path::new(s).exists()).unwrap_or_else(|| "/bin/sh".into())
+        std::env::var("SHELL")
+            .ok()
+            .filter(|s| Path::new(s).exists())
+            .unwrap_or_else(|| "/bin/sh".into())
     }
 }
 
@@ -49,10 +55,22 @@ pub struct TerminalConfig {
 
 impl TerminalConfig {
     pub fn shell(cwd: impl Into<PathBuf>) -> Self {
-        Self { program: default_shell(), args: Vec::new(), cwd: cwd.into(), rows: 24, cols: 80, scrollback: 10_000, env: Vec::new() }
+        Self {
+            program: default_shell(),
+            args: Vec::new(),
+            cwd: cwd.into(),
+            rows: 24,
+            cols: 80,
+            scrollback: 10_000,
+            env: Vec::new(),
+        }
     }
     pub fn command(program: impl Into<String>, args: &[&str], cwd: impl Into<PathBuf>) -> Self {
-        Self { program: program.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), ..Self::shell(cwd) }
+        Self {
+            program: program.into(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            ..Self::shell(cwd)
+        }
     }
 }
 
@@ -76,10 +94,22 @@ impl From<vt100::Color> for Color {
 /// xterm 256-color palette lookup (0-15 use a neutral scheme).
 pub fn indexed_rgb(i: u8) -> (u8, u8, u8) {
     const BASE: [(u8, u8, u8); 16] = [
-        (0x1e, 0x1e, 0x1e), (0xcd, 0x31, 0x31), (0x0d, 0xbc, 0x79), (0xe5, 0xe5, 0x10),
-        (0x24, 0x72, 0xc8), (0xbc, 0x3f, 0xbc), (0x11, 0xa8, 0xcd), (0xe5, 0xe5, 0xe5),
-        (0x66, 0x66, 0x66), (0xf1, 0x4c, 0x4c), (0x23, 0xd1, 0x8b), (0xf5, 0xf5, 0x43),
-        (0x3b, 0x8e, 0xea), (0xd6, 0x70, 0xd6), (0x29, 0xb8, 0xdb), (0xff, 0xff, 0xff),
+        (0x1e, 0x1e, 0x1e),
+        (0xcd, 0x31, 0x31),
+        (0x0d, 0xbc, 0x79),
+        (0xe5, 0xe5, 0x10),
+        (0x24, 0x72, 0xc8),
+        (0xbc, 0x3f, 0xbc),
+        (0x11, 0xa8, 0xcd),
+        (0xe5, 0xe5, 0xe5),
+        (0x66, 0x66, 0x66),
+        (0xf1, 0x4c, 0x4c),
+        (0x23, 0xd1, 0x8b),
+        (0xf5, 0xf5, 0x43),
+        (0x3b, 0x8e, 0xea),
+        (0xd6, 0x70, 0xd6),
+        (0x29, 0xb8, 0xdb),
+        (0xff, 0xff, 0xff),
     ];
     match i {
         0..=15 => BASE[i as usize],
@@ -120,7 +150,13 @@ impl ScreenSnapshot {
     pub fn text(&self) -> String {
         self.rows
             .iter()
-            .map(|r| r.iter().map(|s| s.text.as_str()).collect::<String>().trim_end().to_owned())
+            .map(|r| {
+                r.iter()
+                    .map(|s| s.text.as_str())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -142,7 +178,10 @@ pub struct Terminal {
 
 impl std::fmt::Debug for Terminal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Terminal").field("pid", &self.pid).field("cwd", &self.cwd).finish()
+        f.debug_struct("Terminal")
+            .field("pid", &self.pid)
+            .field("cwd", &self.cwd)
+            .finish()
     }
 }
 
@@ -150,7 +189,12 @@ impl Terminal {
     pub fn spawn(cfg: TerminalConfig) -> Result<Self, PtyError> {
         let system = native_pty_system();
         let pair = system
-            .openpty(PtySize { rows: cfg.rows, cols: cfg.cols, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows: cfg.rows,
+                cols: cfg.cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(pty_err)?;
         let mut cmd = CommandBuilder::new(&cfg.program);
         cmd.args(&cfg.args);
@@ -245,7 +289,15 @@ impl Terminal {
             return Ok(());
         }
         *size = (rows, cols);
-        self.master.lock().resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }).map_err(pty_err)?;
+        self.master
+            .lock()
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(pty_err)?;
         self.parser.lock().screen_mut().set_size(rows, cols);
         Ok(())
     }
@@ -272,7 +324,11 @@ impl Terminal {
                 if cell.is_wide_continuation() {
                     continue;
                 }
-                let text = if cell.has_contents() { cell.contents().to_owned() } else { " ".to_owned() };
+                let text = if cell.has_contents() {
+                    cell.contents().to_owned()
+                } else {
+                    " ".to_owned()
+                };
                 let span = Span {
                     text,
                     fg: cell.fgcolor().into(),
@@ -283,7 +339,14 @@ impl Terminal {
                     inverse: cell.inverse(),
                 };
                 match row.last_mut() {
-                    Some(last) if last.fg == span.fg && last.bg == span.bg && last.bold == span.bold && last.italic == span.italic && last.underline == span.underline && last.inverse == span.inverse => {
+                    Some(last)
+                        if last.fg == span.fg
+                            && last.bg == span.bg
+                            && last.bold == span.bold
+                            && last.italic == span.italic
+                            && last.underline == span.underline
+                            && last.inverse == span.inverse =>
+                    {
                         last.text.push_str(&span.text)
                     }
                     _ => row.push(span),
@@ -361,62 +424,6 @@ impl Drop for Terminal {
             }
         }
     }
-}
-
-/// A clickable link or path found in terminal text.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Link {
-    pub start: usize,
-    pub end: usize,
-    pub target: String,
-    pub is_url: bool,
-}
-
-/// Find URLs and `path/to/file.ext[:line[:col]]` references in a line.
-pub fn find_links(line: &str) -> Vec<Link> {
-    let mut v = Vec::new();
-    let bytes = line.as_bytes();
-    let mut i = 0;
-    while i < line.len() {
-        if !line.is_char_boundary(i) {
-            i += 1;
-            continue;
-        }
-        let rest = &line[i..];
-        let is_url = rest.starts_with("https://") || rest.starts_with("http://");
-        let word_start = i == 0 || bytes[i - 1].is_ascii_whitespace() || b"('\"".contains(&bytes[i - 1]);
-        if is_url || word_start {
-            let end = rest.find(|c: char| c.is_whitespace() || "'\"<>()".contains(c)).map_or(line.len(), |e| i + e);
-            let token = line[i..end].trim_end_matches(['.', ',', ';']);
-            let looks_path = !is_url
-                && token.contains('.')
-                && (token.contains('/') || token.contains('\\'))
-                && token.chars().next().is_some_and(|c| c.is_alphanumeric() || c == '.' || c == '/' || c == '~')
-                && !token.contains("://");
-            if is_url || looks_path {
-                v.push(Link { start: i, end: i + token.len(), target: token.to_owned(), is_url });
-                i = end.max(i + 1);
-                continue;
-            }
-        }
-        i += rest.chars().next().map_or(1, char::len_utf8);
-    }
-    v
-}
-
-/// Case-insensitive search in screen text: `(row, column)` of each match.
-pub fn search(text: &str, needle: &str) -> Vec<(usize, usize)> {
-    if needle.is_empty() {
-        return Vec::new();
-    }
-    let n = needle.to_lowercase();
-    text.lines()
-        .enumerate()
-        .flat_map(|(r, l)| {
-            let lower = l.to_lowercase();
-            lower.match_indices(&n).map(|(c, _)| (r, c)).collect::<Vec<_>>()
-        })
-        .collect()
 }
 
 #[cfg(test)]
