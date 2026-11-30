@@ -1,6 +1,60 @@
 [package]
-name = "app-desktop"
+name = "git-herder"
+description = "Native multi-repository Git manager."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+default-run = "git-herder"
+
+[[bin]]
+name = "git-herder"
+path = "src/main.rs"
+
+[lib]
+name = "git_herder"
+path = "src/lib.rs"
+
+[dependencies]
+crisol = { version = "1.15", default-features = false, features = ["lucide-icons", "material-icons", "plot", "serde"] }
+git-core.workspace = true
+git-scheduler.workspace = true
+git-graph.workspace = true
+git-analytics.workspace = true
+git-ops-journal.workspace = true
+repo-store.workspace = true
+term-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+notify = "8"
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+rfd = "0.15"
+interprocess = "2"
+open = "5"
+arboard = { version = "3", default-features = false }
+
+[dev-dependencies]
+egui_kittest = { version = "0.37", features = ["snapshot"] }
+test-fixtures.workspace = true
+tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "ui"
+harness = false
+
+[package.metadata.deb]
+name = "git-herder"
+section = "devel"
+depends = "git (>= 1:2.36)"
+assets = [["target/release/git-herder", "usr/bin/", "755"], ["../../packaging/linux/git-herder.desktop", "usr/share/applications/", "644"]]
+
+[package.metadata.generate-rpm]
+assets = [{ source = "target/release/git-herder", dest = "/usr/bin/git-herder", mode = "755" }]
+
+[lints]
+workspace = true
