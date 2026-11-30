@@ -228,8 +228,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .selected
         .as_deref()
         .and_then(|s| v.rows.iter().position(|r| r.id == s));
-    let graph_id = ui.scope_id().with(("graph", id));
-    if ui.memory(|m| m.has_focus(graph_id)) {
+    // Clicking a row gives the graph keyboard focus; clicking elsewhere takes it away.
+    let graph_rect = ui.available_rect_before_wrap();
+    if ui.input(|i| i.pointer.any_pressed()) && !ui.rect_contains_pointer(graph_rect) {
+        v.graph_focused = false;
+    }
+    let field_focused = ui.memory(|m| m.focused().is_some()) && ui.ctx().egui_wants_keyboard_input();
+    if v.graph_focused && !field_focused {
         let (up, down) = ui.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowUp),
@@ -268,6 +273,23 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             let (rect, resp) =
                 ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
             let selected = v.selected.as_deref() == Some(oid.as_str());
+            // Painted rows are invisible to screen readers: describe the commit.
+            let a11y = match commit.and_then(|i| v.commits.get(i)) {
+                Some(c) => {
+                    let refs: Vec<&str> = c.refs.iter().map(|r| r.name()).collect();
+                    let refs = if refs.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [{}]", refs.join(", "))
+                    };
+                    format!("{}{refs}, {}, {}", c.summary, c.short(), c.author_name)
+                }
+                None => tf(
+                    "graph.uncommitted",
+                    &[&v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0)],
+                ),
+            };
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &a11y));
             let is_compare = v.compare.as_deref() == Some(oid.as_str());
             let matches = v.matches(row);
             if selected {
@@ -372,7 +394,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 },
             );
             if resp.clicked() {
-                ui.memory_mut(|m| m.request_focus(graph_id));
+                v.graph_focused = true;
+                // The row must not keep egui focus, or ↑/↓ would move focus instead.
+                ui.memory_mut(|m| m.surrender_focus(resp.id));
                 cmds.push(Cmd::SelectCommit(id, oid.clone()));
             }
             if let Some(c) = commit.and_then(|i| v.commits.get(i)) {
