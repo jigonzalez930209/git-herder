@@ -6,6 +6,7 @@ impl App {
 
     pub fn tick(&mut self, ctx: &egui::Context) {
         let dt = ctx.input(|i| i.stable_dt);
+        self.window_focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         self.frame_times.push_back(dt);
         if self.frame_times.len() > 120 {
             self.frame_times.pop_front();
@@ -82,6 +83,7 @@ impl App {
                 }
             }
         }
+        self.enforce_diff_cap();
         if self.last_save.elapsed() > Duration::from_secs(2) {
             self.last_save = Instant::now();
             if let Err(e) = self.store.save_if_dirty() {
@@ -124,5 +126,33 @@ impl App {
 
     pub fn uptime(&self) -> Duration {
         self.started.elapsed()
+    }
+
+    /// Keep cached diffs under `settings.diff_cache_mb`: background tabs are evicted
+    /// first (largest first); the active tab is never evicted.
+    pub fn enforce_diff_cap(&mut self) {
+        let cap = self.store.data.settings.diff_cache_mb.max(1) * 1_048_576;
+        let mut total: usize = self.views.values().map(RepoView::diff_bytes).sum();
+        if total <= cap {
+            return;
+        }
+        let active = self.active();
+        let mut others: Vec<(ProjectId, usize)> = self
+            .views
+            .iter()
+            .filter(|(id, _)| Some(**id) != active)
+            .map(|(id, v)| (*id, v.diff_bytes()))
+            .filter(|(_, b)| *b > 0)
+            .collect();
+        others.sort_by_key(|x| std::cmp::Reverse(x.1));
+        for (id, bytes) in others {
+            if total <= cap {
+                break;
+            }
+            if let Some(v) = self.views.get_mut(&id) {
+                v.evict_diffs();
+                total -= bytes;
+            }
+        }
     }
 }
