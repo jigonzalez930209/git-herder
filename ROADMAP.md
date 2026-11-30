@@ -434,7 +434,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Theme-aware branch palette + stable per-branch color option
 - [x] Ref badges: HEAD, local, remote, tags, uncommitted-changes node
 - [x] Graph options: first-parent, current branch only, hide remotes, tags toggle
-- [ ] Virtualized rendering with configurable columns
+- [x] Virtualized rendering with configurable columns
 - [x] Toolbar: search (message/hash/author/path), branch filter, jump to HEAD, refresh
 - [x] Keyboard/mouse selection synced with the right panel; two-commit compare
 - [x] Copy actions (hash, message, command)
@@ -482,7 +482,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: console Git commands refresh graph/sidebar automatically
 
 ### Phase 6 — `0.7.0-beta.3`
-- [ ] fetch / pull / push / clone with native auth and progress + cancel
+- [x] fetch / pull / push / clone with native auth and progress + cancel
 - [x] `AuthRequired` banner with "run in console" action
 - [x] `--force-with-lease` only + protected-branch warnings + publish branch
 - [x] Pull strategy handling (ff-only / merge / rebase)
@@ -500,7 +500,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [ ] ✅ Gate: manual auth matrix (SSH agent, HTTPS helper, GPG, SSH signing)
 
 ### Phase 7 — `0.8.0-beta.4`
-- [ ] Keybindings editor + `WhenContext` contexts
+- [x] Keybindings editor + `WhenContext` contexts
 - [x] Async palette search (projects, branches, commits, files)
 - [x] Tab navigation + full session restore
 - [x] Global cross-repository search
