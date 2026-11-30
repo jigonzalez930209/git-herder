@@ -401,7 +401,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 ### Phase 0 — `0.1.0-alpha.1`
 - [x] Cargo workspace with all crates compiling (`git-core`, `git-scheduler`, `git-graph`, `git-analytics`, `git-ops-journal`, `repo-store`, `term-pty`, `test-fixtures`, `app-desktop`)
 - [x] `rustfmt`, `clippy -D warnings`, `cargo-deny` and pinned MSRV configured
-- [ ] Linux CI running fmt + clippy + tests
+- [x] Linux CI running fmt + clippy + tests
 - [x] Workbench shell: title bar, tab strip, status bar, split panes
 - [x] Theme management with the 9 `crisol` themes, persisted
 - [x] `repo-store` with versioned schema migrations
