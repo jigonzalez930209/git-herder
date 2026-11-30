@@ -248,7 +248,10 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
                     if ui.small_button(t("tags.push")).clicked() {
                         cmds.push(Cmd::RunInTerminal(
                             id,
-                            format!("git push origin refs/tags/{}", tg.name),
+                            format!(
+                                "git push origin {}",
+                                crate::ops::shell_quote(&format!("refs/tags/{}", tg.name))
+                            ),
                         ));
                     }
                     if ui.small_button(t("tags.delete")).clicked() {
