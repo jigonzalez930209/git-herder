@@ -35,7 +35,10 @@ fn main() -> eframe::Result {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
 
     let remote_rx = instance::serve();
-    let options = crisol::native_options_sized("Git Herder", [1400.0, 900.0], [640.0, 420.0]);
+    let mut options = crisol::native_options_sized("Git Herder", [1400.0, 900.0], [640.0, 420.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(git_herder::ICON_PNG) {
+        options.viewport = options.viewport.with_icon(icon).with_app_id("git-herder");
+    }
     eframe::run_native(
         "Git Herder",
         options,
