@@ -1,0 +1,346 @@
+//! Results coming back from the Git scheduler.
+use super::*;
+
+impl App {
+    // ------------------------------------------------------------------ jobs
+
+    pub(crate) fn process_jobs(&mut self) {
+        for c in self.engine.poll() {
+            if let Some(b) = &mut self.bulk
+                && b.tasks.contains(&c.id)
+            {
+                b.done += 1;
+                if c.cancelled {
+                    b.failed.push(format!("{}: {}", c.label, t("status.cancelled")));
+                }
+            }
+            let Some(job) = c.output else {
+                if c.repo.is_some_and(|r| self.views.contains_key(&r))
+                    && c.label.starts_with("analytics")
+                    && let Some(v) = c.repo.and_then(|r| self.views.get_mut(&r))
+                {
+                    v.analytics_loading = false;
+                }
+                continue;
+            };
+            self.apply_job(job);
+        }
+        if self.bulk.as_ref().is_some_and(|b| b.done >= b.total) {
+            let b = self.bulk.take().expect("checked");
+            if b.failed.is_empty() {
+                self.toasts.success(tf("toast.bulk_done", &[&b.label, &b.total]));
+            } else {
+                self.toasts
+                    .error(tf("toast.bulk_failed", &[&b.label, &b.failed.len(), &b.total]));
+                self.banners.push(Banner {
+                    warn: true,
+                    text: format!("{}:\n{}", b.label, b.failed.join("\n")),
+                });
+            }
+        }
+    }
+
+    pub(crate) fn apply_job(&mut self, job: Job) {
+        match job {
+            Job::Status(id, r) => {
+                let v = self.view(id);
+                let before_dirty = v.status.as_ref().is_some_and(|s| s.is_dirty());
+                let before_head = v.status.as_ref().and_then(|s| s.head_oid.clone());
+                match r {
+                    Ok(s) => {
+                        let head_changed = before_head != s.head_oid;
+                        let dirty_changed = before_dirty != s.is_dirty();
+                        v.status = Some(s);
+                        v.status_error = None;
+                        v.failure = None;
+                        v.last_refresh = Some(Instant::now());
+                        let open = !v.commits.is_empty() || v.log_loading;
+                        if open && (head_changed && !v.log_loading) {
+                            self.reload_graph(id);
+                        } else if open && dirty_changed && !v.log_loading {
+                            v.rebuild_layout();
+                        }
+                        // Keep the commit box warnings in sync with what is staged.
+                        if self.active() == Some(id)
+                            && self
+                                .views
+                                .get(&id)
+                                .is_some_and(|v| v.tab == InspectorTab::Changes)
+                        {
+                            self.refresh_warnings(id);
+                        }
+                    }
+                    Err(e) => {
+                        v.failure = Some(git_core::classify_failure(&e));
+                        v.status_error = Some(e);
+                    }
+                }
+            }
+            Job::Info(id, r) => {
+                let v = self.view(id);
+                match r {
+                    Ok(i) => {
+                        if v.commit_box.message.is_empty()
+                            && !v.commit_box.prefilled_template
+                            && let Some(tpl) = &i.template
+                        {
+                            v.commit_box.message = tpl
+                                .lines()
+                                .filter(|l| !l.starts_with('#'))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                                .trim()
+                                .to_owned();
+                            v.commit_box.prefilled_template = true;
+                        }
+                        v.info = Some(*i);
+                        v.info_error = None;
+                    }
+                    Err(e) => v.info_error = Some(e),
+                }
+            }
+            Job::Log {
+                repo,
+                generation,
+                skip,
+                result,
+            } => {
+                let v = self.view(repo);
+                if generation != v.log_generation {
+                    return;
+                }
+                v.log_loading = false;
+                match result {
+                    Ok(page) => {
+                        if skip != v.commits.len() {
+                            return;
+                        }
+                        v.log_done = page.len() < PAGE;
+                        v.commits.extend(page);
+                        v.rebuild_layout();
+                        v.log_error = None;
+                    }
+                    Err(e) => v.log_error = Some(e),
+                }
+            }
+            Job::Diff(id, key, _ws, r) => {
+                let v = self.view(id);
+                v.diff_loading = false;
+                match r {
+                    Ok(files) => {
+                        if matches!(key, DiffKey::Commit(_) | DiffKey::Compare(..)) {
+                            v.details_files = files.clone();
+                        }
+                        v.diff = Some((key, files));
+                    }
+                    Err(e) => self.toast_err(e),
+                }
+            }
+            Job::Details(id, oid, r) => match r {
+                Ok(d) => {
+                    let v = self.view(id);
+                    if v.selected.as_deref() == Some(&oid) {
+                        v.details = Some(*d);
+                    }
+                }
+                Err(e) => self.toast_err(e),
+            },
+            Job::Blame(id, f, r) => match r {
+                Ok(b) => self.view(id).blame = Some((f, b)),
+                Err(e) => self.toast_err(e),
+            },
+            Job::History(id, f, r) => match r {
+                Ok(h) => self.view(id).history = Some((f, h)),
+                Err(e) => self.toast_err(e),
+            },
+            Job::Analytics(id, head, r) => {
+                let v = self.view(id);
+                v.analytics_loading = false;
+                match r {
+                    Ok(a) => {
+                        v.analytics = Some(*a);
+                        v.analytics_head = Some(head);
+                        v.analytics_error = None;
+                    }
+                    Err(e) => v.analytics_error = Some(e),
+                }
+            }
+            Job::Op(id, outcome) => self.op_done(id, *outcome),
+            Job::Clone(r) => {
+                if let Some(d) = &mut self.clone {
+                    d.running = false;
+                }
+                match r {
+                    Ok(path) => {
+                        let group = self.clone.as_ref().and_then(|d| d.group);
+                        self.clone = None;
+                        self.add_path(&path);
+                        if let Some(id) = self.store.find_by_path(&path).map(|p| p.id) {
+                            let _ = self.store.move_to_group(id, group);
+                        }
+                    }
+                    Err(e) => {
+                        if let Some(d) = &mut self.clone {
+                            d.error = Some(e);
+                        } else {
+                            self.toast_err(e);
+                        }
+                    }
+                }
+            }
+            Job::Scan(paths) => {
+                let mut added = 0;
+                for p in paths {
+                    if self.store.find_by_path(&p).is_none()
+                        && let Ok(id) = self.store.add_project(&p)
+                    {
+                        self.watcher.watch(id, &p);
+                        self.refresh(id, Priority::P2, false);
+                        added += 1;
+                    }
+                }
+                self.toasts.success(tf("toast.scan_done", &[&added]));
+            }
+            Job::Conflict(id, f, r) => match r {
+                Ok(v3) => {
+                    let n = v3[1]
+                        .as_deref()
+                        .map(|s| {
+                            crate::ui::conflict::hunks(
+                                v3[0].as_deref().unwrap_or(""),
+                                s,
+                                v3[2].as_deref().unwrap_or(""),
+                            )
+                            .len()
+                        })
+                        .unwrap_or(0);
+                    let v = self.view(id);
+                    v.conflict = Some((f, v3));
+                    v.conflict_choice = vec![0; n];
+                }
+                Err(e) => self.toast_err(e),
+            },
+            Job::RebasePlan(id, base, r) => match r {
+                Ok(p) if p.is_empty() => {
+                    self.toasts.info(t("toast.rebase_empty"));
+                }
+                Ok(p) => self.view(id).rebase_plan = Some((base, p)),
+                Err(e) => self.toast_err(e),
+            },
+            Job::Search(q, results) => {
+                self.global_search.running = false;
+                self.global_search.results = results;
+                self.global_search.last_query = q;
+            }
+            Job::Preview(id, what, r) => match r {
+                Ok(text) => self.view(id).preview = Some((what, text)),
+                Err(e) => self.toast_err(e),
+            },
+            Job::UpdateCheck(r) => match r {
+                Ok(Some(v)) => {
+                    self.update_available = Some(v.clone());
+                    self.toasts.info(tf("toast.update", &[&v]));
+                }
+                Ok(None) => {}
+                Err(e) => tracing::info!("update check failed: {e}"),
+            },
+            Job::Discover(_, r) => match r {
+                Ok(root) => {
+                    if self.store.find_by_path(&root).is_some() {
+                        let id = self.store.find_by_path(&root).map(|p| p.id).expect("checked");
+                        self.activate(id);
+                    } else {
+                        match self.store.add_project(&root) {
+                            Ok(id) => {
+                                self.watcher.watch(id, &root);
+                                self.activate(id);
+                            }
+                            Err(e) => self.toast_err(e.to_string()),
+                        }
+                    }
+                }
+                Err(e) => self.toast_err(e),
+            },
+        }
+    }
+
+    pub(crate) fn op_done(&mut self, id: ProjectId, o: crate::ops::OpOutcome) {
+        let v = self.view(id);
+        v.running_ops = v.running_ops.saturating_sub(1);
+        if o.ok {
+            v.last_failure = None;
+            if o.label.starts_with("Commit") || o.label.starts_with("Amend") {
+                v.commit_box = Default::default();
+            }
+            if o.label.starts_with("Interactive rebase") {
+                v.rebase_plan = None;
+            }
+            if o.label.starts_with("Resolve") || o.label.starts_with("Accept") {
+                v.conflict = None;
+            }
+            let msg = if o.message.trim().is_empty() {
+                o.label.clone()
+            } else {
+                format!("{}: {}", o.label, o.message.lines().next().unwrap_or(""))
+            };
+            if self.bulk.is_none() {
+                self.toasts.success(msg);
+            }
+        } else {
+            v.last_failure = Some(o.clone());
+            let text = match o.kind {
+                Some(FailureKind::AuthRequired) => tf("error.auth", &[&o.label]),
+                Some(FailureKind::IndexLocked) => tf("error.locked", &[&o.label]),
+                Some(FailureKind::DubiousOwnership) => tf("error.dubious", &[&o.label]),
+                Some(FailureKind::NonFastForward) => tf("error.nonff", &[&o.label]),
+                Some(FailureKind::StaleLease) => tf("error.lease", &[&o.label]),
+                Some(FailureKind::Conflict) => tf("error.conflict", &[&o.label]),
+                Some(FailureKind::HookFailed) => tf("error.hook", &[&o.label]),
+                _ => format!("{}: {}", o.label, o.message.lines().next().unwrap_or("")),
+            };
+            if let Some(b) = &mut self.bulk {
+                let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
+                b.failed
+                    .push(format!("{name}: {}", o.message.lines().next().unwrap_or("")));
+            } else {
+                self.toasts.error(text);
+            }
+        }
+        // Mutations change status, refs and history.
+        self.refresh(id, Priority::P1, true);
+        if self.views.get(&id).is_some_and(|v| !v.commits.is_empty()) {
+            self.reload_graph(id);
+        }
+        if let Some(DiffKey::Unstaged(_) | DiffKey::Staged(_) | DiffKey::Untracked(_)) = self
+            .views
+            .get(&id)
+            .and_then(|v| v.diff.as_ref())
+            .map(|d| d.0.clone())
+            && let Some((key, _)) = self.views.get(&id).and_then(|v| v.selected_file.clone())
+        {
+            self.load_diff(id, key);
+        }
+    }
+
+    pub(crate) fn refresh_warnings(&mut self, id: ProjectId) {
+        let Some(path) = self.path_of(id) else { return };
+        let large = self.store.data.settings.large_file_warning_mb;
+        // Staged diff is computed synchronously only for small index sizes; the scheduler
+        // stays sequential because this runs through `git diff --cached` on P0.
+        if let Some(repo) = self.engine.repo(&path)
+            && self
+                .views
+                .get(&id)
+                .and_then(|v| v.status.as_ref())
+                .is_some_and(|s| s.staged() > 0 && s.staged() <= 200)
+        {
+            let staged = repo
+                .diff_staged(None, false, &git_core::CancelToken::new())
+                .unwrap_or_default();
+            let w = crate::ops::commit_warnings(&staged, &path, large);
+            self.view(id).commit_box.warnings = w;
+        } else {
+            self.view(id).commit_box.warnings.clear();
+        }
+    }
+}
