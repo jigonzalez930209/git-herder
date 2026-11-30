@@ -16,8 +16,8 @@ pub fn parse_blame_porcelain(text: &str) -> Vec<BlameLine> {
     let mut out = Vec::new();
     let mut cur_oid = String::new();
     let mut cur_line = 0u32;
-    let mut lines = text.lines();
-    while let Some(line) = lines.next() {
+    let lines = text.lines();
+    for line in lines {
         if let Some(content) = line.strip_prefix('\t') {
             let m = meta.get(&cur_oid).cloned().unwrap_or_default();
             out.push(BlameLine {
@@ -32,14 +32,14 @@ pub fn parse_blame_porcelain(text: &str) -> Vec<BlameLine> {
         }
         let mut parts = line.split(' ');
         let first = parts.next().unwrap_or("");
-        if first.len() == 40 || first.len() == 64 && first.chars().all(|c| c.is_ascii_hexdigit()) {
-            if first.chars().all(|c| c.is_ascii_hexdigit()) {
-                cur_oid = first.to_owned();
-                parts.next();
-                cur_line = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
-                meta.entry(cur_oid.clone()).or_default();
-                continue;
-            }
+        if (first.len() == 40 || first.len() == 64 && first.chars().all(|c| c.is_ascii_hexdigit()))
+            && first.chars().all(|c| c.is_ascii_hexdigit())
+        {
+            cur_oid = first.to_owned();
+            parts.next();
+            cur_line = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+            meta.entry(cur_oid.clone()).or_default();
+            continue;
         }
         let entry = meta.entry(cur_oid.clone()).or_default();
         if let Some(a) = line.strip_prefix("author ") {
