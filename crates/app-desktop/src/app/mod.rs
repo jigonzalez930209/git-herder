@@ -4,6 +4,7 @@ mod commands;
 mod commands_repo;
 mod jobs;
 mod keys;
+mod notify;
 mod prompts;
 mod shell;
 mod tabs;
@@ -97,6 +98,10 @@ pub enum Cmd {
     FocusSearch,
     GlobalSearch(String),
     SelectCommit(ProjectId, String),
+    /// Select a commit and scroll the graph to it (palette, search results).
+    GoToCommit(ProjectId, String),
+    /// Open a changed file in the Changes tab with its diff.
+    ShowFile(ProjectId, DiffKey, String),
     /// Set (or clear) the base commit for commit ↔ commit compare.
     SetCompare(ProjectId, Option<String>),
     Analytics(ProjectId, bool),
@@ -224,6 +229,8 @@ pub struct App {
     pub update_available: Option<String>,
     pub config_dir: PathBuf,
     pub high_contrast: bool,
+    /// Whether the window has keyboard focus (OS notifications only when it does not).
+    pub window_focused: bool,
     pub search_focus: bool,
     last_poll: Instant,
     last_auto_fetch: Instant,
@@ -351,6 +358,7 @@ impl App {
             update_available: None,
             config_dir: dir,
             high_contrast: false,
+            window_focused: true,
             search_focus: false,
             last_poll: Instant::now(),
             last_auto_fetch: Instant::now(),
