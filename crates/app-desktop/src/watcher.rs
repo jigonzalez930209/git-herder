@@ -9,7 +9,19 @@ use crossbeam_channel::{Receiver, unbounded};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use repo_store::ProjectId;
 
-const IGNORED: &[&str] = &["/.git/objects/", "/.git/logs/", "/node_modules/", "/target/", "/.venv/", "/__pycache__/", "/dist/", "/build/", "/.gradle/", "/.next/", "/.cache/"];
+const IGNORED: &[&str] = &[
+    "/.git/objects/",
+    "/.git/logs/",
+    "/node_modules/",
+    "/target/",
+    "/.venv/",
+    "/__pycache__/",
+    "/dist/",
+    "/build/",
+    "/.gradle/",
+    "/.next/",
+    "/.cache/",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -53,14 +65,25 @@ impl RepoWatcher {
     pub fn new(debounce: Duration) -> Self {
         let (tx, rx) = unbounded();
         let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if let Ok(ev) = res {
+            // Reads (open / close-without-write) are reported as `Access` on Linux; our own
+            // read-only Git commands would otherwise re-trigger refreshes forever.
+            if let Ok(ev) = res
+                && !matches!(ev.kind, notify::EventKind::Access(_))
+            {
                 for p in ev.paths {
                     let _ = tx.send(p);
                 }
             }
         })
         .ok();
-        Self { watcher, rx, roots: Vec::new(), pending: HashMap::new(), polling: Vec::new(), debounce }
+        Self {
+            watcher,
+            rx,
+            roots: Vec::new(),
+            pending: HashMap::new(),
+            polling: Vec::new(),
+            debounce,
+        }
     }
 
     /// Start watching (idempotent). Returns false when falling back to polling.
@@ -70,7 +93,10 @@ impl RepoWatcher {
         }
         let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
         self.roots.push((id, root.clone()));
-        let ok = self.watcher.as_mut().is_some_and(|w| w.watch(&root, RecursiveMode::Recursive).is_ok());
+        let ok = self
+            .watcher
+            .as_mut()
+            .is_some_and(|w| w.watch(&root, RecursiveMode::Recursive).is_ok());
         if !ok {
             tracing::warn!(root = %root.display(), "file watcher unavailable; polling instead");
             self.polling.push(id);
@@ -97,7 +123,12 @@ impl RepoWatcher {
     pub fn poll(&mut self) -> Vec<(ProjectId, Change)> {
         let now = Instant::now();
         for path in self.rx.try_iter().take(100_000) {
-            let Some((id, root)) = self.roots.iter().filter(|(_, r)| path.starts_with(r)).max_by_key(|(_, r)| r.as_os_str().len()) else {
+            let Some((id, root)) = self
+                .roots
+                .iter()
+                .filter(|(_, r)| path.starts_with(r))
+                .max_by_key(|(_, r)| r.as_os_str().len())
+            else {
                 continue;
             };
             if let Some(change) = classify(root, &path) {
@@ -108,8 +139,12 @@ impl RepoWatcher {
                 e.1 = now;
             }
         }
-        let ready: Vec<(ProjectId, Change)> =
-            self.pending.iter().filter(|(_, (_, t))| now.duration_since(*t) >= self.debounce).map(|(id, (c, _))| (*id, *c)).collect();
+        let ready: Vec<(ProjectId, Change)> = self
+            .pending
+            .iter()
+            .filter(|(_, (_, t))| now.duration_since(*t) >= self.debounce)
+            .map(|(id, (c, _))| (*id, *c))
+            .collect();
         for (id, _) in &ready {
             self.pending.remove(id);
         }
@@ -129,7 +164,10 @@ mod tests {
         let r = Path::new("/r");
         assert_eq!(classify(r, Path::new("/r/src/a.rs")), Some(Change::WorkTree));
         assert_eq!(classify(r, Path::new("/r/.git/HEAD")), Some(Change::Git));
-        assert_eq!(classify(r, Path::new("/r/.git/refs/heads/main")), Some(Change::Git));
+        assert_eq!(
+            classify(r, Path::new("/r/.git/refs/heads/main")),
+            Some(Change::Git)
+        );
         assert_eq!(classify(r, Path::new("/r/.git/objects/ab/cd")), None);
         assert_eq!(classify(r, Path::new("/r/target/debug/x")), None);
         assert_eq!(classify(r, Path::new("/r/web/node_modules/x/y.js")), None);
