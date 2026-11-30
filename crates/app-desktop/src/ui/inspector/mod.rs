@@ -2,8 +2,11 @@
 //! line level), commit composition, diff viewer, commit inspection and repository
 //! resources (branches, stashes, tags, remotes, worktrees, file history / blame, tools).
 mod diff;
+mod images;
 #[allow(unused_imports)]
 pub use diff::*;
+#[allow(unused_imports)]
+pub use images::*;
 mod files;
 #[allow(unused_imports)]
 pub use files::*;
