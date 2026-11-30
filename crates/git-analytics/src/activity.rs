@@ -34,7 +34,9 @@ impl Activity {
     /// Daily counts for the last `days` days ending at `now` (oldest first).
     pub fn frequency(&self, now: i64, days: i64) -> Vec<(i64, u32)> {
         let today = now.div_euclid(DAY);
-        (today - days + 1..=today).map(|d| (d, self.per_day.get(&d).copied().unwrap_or(0))).collect()
+        (today - days + 1..=today)
+            .map(|d| (d, self.per_day.get(&d).copied().unwrap_or(0)))
+            .collect()
     }
     /// Weekly buckets for long ranges.
     pub fn weekly(&self, now: i64, weeks: i64) -> Vec<(i64, u32)> {
@@ -65,7 +67,10 @@ fn tz_offset_secs(tz: &str) -> i64 {
 
 /// Parse `git log --use-mailmap --numstat --format=%x1e%at%x1f%ad%x1f%aN%x1f%aE --date=format:%z`.
 pub fn parse_activity(text: &str) -> Activity {
-    let mut a = Activity { heatmap: vec![vec![0; 24]; 7], ..Default::default() };
+    let mut a = Activity {
+        heatmap: vec![vec![0; 24]; 7],
+        ..Default::default()
+    };
     let mut authors: HashMap<String, AuthorStats> = HashMap::new();
     for rec in text.split('\x1e').filter(|r| !r.trim().is_empty()) {
         let mut lines = rec.lines();
@@ -86,12 +91,18 @@ pub fn parse_activity(text: &str) -> Activity {
         a.first_commit = Some(a.first_commit.map_or(t, |x| x.min(t)));
         a.last_commit = Some(a.last_commit.map_or(t, |x| x.max(t)));
         let key = f[3].to_lowercase();
-        let au = authors.entry(key).or_insert_with(|| AuthorStats { name: f[2].to_owned(), email: f[3].to_owned(), ..Default::default() });
+        let au = authors.entry(key).or_insert_with(|| AuthorStats {
+            name: f[2].to_owned(),
+            email: f[3].to_owned(),
+            ..Default::default()
+        });
         au.commits += 1;
         let week = day - (day + 3).rem_euclid(7);
         for l in lines {
             let mut p = l.split('\t');
-            let (Some(add), Some(del)) = (p.next(), p.next()) else { continue };
+            let (Some(add), Some(del)) = (p.next(), p.next()) else {
+                continue;
+            };
             // binary files show "-"
             let add: u64 = add.parse().unwrap_or(0);
             let del: u64 = del.parse().unwrap_or(0);
@@ -109,9 +120,16 @@ pub fn parse_activity(text: &str) -> Activity {
 }
 
 /// Activity over all of HEAD's history (bounded by `max_commits`).
-pub fn analyze_activity(repo: &Repo, max_commits: usize, cancel: &CancelToken) -> Result<Activity, AnalyticsError> {
+pub fn analyze_activity(
+    repo: &Repo,
+    max_commits: usize,
+    cancel: &CancelToken,
+) -> Result<Activity, AnalyticsError> {
     if repo.head_oid(cancel).map_err(AnalyticsError::from_git)?.is_none() {
-        return Ok(Activity { heatmap: vec![vec![0; 24]; 7], ..Default::default() });
+        return Ok(Activity {
+            heatmap: vec![vec![0; 24]; 7],
+            ..Default::default()
+        });
     }
     let out = repo
         .git
@@ -140,7 +158,10 @@ mod tests {
     fn parses_and_buckets() {
         // 2024-01-01 00:30 UTC is a Monday; +0200 => 02:30 local.
         let t = 1_704_069_000;
-        let text = format!("\x1e{t}\x1f+0200\x1fAna\x1fANA@x\n\n3\t1\tsrc/a.rs\n-\t-\tbin\n\x1e{}\x1f-0500\x1fana\x1fana@x\n\n1\t0\tb\n", t + DAY);
+        let text = format!(
+            "\x1e{t}\x1f+0200\x1fAna\x1fANA@x\n\n3\t1\tsrc/a.rs\n-\t-\tbin\n\x1e{}\x1f-0500\x1fana\x1fana@x\n\n1\t0\tb\n",
+            t + DAY
+        );
         let a = parse_activity(&text);
         assert_eq!(a.total_commits, 2);
         assert_eq!(a.heatmap[0][2], 1);
