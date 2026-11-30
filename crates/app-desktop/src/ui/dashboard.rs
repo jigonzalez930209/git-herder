@@ -16,6 +16,10 @@ pub struct SearchState {
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
+    crate::ui::style::panel(ui, |ui| show_inner(app, ui))
+}
+
+fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     let now = crate::app::now_secs();
     ui.horizontal(|ui| {
@@ -225,10 +229,10 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                             .map(|c| crate::ui::relative_time(c.committer_time, now));
                         ui.label(last.unwrap_or_else(|| "—".into()));
                         ui.horizontal(|ui| {
-                            if ui.small_button("⟳").on_hover_text(t("cmd.refresh")).clicked() {
+                            if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
                                 cmds.push(Cmd::Refresh(p.id));
                             }
-                            if ui.small_button("⬇").on_hover_text(t("cmd.fetch")).clicked() {
+                            if crate::ui::style::icon_button(ui, "download", t("cmd.fetch")) {
                                 cmds.push(Cmd::Git(
                                     p.id,
                                     crate::ops::GitOp::Fetch {
