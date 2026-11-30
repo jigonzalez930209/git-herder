@@ -1,0 +1,165 @@
+//! Name prompt and clone dialog.
+use super::*;
+
+pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
+    let Some(p) = &mut app.prompt else { return };
+    let (title, label) = match &p.kind {
+        PromptKind::NewBranch(..) => (t("prompt.new_branch"), t("prompt.branch_name")),
+        PromptKind::RenameBranch(..) => (t("prompt.rename_branch"), t("prompt.branch_name")),
+        PromptKind::NewTag(..) => (t("prompt.new_tag"), t("prompt.tag_name")),
+        PromptKind::NewGroup => (t("prompt.new_group"), t("prompt.group_name")),
+        PromptKind::RenameGroup(_) => (t("prompt.rename_group"), t("prompt.group_name")),
+        PromptKind::RenameProject(_) => (t("prompt.rename_project"), t("prompt.project_name")),
+        PromptKind::AddRemote(_) => (t("prompt.add_remote"), t("prompt.remote_name")),
+        PromptKind::Worktree(..) => (t("prompt.add_worktree"), t("prompt.worktree_path")),
+    };
+    // Secondary field (tag message, remote URL, worktree new branch).
+    let second = match &p.kind {
+        PromptKind::NewTag(..) => Some(t("prompt.tag_message")),
+        PromptKind::AddRemote(_) => Some(t("prompt.remote_url")),
+        PromptKind::Worktree(..) => Some(t("prompt.worktree_branch")),
+        _ => None,
+    };
+    if let Some(label2) = second {
+        egui::Area::new(egui::Id::unique("prompt-second"))
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 110.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                crisol::popover_frame(ui).show(ui, |ui| {
+                    ui.label(label2);
+                    crisol::text_field(ui, &mut p.second, "", 320.0);
+                });
+            });
+    }
+    let error = p.error.clone();
+    let mut np = NamePrompt {
+        title,
+        description: "",
+        label,
+        value: &mut p.value,
+        confirm: t("common.ok"),
+        cancel: t("common.cancel"),
+        error: error.as_deref(),
+    };
+    match show_name_prompt(ctx, &mut np) {
+        Some(PromptAction::Submit) => {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SUBMIT_ID), true));
+        }
+        Some(PromptAction::Cancel) => app.prompt = None,
+        _ => {}
+    }
+}
+
+pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
+    let Some(c) = &mut app.clone else { return };
+    let mut open = true;
+    let mut submit = false;
+    egui::Window::new(t("clone.title"))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .open(&mut open)
+        .show(ctx, |ui| {
+            egui::Grid::new("clone-grid")
+                .num_columns(2)
+                .spacing([8.0, 8.0])
+                .show(ui, |ui| {
+                    ui.label(t("clone.url"));
+                    crisol::text_field(ui, &mut c.url, "git@github.com:org/repo.git", 360.0);
+                    ui.end_row();
+                    ui.label(t("clone.dest"));
+                    ui.horizontal(|ui| {
+                        crisol::text_field(ui, &mut c.dest, "", 280.0);
+                        if ui.button(t("common.browse")).clicked()
+                            && let Some(d) = rfd::FileDialog::new().pick_folder()
+                        {
+                            c.dest = d.display().to_string();
+                        }
+                    });
+                    ui.end_row();
+                    ui.label(t("clone.group"));
+                    egui::ComboBox::from_id_salt("clone-group")
+                        .selected_text(
+                            c.group
+                                .and_then(|g| app.store.data.groups.iter().find(|x| x.id == g))
+                                .map(|g| g.name.clone())
+                                .unwrap_or_else(|| t("sidebar.ungrouped").to_owned()),
+                        )
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut c.group, None, t("sidebar.ungrouped"));
+                            for g in &app.store.data.groups {
+                                ui.selectable_value(&mut c.group, Some(g.id), &g.name);
+                            }
+                        });
+                    ui.end_row();
+                });
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut c.shallow, t("clone.shallow"));
+                if c.shallow {
+                    ui.add(
+                        egui::DragValue::new(&mut c.depth)
+                            .range(1..=10_000)
+                            .prefix(t("clone.depth")),
+                    );
+                }
+                ui.checkbox(&mut c.blobless, t("clone.blobless"));
+            });
+            if let Some(e) = &c.error {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(
+                    !c.running && !c.url.trim().is_empty() && !c.dest.trim().is_empty(),
+                    |ui| {
+                        if crisol::primary_button(ui, t("clone.start"), false).clicked() {
+                            submit = true;
+                        }
+                    },
+                );
+                if c.running {
+                    ui.spinner();
+                    ui.label(t("clone.running"));
+                }
+            });
+        });
+    if submit {
+        c.running = true;
+        c.error = None;
+        let depth = c.shallow.then_some(c.depth.max(1));
+        let dest = std::path::PathBuf::from(c.dest.trim());
+        let dest = if dest.is_dir() {
+            dest.join(repo_name_from_url(&c.url))
+        } else {
+            dest
+        };
+        if app
+            .engine
+            .clone_repo(c.url.trim().to_owned(), dest, depth, c.blobless)
+            .is_none()
+        {
+            c.running = false;
+            c.error = Some(t("error.git_missing").to_owned());
+        }
+    }
+    if !open {
+        app.clone = None;
+    }
+    let _ = cmds;
+}
+
+/// `https://host/org/repo.git` -> `repo`.
+pub fn repo_name_from_url(url: &str) -> String {
+    let tail = url
+        .trim()
+        .trim_end_matches('/')
+        .rsplit(['/', ':'])
+        .next()
+        .unwrap_or("repo");
+    let name = tail.strip_suffix(".git").unwrap_or(tail);
+    if name.is_empty() {
+        "repo".into()
+    } else {
+        name.into()
+    }
+}
