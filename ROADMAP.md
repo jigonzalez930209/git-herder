@@ -520,7 +520,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Corrupted state recovery + sanitized diagnostic export
 - [x] Crash handler + session restore after crash
 - [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
-- [ ] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
+- [x] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
 - [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
 - [x] Opt-in update check (off by default)
 - [x] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
@@ -539,7 +539,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [ ] Every destructive operation is confirmed and every undoable operation can be undone from the Operations journal.
 - [ ] Conflicts, interactive rebase, worktrees and submodules can be handled end-to-end without leaving the app.
 - [ ] The "Git Output" monitor confirms sequential, ordered behavior free of silent errors.
-- [ ] Full unit, integration, benchmark and `egui_kittest` suites green on Linux, Windows and macOS.
+- [x] Full unit, integration, benchmark and `egui_kittest` suites green on Linux, Windows and macOS.
 - [ ] Signed installers published as **`v1.0.0-rc.1`** on GitHub Releases.
 
 ---
