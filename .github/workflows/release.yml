@@ -1,19 +1,27 @@
 name: Release
 
-# Builds, tests, packages and install-tests Git Herder on Linux, Windows and macOS when a
-# version tag is pushed (or on demand for an existing tag) and attaches the packages to
-# the GitHub release of that tag:
-#   Linux    .deb + .tar.gz
-#   Windows  .exe (standalone) + .msi (installer)
-#   macOS    .dmg (universal: Apple Silicon + Intel)
+# Builds, tests, packages, install-tests and smoke-tests Git Herder on Linux, Windows and
+# macOS when a version tag is pushed (or on demand for an existing tag) and attaches the
+# packages to the GitHub release of that tag:
+#   Linux    .deb, .rpm, .AppImage, .tar.gz          (x86_64)
+#   Windows  .exe (standalone), .msi (installer)    (x86_64)
+#   macOS    .dmg, .tar.gz (portable .app)           (universal: Apple Silicon + Intel)
+#
+# Every package is installed (or mounted / extracted) and the installed binary must
+# answer `--version`; where a display is available, `--smoke-test` opens the real window,
+# renders frames and exits cleanly. Tags built before `--smoke-test` existed skip it.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build, e.g. v1.0.0-rc.1"
+        description: "Existing tag to build, e.g. v1.0.0-rc.1 (or a branch, with upload off)"
         required: true
+      upload:
+        description: "Upload the packages to the release (off = build and test only)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -21,43 +29,95 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   TAG: ${{ inputs.tag || github.ref_name }}
+  UPLOAD: ${{ github.event_name == 'push' || inputs.upload }}
 
 jobs:
   linux:
-    name: Linux (.deb, .tar.gz)
+    name: Linux (.deb, .rpm, .AppImage, .tar.gz)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
+      # Packaging definitions come from the workflow's own commit, so older tags can be
+      # rebuilt with the current packaging.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev \
+            xvfb xauth libgl1-mesa-dri libegl1 file desktop-file-utils
       - name: Tests
         run: cargo test --workspace -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
       - name: Package
         run: |
-          cargo install --locked cargo-deb
-          cargo deb -p git-herder --no-build
+          cargo install --locked cargo-deb cargo-generate-rpm
           mkdir dist
-          # GitHub renames '~' in asset names; use the final name so checksums match.
+          # .deb — GitHub renames '~' in asset names; use the final name so checksums match.
+          cargo deb -p git-herder --no-build
           for f in target/debian/*.deb; do cp "$f" "dist/$(basename "$f" | tr '~' '.')"; done
-          tar -C target/release -czf "dist/git-herder-$TAG-linux-x86_64.tar.gz" git-herder
-      - name: Install test
+          # .rpm
+          cargo generate-rpm -p crates/app-desktop
+          cp target/generate-rpm/*.rpm dist/
+          # .tar.gz — binary, desktop entry and icon
+          stage="git-herder-$TAG-linux-x86_64"
+          mkdir "$stage"
+          cp target/release/git-herder packaging/linux/git-herder.desktop "$stage/"
+          cp packaging/icons/png/git-herder-256.png "$stage/git-herder.png"
+          tar -czf "dist/$stage.tar.gz" "$stage"
+          # .AppImage
+          tooling/packaging/linux/build-appimage.sh target/release/git-herder \
+            "dist/git-herder-$TAG-linux-x86_64.AppImage"
+          ls -l dist
+      - name: Install test (.deb)
         run: |
-          sudo dpkg -i dist/*.deb
+          sudo apt-get install -y ./dist/*.deb
           git-herder --version
           test -f /usr/share/applications/git-herder.desktop
           test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
-          sudo dpkg -r git-herder
+          desktop-file-validate /usr/share/applications/git-herder.desktop
+          tooling/packaging/smoke-test.sh "$(command -v git-herder)"
+          sudo apt-get remove -y git-herder
+          ! command -v git-herder
+      - name: Install test (.rpm, Fedora)
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -euxo pipefail -c '
+            dnf install -y ./dist/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers mesa-libEGL libxkbcommon-x11 libXcursor libXi libXrandr
+            git-herder --version
+            test -f /usr/share/applications/git-herder.desktop
+            test -f /usr/share/icons/hicolor/256x256/apps/git-herder.png
+            tooling/packaging/smoke-test.sh /usr/bin/git-herder
+            dnf remove -y git-herder
+            ! command -v git-herder'
+      - name: Run test (.AppImage, .tar.gz)
+        run: |
+          img=$(realpath dist/*.AppImage)
+          file "$img" | grep -q ELF
+          # No FUSE on the runner: the AppImage runtime extracts itself instead.
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          "$img" --version
+          tooling/packaging/smoke-test.sh "$img"
+          tmp=$(mktemp -d)
+          tar -C "$tmp" -xzf dist/*.tar.gz
+          "$tmp"/git-herder-*/git-herder --version
+          tooling/packaging/smoke-test.sh "$tmp"/git-herder-*/git-herder
       - name: Checksums
         run: cd dist && sha256sum * > ../SHA256SUMS-linux-x86_64.txt && mv ../SHA256SUMS-linux-x86_64.txt .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
       - name: Upload to the release
+        if: env.UPLOAD == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
@@ -69,8 +129,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
-      # Packaging definitions come from the workflow's own commit, so older tags can be
-      # rebuilt with the current installer.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -89,8 +147,9 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/git-herder.exe "dist/git-herder-$env:TAG-windows-x86_64.exe"
           dotnet tool install --global wix --version 5.0.2
-          # MSI versions are numeric: v1.0.0-rc.1 -> 1.0.0
-          $version = ($env:TAG.TrimStart('v') -replace '-.*$', '')
+          # MSI versions are numeric: 1.0.0-rc.1 -> 1.0.0 (from the workspace manifest, so a
+          # branch can be built too).
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)').Matches[0].Groups[1].Value
           wix build tooling/packaging/windows/git-herder.wxs -arch x64 `
             -d Version=$version `
             -d Exe=target\release\git-herder.exe `
@@ -98,7 +157,7 @@ jobs:
             -o "dist/git-herder-$env:TAG-windows-x86_64.msi"
           # WiX debug symbols are not a release artifact.
           Remove-Item dist/*.wixpdb -ErrorAction SilentlyContinue
-      - name: Install test
+      - name: Install test (.msi)
         shell: pwsh
         run: |
           $msi = (Resolve-Path dist/*.msi).Path
@@ -107,12 +166,37 @@ jobs:
           $exe = "$env:ProgramFiles\Git Herder\git-herder.exe"
           if (-not (Test-Path $exe)) { throw "not installed: $exe" }
           & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The installed program is exactly the tested standalone build.
+          $standalone = (Resolve-Path dist/*.exe).Path
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash $standalone).Hash) { throw "installed exe differs from the build" }
           $lnk = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Git Herder.lnk"
           if (-not (Test-Path $lnk)) { throw "missing Start menu shortcut" }
           $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           if (Test-Path $exe) { throw "uninstall left the executable behind" }
-          & "dist/git-herder-$env:TAG-windows-x86_64.exe" --version
+      - name: Run test (.exe)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = New-Item -ItemType Directory smoke
+          Copy-Item dist/*.exe "$run/git-herder.exe"
+          & "$run/git-herder.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not ((& "$run/git-herder.exe" --help) -match 'smoke-test')) { "tag predates --smoke-test; skipped"; exit 0 }
+          # Hosted runners have no GPU OpenGL driver: Mesa's software rasterizer, placed
+          # next to the executable, stands in for it (only for this test copy).
+          gh release download --repo pal1000/mesa-dist-win --pattern '*release-msvc.7z' --dir mesa
+          7z x (Resolve-Path mesa/*.7z).Path -omesa/x | Out-Null
+          Copy-Item mesa/x/x64/*.dll $run
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $p = Start-Process "$run/git-herder.exe" -ArgumentList '--smoke-test' -PassThru `
+            -RedirectStandardOutput smoke.out -RedirectStandardError smoke.err
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "smoke test hung" }
+          Get-Content smoke.out, smoke.err
+          if ($p.ExitCode -ne 0) { throw "smoke test exit code $($p.ExitCode)" }
+          if (-not (Select-String -Quiet 'smoke-test: rendered' smoke.out)) { throw "no frames rendered" }
       - name: Checksums
         shell: pwsh
         run: |
@@ -120,19 +204,28 @@ jobs:
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           } | Set-Content -Encoding ascii SHA256SUMS-windows-x86_64.txt
           Move-Item SHA256SUMS-windows-x86_64.txt dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
       - name: Upload to the release
+        if: env.UPLOAD == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
 
   macos:
-    name: macOS (.dmg, universal)
+    name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
@@ -154,23 +247,42 @@ jobs:
           cargo bundle --release -p git-herder
           app="target/release/bundle/osx/Git Herder.app"
           cp git-herder-universal "$app/Contents/MacOS/git-herder"
+          # Ad-hoc signature, so the copied universal binary still launches on Apple Silicon.
+          codesign --force --deep --sign - "$app"
           mkdir -p dmgroot dist
           cp -R "$app" dmgroot/
           ln -s /Applications dmgroot/Applications
           hdiutil create -volname "Git Herder" -srcfolder dmgroot -ov -format UDZO \
             "dist/git-herder-$TAG-macos-universal.dmg"
-      - name: Install test
+          tar -C target/release/bundle/osx -czf "dist/git-herder-$TAG-macos-universal.tar.gz" "Git Herder.app"
+      - name: Install test (.dmg)
         run: |
           mnt=$(mktemp -d)
           hdiutil attach "dist/git-herder-$TAG-macos-universal.dmg" -nobrowse -mountpoint "$mnt"
-          bin="$mnt/Git Herder.app/Contents/MacOS/git-herder"
-          lipo -info "$bin" | grep -q "arm64" && lipo -info "$bin" | grep -q "x86_64"
-          "$bin" --version
-          test -f "$mnt/Git Herder.app/Contents/Info.plist"
+          cp -R "$mnt/Git Herder.app" /Applications/
           hdiutil detach "$mnt"
+          bin="/Applications/Git Herder.app/Contents/MacOS/git-herder"
+          lipo -info "$bin" | grep -q arm64
+          lipo -info "$bin" | grep -q x86_64
+          test -f "/Applications/Git Herder.app/Contents/Info.plist"
+          codesign --verify --deep "/Applications/Git Herder.app"
+          arch -arm64 "$bin" --version
+          arch -x86_64 "$bin" --version   # Intel slice, through Rosetta
+          tooling/packaging/smoke-test.sh "$bin"
+          rm -rf "/Applications/Git Herder.app"
+      - name: Run test (.tar.gz)
+        run: |
+          tmp=$(mktemp -d)
+          tar -C "$tmp" -xzf "dist/git-herder-$TAG-macos-universal.tar.gz"
+          "$tmp/Git Herder.app/Contents/MacOS/git-herder" --version
       - name: Checksums
         run: cd dist && shasum -a 256 * > ../SHA256SUMS-macos-universal.txt && mv ../SHA256SUMS-macos-universal.txt .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
       - name: Upload to the release
+        if: env.UPLOAD == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber

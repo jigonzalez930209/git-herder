@@ -74,6 +74,7 @@ assets = [
 ]
 
 [package.metadata.generate-rpm]
+requires = { git = ">= 2.36" }
 assets = [
     { source = "target/release/git-herder", dest = "/usr/bin/git-herder", mode = "755" },
     { source = "../../packaging/linux/git-herder.desktop", dest = "/usr/share/applications/git-herder.desktop", mode = "644" },
