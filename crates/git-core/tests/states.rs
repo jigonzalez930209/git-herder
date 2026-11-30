@@ -63,7 +63,11 @@ fn empty_repo_log_is_empty_not_error() {
 #[test]
 fn full_e2e_cycle_with_fsck() {
     let mut t = TestRepo::new();
-    t.commit_file("file with spaces ñ.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n", "init");
+    t.commit_file(
+        "file with spaces ñ.txt",
+        "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n",
+        "init",
+    );
     let r = repo(t.path());
     // modify two distant lines, stage only the first hunk's change
     t.write("file with spaces ñ.txt", "ONE\n2\n3\n4\n5\n6\n7\n8\n9\nTEN\n");
@@ -87,7 +91,15 @@ fn full_e2e_cycle_with_fsck() {
     // commit, amend
     r.commit("feat: first", &CommitOptions::default(), &c()).unwrap();
     r.stage_all(&c()).unwrap();
-    r.commit("feat: first and last", &CommitOptions { amend: true, ..Default::default() }, &c()).unwrap();
+    r.commit(
+        "feat: first and last",
+        &CommitOptions {
+            amend: true,
+            ..Default::default()
+        },
+        &c(),
+    )
+    .unwrap();
     assert_eq!(r.last_commit_message(&c()).unwrap(), "feat: first and last");
     assert_eq!(r.log(&LogQuery::page(0, 10), &c()).unwrap().len(), 2);
     // branch + merge
@@ -128,7 +140,10 @@ fn error_handling() {
     // empty commit
     let e = r.commit("nothing", &CommitOptions::default(), &c()).unwrap_err();
     assert_eq!(e.kind(), Some(FailureKind::NothingToCommit), "{e}");
-    assert!(matches!(r.commit("  ", &CommitOptions::default(), &c()), Err(GitError::InvalidArgument(_))));
+    assert!(matches!(
+        r.commit("  ", &CommitOptions::default(), &c()),
+        Err(GitError::InvalidArgument(_))
+    ));
     // pre-existing index.lock
     let lock = t.path().join(".git/index.lock");
     std::fs::write(&lock, "").unwrap();
@@ -152,10 +167,19 @@ fn error_handling() {
     t.write_bytes("bin ü.dat", &[0, 1, 2, 255, 0]);
     r.stage(&["bin ü.dat"], &c()).unwrap();
     let staged = r.diff_staged(None, false, &c()).unwrap();
-    assert!(staged.iter().any(|f| f.binary && f.new_path == "bin ü.dat"), "{staged:?}");
+    assert!(
+        staged.iter().any(|f| f.binary && f.new_path == "bin ü.dat"),
+        "{staged:?}"
+    );
     // option injection is impossible
-    assert!(matches!(r.checkout("--orphan=x", &c()), Err(GitError::InvalidArgument(_))));
-    assert!(matches!(r.create_branch("-D", None, false, &c()), Err(GitError::InvalidArgument(_))));
+    assert!(matches!(
+        r.checkout("--orphan=x", &c()),
+        Err(GitError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        r.create_branch("-D", None, false, &c()),
+        Err(GitError::InvalidArgument(_))
+    ));
     r.stage(&["--help"], &c()).unwrap_err();
 }
 
@@ -209,19 +233,31 @@ fn remote_cycle_with_bare_repo() {
     let st = r.status(&c()).unwrap();
     assert_eq!(st.operation, Some(InProgressOp::Merge));
     let [_, ours, theirs] = r.conflict_versions("a", &c()).unwrap();
-    assert_eq!((ours.as_deref(), theirs.as_deref()), (Some("ours\n"), Some("theirs\n")));
+    assert_eq!(
+        (ours.as_deref(), theirs.as_deref()),
+        (Some("ours\n"), Some("theirs\n"))
+    );
     r.checkout_side("a", ConflictSide::Theirs, &c()).unwrap();
-    r.sequencer(InProgressOp::Merge, SequencerAction::Continue, &c()).unwrap();
+    r.sequencer(InProgressOp::Merge, SequencerAction::Continue, &c())
+        .unwrap();
     assert_eq!(t.read("a"), "theirs\n");
     assert!(r.status(&c()).unwrap().operation.is_none());
     // remotes management
-    r.remote_add("backup", bare.path().to_str().unwrap(), &c()).unwrap();
+    r.remote_add("backup", bare.path().to_str().unwrap(), &c())
+        .unwrap();
     r.remote_rename("backup", "mirror", &c()).unwrap();
     assert_eq!(r.remotes(&c()).unwrap().len(), 2);
     r.remote_remove("mirror", &c()).unwrap();
     // clone
     let dest = test_fixtures::plain_dir();
-    let cloned = Repo::clone_repo(&r.git, bare.path().to_str().unwrap(), &dest.path().join("c"), &Default::default(), &c()).unwrap();
+    let cloned = Repo::clone_repo(
+        &r.git,
+        bare.path().to_str().unwrap(),
+        &dest.path().join("c"),
+        &Default::default(),
+        &c(),
+    )
+    .unwrap();
     assert!(cloned.head_oid(&c()).unwrap().is_some());
     assert!(r.fsck(&c()).is_ok());
 }
@@ -241,7 +277,10 @@ fn interactive_rebase_and_bisect() {
     plan.swap(0, 1);
     r.rebase_interactive(&base, &plan, &c()).unwrap();
     let log = r.log(&LogQuery::page(0, 10), &c()).unwrap();
-    assert_eq!(log.iter().map(|c| c.summary.as_str()).collect::<Vec<_>>(), vec!["one", "base"]);
+    assert_eq!(
+        log.iter().map(|c| c.summary.as_str()).collect::<Vec<_>>(),
+        vec!["one", "base"]
+    );
     assert_eq!(t.read("f"), "3\n");
     assert!(!t.path().join("g").exists());
     assert!(r.fsck(&c()).is_ok());
@@ -257,7 +296,11 @@ fn interactive_rebase_and_bisect() {
     assert_eq!(r.status(&c()).unwrap().operation, Some(InProgressOp::Bisect));
     let mut found = String::new();
     for _ in 0..10 {
-        let mark = if b.read("v") == "bad\n" { BisectMark::Bad } else { BisectMark::Good };
+        let mark = if b.read("v") == "bad\n" {
+            BisectMark::Bad
+        } else {
+            BisectMark::Good
+        };
         let out = r.bisect_mark(mark, &c()).unwrap().stdout_str();
         if let Some(oid) = git_core::repo::parse_bisect_result(&out) {
             found = b.git(&["log", "-1", "--format=%s", &oid]);
@@ -286,7 +329,10 @@ fn worktree_and_submodule_operations() {
     let b = build(Scenario::WithSubmodule);
     let fresh = TestRepo::clone_from(b.repo.path());
     let r = repo(fresh.path());
-    assert_eq!(r.submodules(&c()).unwrap()[0].state, SubmoduleState::NotInitialized);
+    assert_eq!(
+        r.submodules(&c()).unwrap()[0].state,
+        SubmoduleState::NotInitialized
+    );
     r.submodule_update(true, &c()).unwrap();
     assert_eq!(r.submodules(&c()).unwrap()[0].state, SubmoduleState::UpToDate);
     r.submodule_sync(&c()).unwrap();
