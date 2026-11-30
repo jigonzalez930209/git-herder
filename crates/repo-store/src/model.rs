@@ -175,6 +175,10 @@ pub struct GraphPrefs {
     pub hide_tags: bool,
     /// Same colour for a branch name across sessions (hash of the name).
     pub stable_colors: bool,
+    /// Hidden graph columns (absent in old sessions = shown).
+    pub hide_hash: bool,
+    pub hide_author: bool,
+    pub hide_date: bool,
     pub scroll_row: usize,
 }
 
