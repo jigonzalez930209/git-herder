@@ -411,4 +411,36 @@ mod tests {
             "git push --set-upstream origin main"
         );
     }
+
+    #[test]
+    fn shell_quote_keeps_hostile_names_literal() {
+        assert_eq!(shell_quote("main"), "main");
+        assert_eq!(shell_quote("feature/ui-2"), "feature/ui-2");
+        assert_eq!(shell_quote("-n"), "'-n'");
+        assert_eq!(shell_quote(""), "''");
+        let cmd = interactive_command(&GitOp::DeleteRemoteBranch {
+            remote: "origin".into(),
+            branch: "x;rm${IFS}-rf~".into(),
+        });
+        assert!(cmd.ends_with("'x;rm${IFS}-rf~'"), "{cmd}");
+        #[cfg(unix)]
+        for hostile in [
+            "a'b",
+            "$(touch pwned)",
+            "x;echo hi",
+            "` id `",
+            "tab\there",
+            "ñandú dir/it's",
+        ] {
+            let out = std::process::Command::new("sh")
+                .args(["-c", &format!("printf %s {}", shell_quote(hostile))])
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout),
+                hostile,
+                "round-trip of {hostile:?}"
+            );
+        }
+    }
 }
