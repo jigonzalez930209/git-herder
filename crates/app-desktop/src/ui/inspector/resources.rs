@@ -338,7 +338,7 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
     if !info.submodules.is_empty() {
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(t("submodules.title")).strong());
+            crate::ui::style::section(ui, t("submodules.title"));
             if ui.small_button(t("submodules.update")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::SubmoduleUpdate { init: true }));
             }
