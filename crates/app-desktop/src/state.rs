@@ -150,7 +150,11 @@ pub struct RepoView {
 
 impl RepoView {
     pub fn new() -> Self {
-        Self { range_days: 30, tree_view: false, ..Default::default() }
+        Self {
+            range_days: 30,
+            tree_view: false,
+            ..Default::default()
+        }
     }
 
     pub fn log_query(&self, skip: usize) -> LogQuery {
@@ -179,14 +183,33 @@ impl RepoView {
         let head = self.status.as_ref().and_then(|s| s.head_oid.clone());
         let mut rows = Vec::with_capacity(self.commits.len() + 1);
         if dirty && self.selected_filter_is_clear() {
-            rows.push(GraphRow { id: WORKTREE_ROW.into(), parents: head.into_iter().collect(), commit: None });
+            rows.push(GraphRow {
+                id: WORKTREE_ROW.into(),
+                parents: head.into_iter().collect(),
+                commit: None,
+            });
         }
         let known: std::collections::HashSet<&str> = self.commits.iter().map(|c| c.oid.as_str()).collect();
         for (i, c) in self.commits.iter().enumerate() {
             // With filters (first-parent / search) parents may be outside the list.
-            let parents = if self.prefs.first_parent { c.parents.iter().take(1).cloned().collect() } else { c.parents.clone() };
-            let parents = if self.log_done { parents.into_iter().filter(|p| known.contains(p.as_str())).collect() } else { parents };
-            rows.push(GraphRow { id: c.oid.clone(), parents, commit: Some(i) });
+            let parents = if self.prefs.first_parent {
+                c.parents.iter().take(1).cloned().collect()
+            } else {
+                c.parents.clone()
+            };
+            let parents = if self.log_done {
+                parents
+                    .into_iter()
+                    .filter(|p| known.contains(p.as_str()))
+                    .collect()
+            } else {
+                parents
+            };
+            rows.push(GraphRow {
+                id: c.oid.clone(),
+                parents,
+                commit: Some(i),
+            });
         }
         let mut layout = GraphLayout::new();
         layout.extend(&rows);
@@ -195,7 +218,9 @@ impl RepoView {
     }
 
     fn selected_filter_is_clear(&self) -> bool {
-        self.search_author.trim().is_empty() && self.search_path.trim().is_empty() && self.branch_filter.is_none()
+        self.search_author.trim().is_empty()
+            && self.search_path.trim().is_empty()
+            && self.branch_filter.is_none()
     }
 
     pub fn row_of(&self, oid: &str) -> Option<usize> {
@@ -213,8 +238,17 @@ impl RepoView {
         if q.is_empty() {
             return true;
         }
-        let Some(c) = self.rows.get(row).and_then(|r| r.commit).and_then(|i| self.commits.get(i)) else { return false };
-        c.summary.to_lowercase().contains(&q) || c.oid.starts_with(&q) || c.author_name.to_lowercase().contains(&q)
+        let Some(c) = self
+            .rows
+            .get(row)
+            .and_then(|r| r.commit)
+            .and_then(|i| self.commits.get(i))
+        else {
+            return false;
+        };
+        c.summary.to_lowercase().contains(&q)
+            || c.oid.starts_with(&q)
+            || c.author_name.to_lowercase().contains(&q)
     }
 
     pub fn reset_log(&mut self) {
