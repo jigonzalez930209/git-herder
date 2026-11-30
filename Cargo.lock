@@ -345,6 +345,14 @@ dependencies = [
 [[package]]
 name = "git-ops-journal"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "git-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "test-fixtures",
+ "thiserror",
+]
 
 [[package]]
 name = "git-scheduler"
