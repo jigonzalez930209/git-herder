@@ -2,7 +2,7 @@
 //! lanes from `git-graph`, Bézier merges, ref badges, toolbar, keyboard navigation and
 //! a full context menu.
 mod menu;
-use crisol::egui::{self, Color32, FontId, Pos2, RichText, Sense, Stroke, Ui, epaint::CubicBezierShape};
+use crisol::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Ui, epaint::CubicBezierShape};
 use git_core::{Commit, MergeMode, RefLabel, ResetMode};
 #[allow(unused_imports)]
 pub use menu::*;
@@ -13,12 +13,16 @@ use crate::i18n::{t, tf};
 use crate::ops::GitOp;
 use crate::state::{GraphRow, RepoView, WORKTREE_ROW};
 
-const ROW_H: f32 = 24.0;
+const ROW_H: f32 = 26.0;
+/// Right-hand columns (hash, author, date), fixed so rows line up.
+const COL_HASH: f32 = 64.0;
+const COL_AUTHOR: f32 = 128.0;
+const COL_DATE: f32 = 88.0;
 const LANE_W: f32 = 14.0;
 const DOT_R: f32 = 4.5;
 
 fn lane_x(left: f32, lane: u16) -> f32 {
-    left + 10.0 + lane as f32 * LANE_W
+    left + crate::ui::style::PANEL_X as f32 + 4.0 + lane as f32 * LANE_W
 }
 
 fn lane_color(c: u16, dark: bool) -> Color32 {
@@ -40,42 +44,70 @@ fn segment(painter: &egui::Painter, a: Pos2, b: Pos2, color: Color32) {
     }
 }
 
-fn badge(ui: &mut Ui, text: &str, fill: Color32, outline: bool) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), FontId::proportional(11.0), Color32::WHITE);
-    let size = galley.size() + egui::vec2(8.0, 2.0);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let color = if outline {
-        ui.painter()
-            .rect_stroke(rect, 3.0, Stroke::new(1.0, fill), egui::StrokeKind::Inside);
-        fill
-    } else {
-        ui.painter().rect_filled(rect, 3.0, fill);
-        if fill.r() as u32 + fill.g() as u32 + fill.b() as u32 > 480 {
-            Color32::BLACK
-        } else {
-            Color32::WHITE
-        }
-    };
-    ui.painter()
-        .galley_with_override_text_color(rect.min + egui::vec2(4.0, 1.0), galley, color);
-}
-
+/// Ref badges of a commit: icon + name, colour never the only signal.
 fn ref_badges(ui: &mut Ui, c: &Commit, hide_tags: bool, hide_remotes: bool) {
+    use crate::ui::style::{BadgeKind, badge};
+    ui.spacing_mut().item_spacing.x = 4.0;
     for r in &c.refs {
         match r {
-            RefLabel::HeadBranch(n) => badge(ui, &format!("▶ {n}"), Color32::from_rgb(40, 150, 90), false),
-            RefLabel::Head => badge(ui, "HEAD", Color32::from_rgb(200, 80, 60), false),
-            RefLabel::Local(n) => badge(ui, n, Color32::from_rgb(66, 133, 244), false),
-            RefLabel::Remote(n) if !hide_remotes => badge(ui, n, Color32::from_rgb(120, 144, 156), true),
-            RefLabel::Tag(n) if !hide_tags => {
-                badge(ui, &format!("🏷 {n}"), Color32::from_rgb(230, 170, 30), false)
+            RefLabel::HeadBranch(n) => {
+                badge(
+                    ui,
+                    Some("git-branch"),
+                    n,
+                    Color32::from_rgb(46, 160, 67),
+                    BadgeKind::Solid,
+                );
             }
-            RefLabel::Stash => badge(ui, "stash", Color32::from_gray(120), true),
+            RefLabel::Head => {
+                badge(
+                    ui,
+                    Some("crosshair"),
+                    "HEAD",
+                    Color32::from_rgb(207, 34, 46),
+                    BadgeKind::Solid,
+                );
+            }
+            RefLabel::Local(n) => {
+                badge(
+                    ui,
+                    Some("git-branch"),
+                    n,
+                    Color32::from_rgb(9, 105, 218),
+                    BadgeKind::Soft,
+                );
+            }
+            RefLabel::Remote(n) if !hide_remotes => {
+                badge(
+                    ui,
+                    Some("cloud"),
+                    n,
+                    Color32::from_rgb(110, 119, 129),
+                    BadgeKind::Outline,
+                );
+            }
+            RefLabel::Tag(n) if !hide_tags => {
+                badge(
+                    ui,
+                    Some("tag"),
+                    n,
+                    Color32::from_rgb(191, 135, 0),
+                    BadgeKind::Soft,
+                );
+            }
+            RefLabel::Stash => {
+                badge(
+                    ui,
+                    Some("archive"),
+                    "stash",
+                    Color32::from_rgb(110, 119, 129),
+                    BadgeKind::Outline,
+                );
+            }
             _ => {}
         }
     }
+    ui.spacing_mut().item_spacing.x = crate::ui::style::ITEM_X;
 }
 
 fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmds: &mut Vec<Cmd>) {
@@ -89,7 +121,8 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
             r.request_focus();
         }
         let mut reload = false;
-        ui.menu_button(t("graph.filters"), |ui| {
+        let filters = crate::ui::style::icon_text_button(ui, "filter", t("graph.filters"));
+        egui::Popup::menu(&filters).show(|ui| {
             ui.label(t("graph.author"));
             reload |= ui.text_edit_singleline(&mut v.search_author).lost_focus();
             ui.label(t("graph.path"));
@@ -139,10 +172,10 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
         if reload {
             cmds.push(Cmd::ReloadGraph(id));
         }
-        if ui.button("⏏").on_hover_text(t("cmd.jump-head")).clicked() {
+        if crate::ui::style::icon_button(ui, "locate-fixed", t("cmd.jump-head")) {
             cmds.push(Cmd::JumpToHead);
         }
-        if ui.button("⟳").on_hover_text(t("cmd.refresh")).clicked() {
+        if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
             cmds.push(Cmd::Refresh(id));
         }
         if let Some(cmp) = &v.compare {
@@ -160,7 +193,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let dark = ui.visuals().dark_mode;
     let now = crate::app::now_secs();
     let v = app.view(id);
-    toolbar(v, ui, id, focus_search, &mut cmds);
+    crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, &mut cmds));
     ui.separator();
     if let Some(e) = &v.log_error {
         ui.colored_label(ui.visuals().error_fg_color, e);
@@ -201,7 +234,8 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
     }
 
-    let graph_w = (v.layout.max_width().max(1) as f32 * LANE_W + 16.0).min(ui.available_width() * 0.4);
+    let graph_w = (v.layout.max_width().max(1) as f32 * LANE_W + crate::ui::style::PANEL_X as f32 + 16.0)
+        .min(ui.available_width() * 0.4);
     let mut area = egui::ScrollArea::vertical()
         .id_salt(("graph-scroll", id))
         .auto_shrink(false);
@@ -266,7 +300,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 painter.circle_filled(center, DOT_R, nc);
             }
             // Text columns.
-            let text_rect = egui::Rect::from_min_max(egui::pos2(left + graph_w, top), rect.max);
+            let text_rect = egui::Rect::from_min_max(egui::pos2(left + graph_w + 4.0, top), rect.max);
             let alpha = if matches { 1.0 } else { 0.35 };
             ui.scope_builder(
                 egui::UiBuilder::new()
@@ -282,12 +316,29 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             ui.label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
                         }
                         Some(c) => {
-                            ref_badges(ui, c, hide_tags, hide_remotes);
-                            ui.add(egui::Label::new(&c.summary).truncate());
+                            if !c.refs.is_empty() {
+                                ref_badges(ui, c, hide_tags, hide_remotes);
+                            }
+                            // Fixed right columns; the summary takes what is left.
+                            let cols = COL_HASH + COL_AUTHOR + COL_DATE + 3.0 * 12.0 + 4.0;
+                            let summary_w = (ui.available_width() - cols).max(40.0);
+                            crate::ui::style::cell(ui, summary_w, RichText::new(&c.summary));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(crate::ui::muted(ui, crate::ui::relative_time(c.author_time, now)));
-                                ui.label(crate::ui::muted(ui, &c.author_name));
-                                ui.label(RichText::new(c.short()).monospace().weak());
+                                ui.spacing_mut().item_spacing.x = 12.0;
+                                ui.add_space(4.0);
+                                let weak = ui.visuals().weak_text_color();
+                                let date = crate::ui::relative_time(c.author_time, now);
+                                crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
+                                crate::ui::style::cell(
+                                    ui,
+                                    COL_AUTHOR,
+                                    RichText::new(&c.author_name).color(weak),
+                                );
+                                crate::ui::style::cell(
+                                    ui,
+                                    COL_HASH,
+                                    RichText::new(c.short()).monospace().color(weak),
+                                );
                             });
                         }
                     }
