@@ -312,6 +312,14 @@ dependencies = [
 [[package]]
 name = "git-analytics"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "git-core",
+ "serde",
+ "tempfile",
+ "test-fixtures",
+ "thiserror",
+ "walkdir",
+]
 
 [[package]]
 name = "git-core"

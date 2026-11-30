@@ -1,6 +1,21 @@
 [package]
 name = "git-analytics"
+description = "Disk usage breakdown, activity metrics and health checks for repositories."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[dependencies]
+git-core.workspace = true
+serde.workspace = true
+walkdir.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+test-fixtures.workspace = true
+tempfile.workspace = true
+walkdir.workspace = true
+
+[lints]
+workspace = true
