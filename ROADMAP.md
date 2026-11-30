@@ -523,9 +523,9 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [ ] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
 - [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
 - [x] Opt-in update check (off by default)
-- [ ] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
-- [ ] Contributor documentation (architecture, tests, release process)
-- [ ] CHANGELOG and release notes
+- [x] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
+- [x] Contributor documentation (architecture, tests, release process)
+- [ ] CHANGELOG and release notes *(CHANGELOG done; release notes at tag time)*
 - [ ] ✅ Gate: 0 open critical or data-loss bugs
 - [ ] ✅ Gate: 2 weeks of real dogfooding
 - [ ] ✅ Gate: clean install verified on fresh Windows, macOS and Linux
