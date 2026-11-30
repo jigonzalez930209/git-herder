@@ -141,6 +141,17 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
             reload |= ui
                 .checkbox(&mut v.prefs.stable_colors, t("graph.stable_colors"))
                 .changed();
+            ui.separator();
+            ui.label(t("graph.columns"));
+            let show = |ui: &mut Ui, hidden: &mut bool, key: &str| {
+                let mut on = !*hidden;
+                if ui.checkbox(&mut on, t(key)).changed() {
+                    *hidden = !on;
+                }
+            };
+            show(ui, &mut v.prefs.hide_hash, "graph.col_hash");
+            show(ui, &mut v.prefs.hide_author, "graph.col_author");
+            show(ui, &mut v.prefs.hide_date, "graph.col_date");
         });
         let branches: Vec<String> = v
             .info
@@ -247,6 +258,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     let hide_tags = v.prefs.hide_tags;
     let hide_remotes = v.prefs.hide_remotes;
+    let (hide_hash, hide_author, hide_date) = (v.prefs.hide_hash, v.prefs.hide_author, v.prefs.hide_date);
     let out = area.show_rows(ui, ROW_H, n, |ui, range| {
         let mut last = range.start;
         for row in range.clone() {
@@ -323,7 +335,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                                 ref_badges(ui, c, hide_tags, hide_remotes);
                             }
                             // Fixed right columns; the summary takes what is left.
-                            let cols = COL_HASH + COL_AUTHOR + COL_DATE + 3.0 * 12.0 + 4.0;
+                            let shown = [
+                                (!hide_hash, COL_HASH),
+                                (!hide_author, COL_AUTHOR),
+                                (!hide_date, COL_DATE),
+                            ];
+                            let cols: f32 =
+                                shown.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>() + 4.0;
                             let summary_w = (ui.available_width() - cols).max(40.0);
                             crate::ui::style::cell(ui, summary_w, RichText::new(&c.summary));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -331,17 +349,23 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                                 ui.add_space(4.0);
                                 let weak = ui.visuals().weak_text_color();
                                 let date = crate::ui::relative_time(c.author_time, now);
-                                crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
-                                crate::ui::style::cell(
-                                    ui,
-                                    COL_AUTHOR,
-                                    RichText::new(&c.author_name).color(weak),
-                                );
-                                crate::ui::style::cell(
-                                    ui,
-                                    COL_HASH,
-                                    RichText::new(c.short()).monospace().color(weak),
-                                );
+                                if !hide_date {
+                                    crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
+                                }
+                                if !hide_author {
+                                    crate::ui::style::cell(
+                                        ui,
+                                        COL_AUTHOR,
+                                        RichText::new(&c.author_name).color(weak),
+                                    );
+                                }
+                                if !hide_hash {
+                                    crate::ui::style::cell(
+                                        ui,
+                                        COL_HASH,
+                                        RichText::new(c.short()).monospace().color(weak),
+                                    );
+                                }
                             });
                         }
                     }
