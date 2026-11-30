@@ -54,7 +54,8 @@ jobs:
           cargo install --locked cargo-deb
           cargo deb -p git-herder --no-build
           mkdir dist
-          cp target/debian/*.deb dist/
+          # GitHub renames '~' in asset names; use the final name so checksums match.
+          for f in target/debian/*.deb; do cp "$f" "dist/$(basename "$f" | tr '~' '.')"; done
           tar -C target/release -czf dist/git-herder-${{ env.TAG }}-${{ matrix.name }}.tar.gz git-herder
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -73,9 +74,12 @@ jobs:
         shell: bash
         run: |
           cd dist
+          # Written outside dist/ first so the list never includes itself.
+          out="../SHA256SUMS-${{ matrix.name }}.txt"
           for f in *; do
             if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi
-          done > SHA256SUMS-${{ matrix.name }}.txt
+          done > "$out"
+          mv "$out" .
       - name: Upload to the release
         shell: bash
         env:
