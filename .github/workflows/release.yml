@@ -96,6 +96,8 @@ jobs:
             -d Exe=target\release\git-herder.exe `
             -d Icon=packaging\icons\git-herder.ico `
             -o "dist/git-herder-$env:TAG-windows-x86_64.msi"
+          # WiX debug symbols are not a release artifact.
+          Remove-Item dist/*.wixpdb -ErrorAction SilentlyContinue
       - name: Install test
         shell: pwsh
         run: |
