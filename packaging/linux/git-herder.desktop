@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Git Herder
+GenericName=Git Repository Manager
+Comment=Manage all your local Git repositories from one place
+Comment[es]=Gestiona todos tus repositorios Git locales desde un solo lugar
+Exec=git-herder %F
+Icon=git-herder
+Terminal=false
+Categories=Development;RevisionControl;
+Keywords=git;repository;commit;branch;
+StartupWMClass=git-herder
+MimeType=inode/directory;
