@@ -60,8 +60,8 @@ mod tests {
             assert!(validate_branch_name(ok).is_ok(), "{ok}");
         }
         for bad in [
-            "", "-x", "HEAD", "a..b", "a b", "a~1", "x^", "a:b", "a?", "a*", "a[", "a\\b", "/a", "a/", "a//b",
-            ".a", "a/.b", "a.lock", "a.", "a@{1}", "@",
+            "", "-x", "HEAD", "a..b", "a b", "a~1", "x^", "a:b", "a?", "a*", "a[", "a\\b", "/a", "a/",
+            "a//b", ".a", "a/.b", "a.lock", "a.", "a@{1}", "@",
         ] {
             assert!(validate_branch_name(bad).is_err(), "{bad}");
         }
