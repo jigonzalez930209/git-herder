@@ -222,7 +222,7 @@ pub(crate) fn shortcuts(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             egui::Grid::new("shortcut-ref")
                 .striped(true)
-                .num_columns(2)
+                .num_columns(3)
                 .show(ui, |ui| {
                     for (id, default) in DEFAULT_SHORTCUTS {
                         let chord = app
@@ -236,6 +236,12 @@ pub(crate) fn shortcuts(app: &mut App, ctx: &egui::Context) {
                             .unwrap_or(default);
                         ui.label(t(&format!("cmd.{id}")));
                         ui.label(RichText::new(chord).monospace());
+                        let when = match crate::app::keys::when_for(id) {
+                            crate::app::keys::When::Always => t("keys.when_always"),
+                            crate::app::keys::When::RepoTab => t("keys.when_repo"),
+                            crate::app::keys::When::NotTyping => t("keys.when_not_typing"),
+                        };
+                        ui.label(crate::ui::muted(ui, when));
                         ui.end_row();
                     }
                 });
