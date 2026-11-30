@@ -8,6 +8,10 @@ pub fn validate_ref_name(name: &str) -> Result<(), String> {
     if name == "@" {
         return Err("'@' is not a valid name".into());
     }
+    // A leading '-' would be parsed by Git as an option (argument injection).
+    if name.starts_with('-') {
+        return Err("name cannot start with '-'".into());
+    }
     if name.starts_with('/') || name.ends_with('/') || name.contains("//") {
         return Err("slashes must separate non-empty components".into());
     }
