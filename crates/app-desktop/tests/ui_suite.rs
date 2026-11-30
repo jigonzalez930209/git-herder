@@ -98,3 +98,38 @@ fn safe_close_prompts_while_work_is_running() {
     h.get_by_label("Work in progress");
     h.state_mut().shutdown();
 }
+
+#[test]
+fn graph_is_usable_with_a_screen_reader_and_keyboard() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "first commit");
+    r.commit_file("b.txt", "b\n", "second commit");
+    let mut h = harness();
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    h.run_steps(20);
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    for _ in 0..40 {
+        h.run_steps(2);
+        if h.state().views[&id].commits.len() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Rows announce summary, refs, short hash and author.
+    let label = |n: &egui_kittest::kittest::AccessKitNode<'_>, needle: &str| {
+        n.label()
+            .is_some_and(|l| l.contains(needle) && l.contains("Test Author"))
+    };
+    h.get_by(move |n| label(n, "second commit")).click();
+    h.run_steps(3);
+    let second = h.state().views[&id].commits[0].oid.clone();
+    assert_eq!(h.state().views[&id].selected.as_deref(), Some(second.as_str()));
+    // Keyboard only from here: arrow down moves the selection to the older commit.
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(3);
+    let first = h.state().views[&id].commits[1].oid.clone();
+    assert_eq!(h.state().views[&id].selected.as_deref(), Some(first.as_str()));
+    h.state_mut().shutdown();
+}
