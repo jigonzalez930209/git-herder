@@ -40,7 +40,9 @@ pub fn config_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("GIT_HERDER_CONFIG_DIR") {
         return PathBuf::from(p);
     }
-    dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("git-herder")
+    dirs::config_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("git-herder")
 }
 
 /// How a load went (surfaced as a banner in the UI).
@@ -48,9 +50,14 @@ pub fn config_dir() -> PathBuf {
 pub enum LoadOutcome {
     Fresh,
     Loaded,
-    Migrated { from: u32 },
+    Migrated {
+        from: u32,
+    },
     /// The file was corrupted; it was moved to `corrupt_copy` and the backup (or defaults) used.
-    Recovered { corrupt_copy: PathBuf, from_backup: bool },
+    Recovered {
+        corrupt_copy: PathBuf,
+        from_backup: bool,
+    },
 }
 
 /// The persistent workspace document.
@@ -67,7 +74,11 @@ impl Store {
     }
 
     pub fn in_memory() -> Self {
-        Self { path: PathBuf::new(), data: StoreData::default(), dirty: false }
+        Self {
+            path: PathBuf::new(),
+            data: StoreData::default(),
+            dirty: false,
+        }
     }
 
     /// Open (or create) the store at `path`, migrating and recovering as needed.
@@ -85,11 +96,21 @@ impl Store {
                     std::fs::rename(path, &corrupt)?;
                     let from_backup = std::fs::read_to_string(&backup).ok().and_then(|t| parse(&t).ok());
                     let ok = from_backup.is_some();
-                    (from_backup.map(|x| x.0).unwrap_or_default(), LoadOutcome::Recovered { corrupt_copy: corrupt, from_backup: ok })
+                    (
+                        from_backup.map(|x| x.0).unwrap_or_default(),
+                        LoadOutcome::Recovered {
+                            corrupt_copy: corrupt,
+                            from_backup: ok,
+                        },
+                    )
                 }
             },
         };
-        let mut s = Self { path: path.to_path_buf(), data, dirty: outcome != LoadOutcome::Loaded };
+        let mut s = Self {
+            path: path.to_path_buf(),
+            data,
+            dirty: outcome != LoadOutcome::Loaded,
+        };
         s.data.normalize();
         if s.dirty {
             s.save()?;
@@ -143,11 +164,19 @@ impl Store {
         }
         let canonical = canonical(path);
         let kind = detect_kind(&canonical).ok_or_else(|| StoreError::NotARepository(canonical.clone()))?;
-        if self.data.projects.iter().any(|p| canonical_eq(&p.path, &canonical)) {
+        if self
+            .data
+            .projects
+            .iter()
+            .any(|p| canonical_eq(&p.path, &canonical))
+        {
             return Err(StoreError::Duplicate(canonical));
         }
         let id = self.data.next_id();
-        let name = canonical.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| canonical.display().to_string());
+        let name = canonical
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| canonical.display().to_string());
         let color = self.data.next_color();
         let order = self.data.projects.len() as u32;
         self.data.projects.push(Project {
@@ -167,7 +196,12 @@ impl Store {
     }
 
     pub fn remove_project(&mut self, id: ProjectId) -> Result<Project, StoreError> {
-        let pos = self.data.projects.iter().position(|p| p.id == id).ok_or(StoreError::UnknownId(id))?;
+        let pos = self
+            .data
+            .projects
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or(StoreError::UnknownId(id))?;
         let p = self.data.projects.remove(pos);
         self.data.session.open_tabs.retain(|t| *t != id);
         if self.data.session.active_tab == Some(id) {
@@ -195,7 +229,10 @@ impl Store {
     /// Move a project to position `to` (within the global order).
     pub fn reorder(&mut self, id: ProjectId, to: usize) -> Result<(), StoreError> {
         let mut sorted = self.data.sorted_ids();
-        let from = sorted.iter().position(|x| *x == id).ok_or(StoreError::UnknownId(id))?;
+        let from = sorted
+            .iter()
+            .position(|x| *x == id)
+            .ok_or(StoreError::UnknownId(id))?;
         let item = sorted.remove(from);
         sorted.insert(to.min(sorted.len()), item);
         for (i, pid) in sorted.iter().enumerate() {
@@ -222,7 +259,12 @@ impl Store {
     pub fn relocate(&mut self, id: ProjectId, new_path: &Path) -> Result<(), StoreError> {
         let c = canonical(new_path);
         let kind = detect_kind(&c).ok_or_else(|| StoreError::NotARepository(c.clone()))?;
-        if self.data.projects.iter().any(|p| p.id != id && canonical_eq(&p.path, &c)) {
+        if self
+            .data
+            .projects
+            .iter()
+            .any(|p| p.id != id && canonical_eq(&p.path, &c))
+        {
             return Err(StoreError::Duplicate(c));
         }
         let p = self.project_mut(id).ok_or(StoreError::UnknownId(id))?;
@@ -233,7 +275,12 @@ impl Store {
 
     /// Projects whose directory no longer exists or is no longer a repository.
     pub fn missing(&self) -> Vec<ProjectId> {
-        self.data.projects.iter().filter(|p| detect_kind(&p.path).is_none()).map(|p| p.id).collect()
+        self.data
+            .projects
+            .iter()
+            .filter(|p| detect_kind(&p.path).is_none())
+            .map(|p| p.id)
+            .collect()
     }
 
     // ------------------------------------------------------------- groups
@@ -241,13 +288,23 @@ impl Store {
     pub fn create_group(&mut self, name: &str) -> GroupId {
         let id = self.data.next_id();
         let order = self.data.groups.len() as u32;
-        self.data.groups.push(Group { id, name: name.trim().to_owned(), collapsed: false, order });
+        self.data.groups.push(Group {
+            id,
+            name: name.trim().to_owned(),
+            collapsed: false,
+            order,
+        });
         self.dirty = true;
         id
     }
 
     pub fn rename_group(&mut self, id: GroupId, name: &str) -> Result<(), StoreError> {
-        let g = self.data.groups.iter_mut().find(|g| g.id == id).ok_or(StoreError::UnknownId(id))?;
+        let g = self
+            .data
+            .groups
+            .iter_mut()
+            .find(|g| g.id == id)
+            .ok_or(StoreError::UnknownId(id))?;
         g.name = name.trim().to_owned();
         self.dirty = true;
         Ok(())
@@ -255,7 +312,12 @@ impl Store {
 
     /// Delete a group; its projects become ungrouped (never deleted).
     pub fn delete_group(&mut self, id: GroupId) -> Result<(), StoreError> {
-        let pos = self.data.groups.iter().position(|g| g.id == id).ok_or(StoreError::UnknownId(id))?;
+        let pos = self
+            .data
+            .groups
+            .iter()
+            .position(|g| g.id == id)
+            .ok_or(StoreError::UnknownId(id))?;
         self.data.groups.remove(pos);
         for p in self.data.projects.iter_mut().filter(|p| p.group == Some(id)) {
             p.group = None;
@@ -293,7 +355,9 @@ fn parse(text: &str) -> Result<(StoreData, u32), StoreError> {
 }
 
 fn canonical(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).map(strip_verbatim).unwrap_or_else(|_| p.to_path_buf())
+    std::fs::canonicalize(p)
+        .map(strip_verbatim)
+        .unwrap_or_else(|_| p.to_path_buf())
 }
 
 fn strip_verbatim(p: PathBuf) -> PathBuf {
@@ -323,13 +387,16 @@ pub fn detect_kind(path: &Path) -> Option<ProjectKind> {
     if dotgit.is_file() {
         let text = std::fs::read_to_string(&dotgit).ok()?;
         let gitdir = text.strip_prefix("gitdir:")?.trim();
-        return Some(if gitdir.contains("/worktrees/") || gitdir.contains("\\worktrees\\") {
-            ProjectKind::Worktree
-        } else {
-            ProjectKind::Submodule
-        });
+        return Some(
+            if gitdir.contains("/worktrees/") || gitdir.contains("\\worktrees\\") {
+                ProjectKind::Worktree
+            } else {
+                ProjectKind::Submodule
+            },
+        );
     }
-    (path.join("HEAD").is_file() && path.join("objects").is_dir() && path.join("refs").is_dir()).then_some(ProjectKind::Bare)
+    (path.join("HEAD").is_file() && path.join("objects").is_dir() && path.join("refs").is_dir())
+        .then_some(ProjectKind::Bare)
 }
 
 #[cfg(test)]
