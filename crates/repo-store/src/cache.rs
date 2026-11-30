@@ -44,13 +44,18 @@ impl AnalyticsCache {
     }
 
     pub fn in_memory() -> Result<Self, StoreError> {
-        Ok(Self { conn: Self::init(Connection::open_in_memory()?)? })
+        Ok(Self {
+            conn: Self::init(Connection::open_in_memory()?)?,
+        })
     }
 
     fn init(conn: Connection) -> Result<Connection, StoreError> {
         conn.pragma_update(None, "journal_mode", "WAL").ok();
         conn.execute_batch(SCHEMA)?;
-        conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema', '1')", [])?;
+        conn.execute(
+            "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema', '1')",
+            [],
+        )?;
         // Force a read to detect corruption early.
         conn.query_row("SELECT count(*) FROM analytics", [], |r| r.get::<_, i64>(0))?;
         Ok(conn)
@@ -70,11 +75,17 @@ impl AnalyticsCache {
 
     /// Cached payload only if it was computed for `head_oid`.
     pub fn get_fresh(&self, repo: u64, kind: &str, head_oid: &str) -> Result<Option<String>, StoreError> {
-        Ok(self.get(repo, kind)?.filter(|(_, h, _)| h == head_oid).map(|x| x.0))
+        Ok(self
+            .get(repo, kind)?
+            .filter(|(_, h, _)| h == head_oid)
+            .map(|x| x.0))
     }
 
     pub fn put(&self, repo: u64, kind: &str, head_oid: &str, payload: &str) -> Result<(), StoreError> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         self.conn.execute(
             "INSERT INTO analytics(repo_id, kind, head_oid, computed_at, payload) VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(repo_id, kind) DO UPDATE SET head_oid = excluded.head_oid, computed_at = excluded.computed_at, payload = excluded.payload",
@@ -84,7 +95,8 @@ impl AnalyticsCache {
     }
 
     pub fn forget_repo(&self, repo: u64) -> Result<(), StoreError> {
-        self.conn.execute("DELETE FROM analytics WHERE repo_id = ?1", params![repo as i64])?;
+        self.conn
+            .execute("DELETE FROM analytics WHERE repo_id = ?1", params![repo as i64])?;
         Ok(())
     }
 }
