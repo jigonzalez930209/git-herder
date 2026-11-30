@@ -100,13 +100,36 @@ pub(crate) fn affected_refs(repo: &Repo, op: &GitOp, cancel: &CancelToken) -> Ve
 }
 
 /// The equivalent command a user can run in the integrated console.
+/// Quote `s` as one shell word for commands typed into the integrated terminal.
+/// Values come from repositories (ref, remote and path names), which may contain shell
+/// metacharacters even when Git accepts them. Plain safe words are left unquoted.
+pub fn shell_quote(s: &str) -> String {
+    let safe = !s.is_empty()
+        && s.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '@' | ':' | '=' | '+' | '-' | ',')
+        })
+        && !s.starts_with('-');
+    if safe {
+        return s.to_owned();
+    }
+    if cfg!(windows) {
+        // PowerShell: single quotes are literal, '' escapes a quote.
+        format!("'{}'", s.replace('\'', "''"))
+    } else {
+        // POSIX sh: close, escaped quote, reopen.
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
 pub fn interactive_command(op: &GitOp) -> String {
     match op {
         GitOp::Fetch { remote, prune } => {
             format!(
                 "git fetch{}{}",
                 if *prune { " --prune" } else { "" },
-                remote.as_ref().map_or(" --all".into(), |r| format!(" {r}"))
+                remote
+                    .as_ref()
+                    .map_or(" --all".into(), |r| format!(" {}", shell_quote(r)))
             )
         }
         GitOp::Pull(s) => format!(
@@ -134,20 +157,26 @@ pub fn interactive_command(op: &GitOp) -> String {
             }
             if let Some(r) = remote {
                 s.push(' ');
-                s.push_str(r);
+                s.push_str(&shell_quote(r));
             }
             if let Some(b) = branch {
                 s.push(' ');
-                s.push_str(b);
+                s.push_str(&shell_quote(b));
             }
             s
         }
-        GitOp::DeleteRemoteBranch { remote, branch } => format!("git push {remote} --delete {branch}"),
+        GitOp::DeleteRemoteBranch { remote, branch } => {
+            format!(
+                "git push {} --delete {}",
+                shell_quote(remote),
+                shell_quote(branch)
+            )
+        }
         GitOp::SubmoduleUpdate { init } => format!(
             "git submodule update --recursive{}",
             if *init { " --init" } else { "" }
         ),
-        GitOp::RemotePrune(r) => format!("git remote prune {r}"),
+        GitOp::RemotePrune(r) => format!("git remote prune {}", shell_quote(r)),
         _ => "git status".into(),
     }
 }
