@@ -12,7 +12,9 @@ pub fn parse_version(v: &str) -> Option<(u64, u64, u64, Option<Vec<String>>)> {
 }
 
 pub fn is_newer(candidate: &str, current: &str) -> bool {
-    let (Some(a), Some(b)) = (parse_version(candidate), parse_version(current)) else { return false };
+    let (Some(a), Some(b)) = (parse_version(candidate), parse_version(current)) else {
+        return false;
+    };
     if (a.0, a.1, a.2) != (b.0, b.1, b.2) {
         return (a.0, a.1, a.2) > (b.0, b.1, b.2);
     }
@@ -38,9 +40,20 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 pub fn newer_version(current: &str, ls_remote: &str) -> Option<String> {
     ls_remote
         .lines()
-        .filter_map(|l| l.split('\t').nth(1)?.strip_prefix("refs/tags/").map(str::to_owned))
+        .filter_map(|l| {
+            l.split('\t')
+                .nth(1)?
+                .strip_prefix("refs/tags/")
+                .map(str::to_owned)
+        })
         .filter(|t| is_newer(t, current))
-        .max_by(|a, b| if is_newer(a, b) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Less })
+        .max_by(|a, b| {
+            if is_newer(a, b) {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Less
+            }
+        })
 }
 
 #[cfg(test)]
