@@ -213,7 +213,11 @@ impl Default for Session {
 
 impl Session {
     pub fn graph_prefs(&self, id: ProjectId) -> GraphPrefs {
-        self.graph.iter().find(|(p, _)| *p == id).map(|(_, g)| g.clone()).unwrap_or_default()
+        self.graph
+            .iter()
+            .find(|(p, _)| *p == id)
+            .map(|(_, g)| g.clone())
+            .unwrap_or_default()
     }
     pub fn set_graph_prefs(&mut self, id: ProjectId, prefs: GraphPrefs) {
         match self.graph.iter_mut().find(|(p, _)| *p == id) {
@@ -249,7 +253,13 @@ impl Default for StoreData {
 
 impl StoreData {
     pub(crate) fn next_id(&mut self) -> u64 {
-        let max = self.projects.iter().map(|p| p.id).chain(self.groups.iter().map(|g| g.id)).max().unwrap_or(0);
+        let max = self
+            .projects
+            .iter()
+            .map(|p| p.id)
+            .chain(self.groups.iter().map(|g| g.id))
+            .max()
+            .unwrap_or(0);
         self.next_id = self.next_id.max(max + 1);
         let id = self.next_id;
         self.next_id += 1;
@@ -289,11 +299,17 @@ impl StoreData {
         }
         let ids: Vec<ProjectId> = self.projects.iter().map(|p| p.id).collect();
         let mut seen = Vec::new();
-        self.session.open_tabs.retain(|t| ids.contains(t) && !seen.contains(t) && {
-            seen.push(*t);
-            true
+        self.session.open_tabs.retain(|t| {
+            ids.contains(t) && !seen.contains(t) && {
+                seen.push(*t);
+                true
+            }
         });
-        if self.session.active_tab.is_some_and(|a| !self.session.open_tabs.contains(&a)) {
+        if self
+            .session
+            .active_tab
+            .is_some_and(|a| !self.session.open_tabs.contains(&a))
+        {
             self.session.active_tab = self.session.open_tabs.first().copied();
         }
         self.schema_version = crate::CURRENT_VERSION;
