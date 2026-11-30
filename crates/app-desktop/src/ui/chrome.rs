@@ -222,10 +222,10 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         t("action.close"),
         72.0,
         |ui, _| {
-            if ui.small_button("⊞").on_hover_text(t("cmd.dashboard")).clicked() {
+            if crate::ui::style::icon_button(ui, "layout-dashboard", t("cmd.dashboard")) {
                 cmds.push(Cmd::OpenDashboard);
             }
-            if ui.small_button("+").on_hover_text(t("cmd.add_repo")).clicked() {
+            if crate::ui::style::icon_button(ui, "plus", t("cmd.add_repo")) {
                 cmds.push(Cmd::AddRepository);
             }
         },
