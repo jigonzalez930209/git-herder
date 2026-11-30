@@ -8,6 +8,13 @@ use egui_kittest::kittest::Queryable;
 use git_herder::app::{App, Cmd, Options};
 use test_fixtures::{TestRepo, hermetic_env};
 
+/// The UI language is process-global and tests run in parallel: every test that reads
+/// or changes it holds this lock for its whole duration.
+fn lang_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn harness(size: [f32; 2]) -> Harness<'static, App> {
     let dir = tempfile::tempdir().expect("tempdir").keep();
     Harness::builder().with_size(size).build_eframe(move |cc| {
@@ -63,6 +70,7 @@ fn send(h: &mut Harness<'_, App>, cmd: Cmd) {
 
 #[test]
 fn empty_workspace_shows_welcome() {
+    let _lang = lang_lock();
     hermetic_env();
     git_herder::i18n::set_language("en");
     let mut h = harness([1200.0, 800.0]);
@@ -73,6 +81,7 @@ fn empty_workspace_shows_welcome() {
 
 #[test]
 fn twenty_repositories_load_sequentially_and_open() {
+    let _lang = lang_lock();
     hermetic_env();
     git_herder::i18n::set_language("en");
     let repos: Vec<TestRepo> = (0..20)
@@ -134,6 +143,7 @@ fn twenty_repositories_load_sequentially_and_open() {
 
 #[test]
 fn minimum_window_and_spanish_render() {
+    let _lang = lang_lock();
     hermetic_env();
     let mut r = TestRepo::new();
     r.commit_file("a.txt", "a\n", "init");
@@ -152,6 +162,7 @@ fn minimum_window_and_spanish_render() {
 
 #[test]
 fn external_git_activity_refreshes_graph_and_sidebar() {
+    let _lang = lang_lock();
     hermetic_env();
     let mut r = TestRepo::new();
     r.commit_file("a.txt", "a\n", "init");
@@ -191,6 +202,7 @@ fn external_git_activity_refreshes_graph_and_sidebar() {
 
 #[test]
 fn diff_cache_cap_evicts_background_tabs_only() {
+    let _lang = lang_lock();
     use git_core::diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
     hermetic_env();
     let (mut a, mut b) = (TestRepo::new(), TestRepo::new());
