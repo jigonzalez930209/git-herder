@@ -20,14 +20,28 @@ fn spawn_write_read_resize_and_terminate() {
     let t = Terminal::spawn(cfg).unwrap();
     let pid = t.pid().unwrap();
     assert!(t.is_alive());
-    t.write(b"printf '\\033[1;31mRED\\033[0m \\033[38;2;1;2;3mRGB\\033[0m\\n'; pwd\n").unwrap();
+    t.write(b"printf '\\033[1;31mRED\\033[0m \\033[38;2;1;2;3mRGB\\033[0m\\n'; pwd\n")
+        .unwrap();
     assert!(t.wait_for("RGB", Duration::from_secs(5)), "{}", t.contents());
     let canonical = std::fs::canonicalize(dir.path()).unwrap();
-    assert!(t.wait_for(canonical.to_str().unwrap(), Duration::from_secs(5)), "cwd is the project root: {}", t.contents());
+    assert!(
+        t.wait_for(canonical.to_str().unwrap(), Duration::from_secs(5)),
+        "cwd is the project root: {}",
+        t.contents()
+    );
     let snap = t.snapshot();
     let spans: Vec<_> = snap.rows.iter().flatten().collect();
-    assert!(spans.iter().any(|s| s.text.contains("RED") && s.bold && s.fg == Color::Indexed(1)), "{spans:?}");
-    assert!(spans.iter().any(|s| s.text.contains("RGB") && s.fg == Color::Rgb(1, 2, 3)));
+    assert!(
+        spans
+            .iter()
+            .any(|s| s.text.contains("RED") && s.bold && s.fg == Color::Indexed(1)),
+        "{spans:?}"
+    );
+    assert!(
+        spans
+            .iter()
+            .any(|s| s.text.contains("RGB") && s.fg == Color::Rgb(1, 2, 3))
+    );
     t.resize(40, 120).unwrap();
     t.write(b"stty size\n").unwrap();
     assert!(t.wait_for("40 120", Duration::from_secs(5)), "{}", t.contents());
@@ -44,7 +58,12 @@ fn exit_is_detected_and_many_sessions_leave_no_zombies() {
     let dir = tempfile::tempdir().unwrap();
     let mut pids = Vec::new();
     for _ in 0..10 {
-        let t = Terminal::spawn(TerminalConfig::command("/bin/sh", &["-c", "echo done; exit 3"], dir.path())).unwrap();
+        let t = Terminal::spawn(TerminalConfig::command(
+            "/bin/sh",
+            &["-c", "echo done; exit 3"],
+            dir.path(),
+        ))
+        .unwrap();
         pids.push(t.pid().unwrap());
         assert!(t.wait_for("done", Duration::from_secs(5)));
         let start = std::time::Instant::now();
@@ -68,7 +87,8 @@ fn exit_is_detected_and_many_sessions_leave_no_zombies() {
 fn bracketed_paste_and_scrollback() {
     let dir = tempfile::tempdir().unwrap();
     let t = Terminal::spawn(TerminalConfig::command("/bin/sh", &[], dir.path())).unwrap();
-    t.write(b"i=0; while [ $i -lt 100 ]; do echo line$i; i=$((i+1)); done\n").unwrap();
+    t.write(b"i=0; while [ $i -lt 100 ]; do echo line$i; i=$((i+1)); done\n")
+        .unwrap();
     assert!(t.wait_for("line99", Duration::from_secs(5)));
     t.set_scrollback(50);
     let snap = t.snapshot();
