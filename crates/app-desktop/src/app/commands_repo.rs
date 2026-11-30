@@ -241,6 +241,18 @@ impl App {
                 }
             }
             Cmd::LoadDiff(id, key) => self.load_diff(id, key),
+            Cmd::GoToCommit(id, oid) => {
+                let v = self.view(id);
+                v.scroll_to_row = v.row_of(&oid);
+                self.select_commit(id, oid);
+            }
+            Cmd::ShowFile(id, key, file) => {
+                let v = self.view(id);
+                v.tab = InspectorTab::Changes;
+                v.selected = Some(WORKTREE_ROW.into());
+                v.selected_file = Some((key.clone(), file));
+                self.load_diff(id, key);
+            }
             Cmd::LoadImages(id, key, file) => {
                 if let Some(path) = self.path_of(id) {
                     self.view(id).images_loading = Some(file.clone());
