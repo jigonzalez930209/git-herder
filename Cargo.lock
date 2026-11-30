@@ -1803,7 +1803,7 @@ dependencies = [
 
 [[package]]
 name = "git-analytics"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "git-core",
  "serde",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "git-core"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "proptest",
  "serde",
@@ -1828,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "git-graph"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "criterion",
  "serde",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "git-herder"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "arboard",
  "crisol",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "git-ops-journal"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "git-core",
  "serde",
@@ -1882,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "git-scheduler"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "crossbeam-channel",
  "git-core",
@@ -3837,7 +3837,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "repo-store"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "dirs",
  "rusqlite",
@@ -4476,7 +4476,7 @@ dependencies = [
 
 [[package]]
 name = "term-pty"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "parking_lot",
  "portable-pty",
@@ -4497,7 +4497,7 @@ dependencies = [
 
 [[package]]
 name = "test-fixtures"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "tempfile",
 ]

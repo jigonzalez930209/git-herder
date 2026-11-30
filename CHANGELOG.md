@@ -5,6 +5,42 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] — 2026-11-30
+
+Second release candidate: complete set of packages, each installed and opened in CI,
+and the visual fixes found by the new cross-platform screenshot tests.
+
+### Added
+- **Packages**: Linux `.rpm` and `.AppImage`; macOS portable `.tar.gz` (universal) next
+  to the `.dmg`. The full set: `.deb`, `.rpm`, `.AppImage`, `.tar.gz` (Linux x86_64),
+  `.exe`, `.msi` (Windows x86_64), `.dmg`, `.tar.gz` (macOS universal).
+- **Install tests**: every package is installed, launched and uninstalled in CI; `.deb`
+  and `.rpm` on minimal Debian and Fedora images. `git-herder --smoke-test [PATH]` opens
+  the real window, renders and exits (`GIT_HERDER_SMOKE_SHOT` saves a screenshot).
+- **Visual regression suite**: 43 scenes (screens, dialogs, repository states, themes,
+  high contrast, zoom, Spanish, minimum and 1024×768 sizes) compared with per-OS
+  baselines on Linux, Windows and macOS.
+
+### Fixed
+- The right column (metrics and inspector) no longer runs past the window edge at
+  1024 px: the graph drops the author and hash columns on narrow panes, its toolbar
+  wraps, and metric cards flow onto new rows.
+- The window title no longer covers the menus on narrow windows or in Spanish.
+- The sidebar header is shortened with "…" instead of overlapping its buttons.
+- Turning high contrast off restores the theme immediately.
+- Health alerts are translated.
+- Status bar: "1 change" instead of "1 changes".
+- Linux packages run on older and stable distributions (built against glibc 2.35) and
+  declare the window and OpenGL libraries they load; the app no longer panics at start
+  on a minimal system (`libxkbcommon-x11.so` missing).
+- `.rpm` builds with pre-release versions (`1.0.0~rc.2`).
+
+### Known open items before 1.0.0
+- Manual authentication matrix (SSH agent, HTTPS helper, GPG / SSH signing) and a
+  screen-reader audit of the core flows.
+- Windows / macOS installers are **not code-signed** yet.
+- Two weeks of real-world use.
+
 ## [1.0.0-rc.1] — 2026-11-30
 
 First release candidate, distributed privately for evaluation.
