@@ -111,6 +111,11 @@ pub(crate) fn file_list(
                     .strong()
                     .color(color),
             );
+            crate::ui::style::icon(
+                ui,
+                crate::ui::style::file_icon(&e.path),
+                ui.visuals().weak_text_color(),
+            );
             let name = if v.tree_view {
                 e.path.rsplit('/').next().unwrap_or(&e.path).to_owned()
             } else {
