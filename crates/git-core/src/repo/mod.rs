@@ -3,6 +3,7 @@ mod branches;
 mod inspect;
 mod maintenance;
 mod remotes;
+pub mod trust;
 mod types;
 mod worktree_ops;
 
@@ -26,6 +27,9 @@ pub struct Repo {
     pub root: PathBuf,
     /// When false, commands run interactively (prompts allowed) - used by "run in terminal".
     pub background: bool,
+    /// Set until the user trusts the repository: config that runs programs is neutralised
+    /// on every command ([`trust`]).
+    pub untrusted: Option<trust::UntrustedPolicy>,
 }
 
 fn inv(e: String) -> GitError {
@@ -38,23 +42,33 @@ impl Repo {
             git,
             root: root.into(),
             background: true,
+            untrusted: None,
         }
     }
 
-    fn read(&self) -> GitCommand {
-        let mut c = GitCommand::read(&self.root);
+    /// Treat the repository as untrusted ([`trust`]).
+    pub fn untrusted(mut self, policy: trust::UntrustedPolicy) -> Self {
+        self.untrusted = Some(policy);
+        self
+    }
+
+    fn prepare(&self, mut c: GitCommand) -> GitCommand {
         c.background = self.background;
+        if let Some(policy) = &self.untrusted {
+            // Fail closed: without the config listing, still no hooks and no fsmonitor.
+            c.config = trust::untrusted_overrides(&self.git, &self.root, policy, &CancelToken::new())
+                .unwrap_or_else(|_| trust::overrides_for(&[], &policy.hooks_dir));
+        }
         c
+    }
+    fn read(&self) -> GitCommand {
+        self.prepare(GitCommand::read(&self.root))
     }
     fn mutating(&self) -> GitCommand {
-        let mut c = GitCommand::mutating(&self.root);
-        c.background = self.background;
-        c
+        self.prepare(GitCommand::mutating(&self.root))
     }
     fn network(&self) -> GitCommand {
-        let mut c = GitCommand::network(&self.root);
-        c.background = self.background;
-        c
+        self.prepare(GitCommand::network(&self.root))
     }
     fn run(&self, cmd: GitCommand, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         self.git.run(&cmd, cancel)

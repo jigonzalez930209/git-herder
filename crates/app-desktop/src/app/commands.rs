@@ -166,6 +166,11 @@ impl App {
             Cmd::TrustRepo(id) => {
                 if let Some(p) = self.store.project_mut(id) {
                     p.overrides.trusted = true;
+                    let path = p.path.clone();
+                    self.engine.trusted.insert(path);
+                    self.store.mark_dirty();
+                    // Reload with the repository's own configuration (filters, textconv).
+                    self.handle(ctx, Cmd::Refresh(id));
                 }
             }
             Cmd::RenameProject(id) => {

@@ -98,6 +98,22 @@ Troubleshooting:
 | "dubious ownership" | Use the banner's *Copy fix* / *Run in terminal* (`safe.directory`). |
 | `index.lock` exists | Another Git process is running, or crashed; the error names the lock file. |
 
+## Trusted repositories
+
+A repository's own configuration (`.git/config` and the files it includes) can make
+ordinary Git commands run programs: filter drivers on `status`, `textconv` on `diff`
+and `blame`, `core.fsmonitor`, hooks on commit, `core.sshCommand` on fetch. A repository
+received as an archive or copied folder brings that configuration with it.
+
+Until you trust a repository, Git Herder runs every Git command with those settings
+turned off and its hooks disabled. Your own global configuration (credential helpers,
+Git LFS, signing) is not affected. When a repository defines such settings, a banner
+names them; **Trust repository** turns them back on for that repository only.
+Trust only repositories whose configuration you know.
+
+The integrated terminal is your own shell: commands you type there use the repository's
+configuration as Git normally would.
+
 ## Keyboard shortcuts
 
 `Ctrl` is `Cmd` on macOS. All shortcuts can be changed in *Settings → Shortcuts*;

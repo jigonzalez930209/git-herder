@@ -270,10 +270,16 @@ fn project_row(
                 }
             }
         });
+        // Git's own ownership check: add the folder to `safe.directory` (shown and run in
+        // the terminal, like the banner). Trusting the repository's config is separate.
         if v.is_some_and(|v| v.failure == Some(git_core::FailureKind::DubiousOwnership))
             && ui.button(t("sidebar.trust")).clicked()
         {
-            cmds.push(Cmd::TrustRepo(p.id));
+            let cmd = format!(
+                "git config --global --add safe.directory {}",
+                crate::ops::shell_quote(&p.path.display().to_string())
+            );
+            cmds.push(Cmd::RunInTerminal(p.id, cmd));
             ui.close();
         }
         ui.separator();

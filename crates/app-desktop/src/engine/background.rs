@@ -113,6 +113,8 @@ impl Engine {
     /// Cross-repository commit search (sequential, P1).
     pub fn global_search(&self, query: String, repos: Vec<(ProjectId, PathBuf)>) {
         let Some(git) = self.git.clone() else { return };
+        let trusted = self.trusted.clone();
+        let policy = self.untrusted_policy();
         self.submit(
             None,
             Priority::P1,
@@ -124,7 +126,10 @@ impl Engine {
                     if c.is_cancelled() {
                         break;
                     }
-                    let repo = Repo::new(git.clone(), &path);
+                    let mut repo = Repo::new(git.clone(), &path);
+                    if !trusted.contains(&path) {
+                        repo = repo.untrusted(policy.clone());
+                    }
                     let is_hash = query.len() >= 4 && query.chars().all(|ch| ch.is_ascii_hexdigit());
                     let mut q = LogQuery::page(0, 50);
                     if is_hash {

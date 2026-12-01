@@ -27,7 +27,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("banner.missing", "Repository not found at {}", "No se encontró el repositorio en {}"),
     ("banner.progress", "{} — {} ({} s)", "{} — {} ({} s)"),
     ("banner.recovered", "The workspace file was corrupted (saved as {}); restored from {}.", "El archivo del espacio de trabajo estaba dañado (guardado como {}); restaurado desde {}."),
-    ("banner.risky", "This repository config can run programs: {}", "La configuración de este repositorio puede ejecutar programas: {}"),
+    ("banner.risky", "This repository's own config runs programs ({}). They stay off until you trust it.", "La configuración propia de este repositorio ejecuta programas ({}). Siguen desactivados hasta que confíes en él."),
     ("bisect.bad", "Bad", "Malo"),
     ("bisect.bad_rev", "Bad:", "Malo:"),
     ("bisect.good", "Good", "Bueno"),

@@ -96,6 +96,11 @@ pub struct Engine {
     pub cache: Option<Arc<Mutex<AnalyticsCache>>>,
     pub analytics_max_commits: usize,
     pub timeout: Duration,
+    /// Repositories the user trusts: their own config (filters, hooks, textconv, …) may
+    /// run programs. Every other repository runs Git with that config neutralised.
+    pub trusted: std::collections::HashSet<PathBuf>,
+    /// Empty folder used as `core.hooksPath` for untrusted repositories.
+    pub no_hooks_dir: PathBuf,
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -121,11 +126,30 @@ impl Engine {
             cache: cache.map(|c| Arc::new(Mutex::new(c))),
             analytics_max_commits: 50_000,
             timeout: Duration::from_secs(120),
+            trusted: Default::default(),
+            no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
         }
     }
 
     pub fn repo(&self, path: &Path) -> Option<Repo> {
-        self.git.as_ref().map(|g| Repo::new(g.clone(), path))
+        self.git
+            .as_ref()
+            .map(|g| self.apply_trust(Repo::new(g.clone(), path)))
+    }
+
+    /// Untrusted unless the user trusted this repository ([`git_core::repo::trust`]).
+    pub fn apply_trust(&self, repo: Repo) -> Repo {
+        if self.trusted.contains(&repo.root) {
+            repo
+        } else {
+            repo.untrusted(self.untrusted_policy())
+        }
+    }
+
+    pub fn untrusted_policy(&self) -> git_core::repo::trust::UntrustedPolicy {
+        git_core::repo::trust::UntrustedPolicy {
+            hooks_dir: self.no_hooks_dir.clone(),
+        }
     }
 
     pub fn poll(&self) -> Vec<Completion<Job>> {

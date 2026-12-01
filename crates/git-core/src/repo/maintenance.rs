@@ -138,34 +138,24 @@ impl Repo {
             .collect())
     }
 
-    /// Repository-local config keys that execute programs (security review surface).
+    /// Repository-scoped config keys (local, worktree and their includes) that run
+    /// programs: what an untrusted repository has neutralised ([`super::trust`]).
     pub fn risky_local_config(&self, cancel: &CancelToken) -> Result<Vec<(String, String)>, GitError> {
-        let o = self
-            .git
-            .run_unchecked(&self.read().args(["config", "--local", "--list", "-z"]), cancel)?;
-        let risky = [
-            "core.fsmonitor",
-            "core.sshcommand",
-            "core.hookspath",
-            "core.pager",
-            "core.editor",
-            "credential.helper",
-            "diff.external",
-            "gpg.program",
-        ];
-        Ok(o.stdout
-            .split(|b| *b == 0)
-            .filter_map(|e| {
-                let s = String::from_utf8_lossy(e);
-                let (k, v) = s.split_once('\n')?;
-                let k = k.to_ascii_lowercase();
-                (risky.contains(&k.as_str())
-                    || k.ends_with(".textconv")
-                    || k.starts_with("filter.")
-                        && (k.ends_with(".clean") || k.ends_with(".smudge") || k.ends_with(".process")))
-                .then(|| (k, v.to_owned()))
+        let o = self.git.run_unchecked(
+            &GitCommand::read(&self.root).args(["config", "--list", "--show-scope", "--includes", "-z"]),
+            cancel,
+        )?;
+        let none = std::path::Path::new("");
+        Ok(super::trust::parse_scoped_list(&o.stdout)
+            .into_iter()
+            .filter(|(scope, k, v)| {
+                // Overridden for this one entry beyond the two always-on keys.
+                super::trust::overrides_for(&[(scope.clone(), k.clone(), v.clone())], none).len() > 2
+                    || (k.eq_ignore_ascii_case("core.hooksPath") || k.eq_ignore_ascii_case("core.fsmonitor"))
+                        && (scope == "local" || scope == "worktree")
+                        && v != "false"
             })
-            .filter(|(k, v)| !(k == "core.fsmonitor" && v == "false"))
+            .map(|(_, k, v)| (k.to_ascii_lowercase(), v))
             .collect())
     }
 }

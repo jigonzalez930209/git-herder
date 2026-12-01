@@ -30,6 +30,8 @@ pub struct GitCommand {
     pub timeout: Duration,
     pub stdin: Option<Vec<u8>>,
     pub env: Vec<(OsString, OsString)>,
+    /// `-c key=value` overrides placed before the subcommand (untrusted repositories).
+    pub config: Vec<(String, String)>,
 }
 
 impl GitCommand {
@@ -47,6 +49,7 @@ impl GitCommand {
             timeout,
             stdin: None,
             env: Vec::new(),
+            config: Vec::new(),
         }
     }
     pub fn read(cwd: impl Into<PathBuf>) -> Self {
@@ -192,6 +195,9 @@ impl Git {
             c.arg("--no-optional-locks").args(["-c", "core.fsmonitor=false"]);
         }
         c.args(["-c", "color.ui=false", "-c", "core.quotepath=false"]);
+        for (k, v) in &cmd.config {
+            c.arg("-c").arg(format!("{k}={v}"));
+        }
         c.args(&cmd.args);
         c.env("LC_ALL", "C")
             .env("LANGUAGE", "C")

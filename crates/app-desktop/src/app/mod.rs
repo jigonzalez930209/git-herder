@@ -362,6 +362,16 @@ impl App {
         };
         let mut engine = Engine::new(journal, cache, store.data.settings.max_in_flight);
         engine.analytics_max_commits = store.data.settings.analytics_max_commits;
+        // Empty hooks folder for untrusted repositories, owned by this user.
+        engine.no_hooks_dir = dir.join("no-hooks");
+        let _ = std::fs::create_dir_all(&engine.no_hooks_dir);
+        engine.trusted = store
+            .data
+            .projects
+            .iter()
+            .filter(|p| p.overrides.trusted)
+            .map(|p| p.path.clone())
+            .collect();
         if let Some(e) = &engine.git_error {
             banners.push(Banner {
                 warn: true,
