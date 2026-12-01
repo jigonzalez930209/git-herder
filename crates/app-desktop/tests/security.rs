@@ -122,6 +122,8 @@ fn opening_an_untrusted_repository_runs_nothing_until_trusted() {
     send(&mut h, Cmd::TrustRepo(id));
     settle(&mut h);
     assert!(h.state().store.project(id).unwrap().overrides.trusted);
-    assert!(h.state().engine.trusted.contains(r.path()));
+    // The stored path is canonical (/private/var on macOS): the engine keys trust by it.
+    let stored = h.state().store.project(id).unwrap().path.clone();
+    assert!(h.state().engine.trusted.contains(&stored));
     h.state_mut().shutdown();
 }
