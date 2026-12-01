@@ -34,6 +34,9 @@ fn static_chart(ui: &mut Ui, icons: &mut crisol::Icons, state: &mut PlotState, p
     }
 }
 
+/// Height needed to show at least one full row of KPI cards.
+const MIN_BODY_H: f32 = 64.0;
+
 /// Inner width of a KPI card (fits "23 h ago" / "last commit" and their translations).
 const KPI_W: f32 = 92.0;
 
@@ -194,6 +197,15 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     if let Some(e) = &v.analytics_error {
         ui.colored_label(ui.visuals().error_fg_color, e);
+    }
+    // Too short for a full row of cards (small windows): keep the header and say so,
+    // instead of a body clipped through the middle of the cards.
+    if ui.available_height() < MIN_BODY_H {
+        // The hint only when it fits whole; otherwise the header alone.
+        if ui.available_height() >= 2.0 * ui.text_style_height(&egui::TextStyle::Body) {
+            ui.add(egui::Label::new(crate::ui::muted(ui, t("metrics.no_room"))).truncate());
+        }
+        return cmds;
     }
     let Some(a) = v.analytics.clone() else {
         ui.centered_and_justified(|ui| ui.label(crate::ui::muted(ui, t("metrics.computing"))));

@@ -78,6 +78,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("metrics.last_commit", "last commit", "último commit"),
     ("metrics.maintenance", "Maintenance", "Mantenimiento"),
     ("metrics.merged_branches", "{} merged branch(es) can be deleted", "{} rama(s) fusionada(s) se pueden eliminar"),
+    ("metrics.no_room", "Drag the divider down to see the metrics.", "Arrastra el divisor hacia abajo para ver las métricas."),
     ("metrics.prune", "Prune unreachable objects (preview)", "Podar objetos inalcanzables (vista previa)"),
     ("metrics.recompute", "Recompute", "Recalcular"),
     ("metrics.removed", "Removed", "Eliminadas"),
