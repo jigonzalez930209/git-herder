@@ -5,6 +5,38 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Security
+- **Untrusted repositories cannot run programs through their own configuration.**
+  Opening a repository ran its `.git/config`: `status` executed filter drivers and
+  `core.fsmonitor`, `diff`/`blame` executed `textconv`, commits ran its hooks. Until a
+  repository is trusted, every Git command neutralises the executable keys it sets
+  (including included files) and disables its hooks; the user's global configuration is
+  untouched. A banner names what was turned off; *Trust repository* restores it.
+- *Reveal* never opens the file itself, and *Open* refuses files that can run a program
+  (`.exe`, `.bat`, `.lnk`, `.desktop`, scripts, executable bit), showing them instead.
+- The single-instance socket is private to the user (Unix: a file in a `0700` folder);
+  other local users could open repositories in someone else's window.
+- Remote URLs with command transports (`ext::`, `fd::`) or option-like values are
+  refused; the update check runs outside any repository; diagnostics redact secrets in
+  query strings.
+
+### Fixed
+- A `core.sshCommand` in the user's configuration (a key, port or proxy) was ignored by
+  fetch / pull / push; it is used and kept non-interactive.
+- Paths longer than 260 characters on Windows (`core.longpaths`).
+- The sidebar's *Trust (safe.directory)* now runs the real `safe.directory` fix.
+- Small windows: the metrics pane shows its header instead of clipped cards.
+
+### Added
+- **Rename files**, including case-only renames on macOS and Windows.
+- **Commit everything in one step** when nothing is staged; **Ctrl/⌘+Enter** commits.
+- Proper singular / plural wording; clearer commit-signing status with a tooltip.
+- Accessibility: every control has a name for screen readers (combo boxes, form fields,
+  rebase planner buttons, palette search).
+- Automated tests: authentication matrix (SSH key and agent, HTTP credential helper,
+  GPG and SSH signing), screen-reader audit, untrusted-repository attack, Windows long
+  paths and case-only renames.
+
 ## [1.0.0-rc.2] — 2026-11-30
 
 Second release candidate: complete set of packages, each installed and opened in CI,

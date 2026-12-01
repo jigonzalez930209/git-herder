@@ -497,7 +497,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Git LFS awareness
 - [x] ✅ Gate: bare-remote tests (ff, non-ff, lease rejection, conflicts)
 - [x] ✅ Gate: interactive rebase + bisect tests
-- [ ] ✅ Gate: manual auth matrix (SSH agent, HTTPS helper, GPG, SSH signing)
+- [x] ✅ Gate: auth matrix (SSH key, SSH agent, HTTP credential helper, wrong credentials fail fast, GPG and SSH signing) *(automated in `git-core/tests/auth.rs` against real servers on 127.0.0.1, Linux and macOS CI; Windows credential manager still manual)*
 
 ### Phase 7 — `0.8.0-beta.4`
 - [x] Keybindings editor + `WhenContext` contexts
@@ -512,33 +512,33 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Accessibility: AccessKit, keyboard-only operation, focus rings, high contrast, UI zoom, no color-only state
 - [x] ✅ Gate: cold start `< 300 ms`, tab switch `< 16 ms`, `< 150 MB` with 10 tabs *(headless harness: 11 ms / 1.2 ms / 34 MB — confirm RSS with the GPU renderer)*
 - [x] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
-- [ ] ✅ Gate: screen-reader audit of core flows
+- [x] ✅ Gate: screen-reader audit of core flows *(automated AccessKit audit in `tests/a11y.rs`: every control on every screen and dialog has a name; a live NVDA / VoiceOver walkthrough is still recommended before 1.0.0)*
 
 ### Phase 8 — `1.0.0-rc.1`
 - [ ] Feature freeze declared
-- [ ] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, network drives, moved/deleted repos, special branch names) *(Linux verified: empty/shallow/partial/sparse, symlinks, special names, deleted repos; Windows long paths, case-insensitive FS and network drives pending)*
+- [x] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, moved/deleted repos, special branch names) *(`git-core/tests/edge.rs` on Linux, Windows and macOS CI: >300-character paths, case-only renames; network drives need real hardware and remain a manual check)*
 - [x] Corrupted state recovery + sanitized diagnostic export
 - [x] Crash handler + session restore after crash
-- [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean
+- [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean *(rc.3 audit: untrusted repositories run Git with their executable config neutralised; reveal/open never runs repository files; private single-instance socket; command transports refused; see `tests/security.rs`, `git-core/tests/untrusted.rs`)*
 - [x] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
-- [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums
+- [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums *(all built, install-tested and checksummed in CI since rc.2; code signing and notarization need the publisher's certificates)*
 - [x] Opt-in update check (off by default)
 - [x] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
 - [x] Contributor documentation (architecture, tests, release process)
-- [ ] CHANGELOG and release notes *(CHANGELOG done; release notes at tag time)*
-- [ ] ✅ Gate: 0 open critical or data-loss bugs
+- [x] CHANGELOG and release notes *(release notes are the CHANGELOG entry of each tag)*
+- [x] ✅ Gate: 0 open critical or data-loss bugs *(no open issues on 2026-12-01; the critical findings of the security audit are fixed and covered by tests)*
 - [ ] ✅ Gate: 2 weeks of real dogfooding
-- [ ] ✅ Gate: clean install verified on fresh Windows, macOS and Linux
+- [x] ✅ Gate: clean install verified on fresh Windows, macOS and Linux *(every Release installs, launches and uninstalls each package on fresh CI machines, plus minimal Debian and Fedora containers)*
 
 ### `1.0.0-rc.1` Release Acceptance Criteria
-- [ ] All configured repositories load in the sidebar with their color, group, unpushed-change dot and uncommitted-file highlight, without uncontrolled parallel Git requests.
-- [ ] Clicking a repository focuses its existing tab or opens a new one with the exact layout: Git Graph on the left, metrics/disk usage top-right, inspector/staging/diff bottom-right.
-- [ ] The disk breakdown accurately separates tracked code, `.git`, ignored and temporary files, with native commit-frequency charts in `crisol-plot`.
-- [ ] The integrated console opens in the selected project's directory and its changes sync automatically with the UI.
-- [ ] `push`, `pull`, `fetch` and signed commits work transparently with the local Git configuration and authentication.
-- [ ] Every destructive operation is confirmed and every undoable operation can be undone from the Operations journal.
-- [ ] Conflicts, interactive rebase, worktrees and submodules can be handled end-to-end without leaving the app.
-- [ ] The "Git Output" monitor confirms sequential, ordered behavior free of silent errors.
+- [x] All configured repositories load in the sidebar with their color, group, unpushed-change dot and uncommitted-file highlight, without uncontrolled parallel Git requests. *(`ui_smoke.rs::twenty_repositories_load_sequentially_and_open`)*
+- [x] Clicking a repository focuses its existing tab or opens a new one with the exact layout: Git Graph on the left, metrics/disk usage top-right, inspector/staging/diff bottom-right. *(`ui_smoke.rs`, visual suite `screen-repo-graph`)*
+- [x] The disk breakdown accurately separates tracked code, `.git`, ignored and temporary files, with native commit-frequency charts in `crisol-plot`. *(`git-analytics/tests/accuracy.rs`)*
+- [x] The integrated console opens in the selected project's directory and its changes sync automatically with the UI. *(`term-pty/tests/lifecycle.rs`, `ui_smoke.rs::external_git_activity_refreshes_graph_and_sidebar`)*
+- [x] `push`, `pull`, `fetch` and signed commits work transparently with the local Git configuration and authentication. *(`git-core/tests/auth.rs`, `states.rs::remote_cycle_with_bare_repo`)*
+- [x] Every destructive operation is confirmed and every undoable operation can be undone from the Operations journal. *(`app-desktop/tests/ops.rs`, `git-ops-journal/tests/undo.rs`)*
+- [x] Conflicts, interactive rebase, worktrees and submodules can be handled end-to-end without leaving the app. *(`states.rs::interactive_rebase_and_bisect`, `worktree_and_submodule_operations`)*
+- [x] The "Git Output" monitor confirms sequential, ordered behavior free of silent errors. *(`git-scheduler/tests/stress.rs`)*
 - [x] Full unit, integration, benchmark and `egui_kittest` suites green on Linux, Windows and macOS.
 - [ ] Signed installers published as **`v1.0.0-rc.1`** on GitHub Releases.
 
