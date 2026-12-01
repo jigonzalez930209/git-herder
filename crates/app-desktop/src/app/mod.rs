@@ -358,6 +358,10 @@ impl App {
             });
         }
         store.data.session.running = !opts.ephemeral;
+        if opts.ephemeral {
+            // Tests and the smoke test never touch the network on their own.
+            store.data.settings.fetch_on_start = false;
+        }
         let _ = store.save();
         crate::i18n::set_language(&store.data.settings.language);
         let journal = if opts.ephemeral {
