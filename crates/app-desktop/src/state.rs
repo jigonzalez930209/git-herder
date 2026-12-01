@@ -154,6 +154,8 @@ pub struct RepoView {
     pub compare: Option<String>,
     pub scroll_to_row: Option<usize>,
     pub graph_focused: bool,
+    /// The selected commit's details are unfolded under its row (Git Graph style).
+    pub inline_open: bool,
     // inspector
     pub tab: InspectorTab,
     pub tree_view: bool,

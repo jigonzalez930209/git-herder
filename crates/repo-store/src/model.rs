@@ -179,6 +179,10 @@ pub struct GraphPrefs {
     pub hide_hash: bool,
     pub hide_author: bool,
     pub hide_date: bool,
+    /// Compact table: only the graph and the summary (no hash/author/date columns).
+    pub compact: bool,
+    /// Clicking a commit does not open its details under the row.
+    pub no_inline_details: bool,
     pub scroll_row: usize,
 }
 

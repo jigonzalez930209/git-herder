@@ -36,8 +36,8 @@ use crate::i18n::{t, tf};
 use crate::ops::GitOp;
 use crate::state::{InspectorTab, RepoView, WORKTREE_ROW};
 
-const ADD: Color32 = Color32::from_rgb(60, 170, 90);
-const DEL: Color32 = Color32::from_rgb(220, 80, 70);
+pub(crate) const ADD: Color32 = Color32::from_rgb(60, 170, 90);
+pub(crate) const DEL: Color32 = Color32::from_rgb(220, 80, 70);
 
 // ------------------------------------------------------------------ entry point
 

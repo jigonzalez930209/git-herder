@@ -206,10 +206,13 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
         });
     });
     cmds.extend(extra);
-    if !open {
-        app.settings_open = false;
+    // Live: every change applies as it is made, "Done" only closes the dialog.
+    if app.settings_draft != app.store.data.settings {
         let draft = app.settings_draft.clone();
         app.apply_settings(ctx, draft);
+    }
+    if !open {
+        app.settings_open = false;
     }
 }
 
