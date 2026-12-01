@@ -370,6 +370,16 @@ fn appearance() {
     let (mut h, _repo, id) = setup([640.0, 420.0]);
     send(&mut h, Cmd::OpenTab(id));
     shot(&mut h, &mut results, "size-minimum");
+    // Many refs on one commit: the badges wrap onto extra lines, the pane never widens.
+    for b in ["release/2026-12", "feature/long-branch-name", "hotfix/login"] {
+        _repo.git(&["branch", b]);
+    }
+    for tg in ["v1.0.0-rc.4", "v1.0.0-rc.5"] {
+        _repo.git(&["tag", tg]);
+    }
+    send(&mut h, Cmd::ReloadGraph(id));
+    settle(&mut h);
+    shot(&mut h, &mut results, "size-minimum-refs");
     h.state_mut().shutdown();
     drop(h);
 
