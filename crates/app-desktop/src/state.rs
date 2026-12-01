@@ -1,5 +1,5 @@
 //! Per-repository view state (everything the UI shows for one project).
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 use git_core::blame::BlameLine;
@@ -161,9 +161,10 @@ pub struct RepoView {
     pub tree_view: bool,
     pub diff: Option<(DiffKey, Vec<FileDiff>)>,
     pub diff_loading: bool,
-    /// Image diff preview and the file currently being loaded.
-    pub images: Option<crate::engine::ImagePair>,
-    pub images_loading: Option<String>,
+    /// Image diff previews by file path (several show at once in the stacked diff) and
+    /// the files being loaded. Each entry carries its diff key, so stale ones are ignored.
+    pub images: HashMap<String, crate::engine::ImagePair>,
+    pub images_loading: HashSet<(DiffKey, String)>,
     pub side_by_side: bool,
     pub ignore_ws: bool,
     pub selected_file: Option<(DiffKey, String)>,
@@ -331,7 +332,8 @@ impl RepoView {
     pub fn evict_diffs(&mut self) {
         self.diff = None;
         self.details_files = Vec::new();
-        self.images = None;
+        self.images.clear();
+        self.images_loading.clear();
         self.selected_file = None;
     }
 

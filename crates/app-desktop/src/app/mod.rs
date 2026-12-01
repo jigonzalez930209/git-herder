@@ -243,6 +243,9 @@ pub struct App {
     pub search_focus: bool,
     last_poll: Instant,
     last_auto_fetch: Instant,
+    startup_fetch_done: bool,
+    /// Repositories with an automatic fetch in flight: its result is not announced.
+    pub(crate) quiet_fetch: std::collections::HashSet<ProjectId>,
     last_save: Instant,
     started: Instant,
     pub frame_times: std::collections::VecDeque<f32>,
@@ -355,6 +358,10 @@ impl App {
             });
         }
         store.data.session.running = !opts.ephemeral;
+        if opts.ephemeral {
+            // Tests and the smoke test never touch the network on their own.
+            store.data.settings.fetch_on_start = false;
+        }
         let _ = store.save();
         crate::i18n::set_language(&store.data.settings.language);
         let journal = if opts.ephemeral {
@@ -428,6 +435,8 @@ impl App {
             search_focus: false,
             last_poll: Instant::now(),
             last_auto_fetch: Instant::now(),
+            startup_fetch_done: false,
+            quiet_fetch: Default::default(),
             last_save: Instant::now(),
             started: Instant::now(),
             frame_times: Default::default(),

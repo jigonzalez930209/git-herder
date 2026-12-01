@@ -83,6 +83,7 @@ pub enum Job {
     Search(String, Vec<(ProjectId, Commit)>),
     Preview(ProjectId, String, Result<String, String>),
     Images(ProjectId, Result<Box<ImagePair>, String>),
+    Warnings(ProjectId, Vec<crate::ops::CommitWarning>),
     UpdateCheck(Result<Option<String>, String>),
     Discover(ProjectId, Result<PathBuf, String>),
 }

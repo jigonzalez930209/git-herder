@@ -5,6 +5,30 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.5] — 2026-12-01
+
+### Added
+- **Fetch, pull and push buttons** next to *Refresh* in the graph toolbar (icons only).
+  Count badges show what is new: solid blue = commits to pull and solid green = commits
+  to push on the current branch; an outlined grey count means other local branches have
+  something pending. The tooltip names each branch and its count.
+- **Fetch on start-up** (Settings → Remotes, on by default): every repository is
+  fetched once in the background when the app opens, so the badges are current. The
+  periodic automatic fetch is unchanged; automatic fetches no longer show a toast or a
+  system notification per repository.
+
+### Fixed
+- Commits with several branches or tags overlapped the rest of the row, and scrolling
+  to them widened the graph pane. Extra badges now wrap onto more lines and the row
+  grows taller instead.
+- Image diffs flickered and never finished loading when a commit changed several
+  images and all its changes were shown stacked: each image now has its own cache
+  entry instead of evicting the others.
+- The window could freeze after a status refresh with staged files: the commit
+  warnings (`git diff --cached`) ran on the UI thread; they now run on the worker.
+- The status bar flashed short-lived Git tasks ("queued 1 / 0") whenever the mouse
+  moved; it now shows only tasks running for 400 ms or more.
+
 ## [1.0.0-rc.4] — 2026-12-01
 
 ### Changed

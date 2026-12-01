@@ -251,12 +251,19 @@ impl App {
                 self.global_search.results = results;
                 self.global_search.last_query = q;
             }
+            Job::Warnings(id, w) => self.view(id).commit_box.warnings = w,
             Job::Images(id, r) => {
                 let v = self.view(id);
-                v.images_loading = None;
                 match r {
-                    Ok(pair) => v.images = Some(*pair),
-                    Err(e) => self.toast_err(e),
+                    Ok(pair) => {
+                        v.images_loading.remove(&(pair.key.clone(), pair.path.clone()));
+                        v.images.insert(pair.path.clone(), *pair);
+                    }
+                    Err(e) => {
+                        // The failed request is unknown: let every pending one retry.
+                        v.images_loading.clear();
+                        self.toast_err(e);
+                    }
                 }
             }
             Job::Preview(id, what, r) => match r {
@@ -292,9 +299,18 @@ impl App {
     }
 
     pub(crate) fn op_done(&mut self, id: ProjectId, o: crate::ops::OpOutcome) {
+        // Automatic fetches stay silent; failures go to the log and the status bar.
+        let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
         let v = self.view(id);
-        v.running_ops = v.running_ops.saturating_sub(1);
-        if o.ok {
+        if quiet {
+            if !o.ok {
+                tracing::warn!(
+                    "automatic fetch failed: {}",
+                    o.message.lines().next().unwrap_or("")
+                );
+            }
+        } else if o.ok {
+            v.running_ops = v.running_ops.saturating_sub(1);
             v.last_failure = None;
             if o.label.starts_with("Commit") || o.label.starts_with("Amend") {
                 v.commit_box = Default::default();
@@ -318,6 +334,7 @@ impl App {
                 self.toasts.success(msg);
             }
         } else {
+            v.running_ops = v.running_ops.saturating_sub(1);
             v.last_failure = Some(o.clone());
             self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
             let text = match o.kind {
@@ -357,20 +374,14 @@ impl App {
     pub(crate) fn refresh_warnings(&mut self, id: ProjectId) {
         let Some(path) = self.path_of(id) else { return };
         let large = self.store.data.settings.large_file_warning_mb;
-        // Staged diff is computed synchronously only for small index sizes; the scheduler
-        // stays sequential because this runs through `git diff --cached` on P0.
-        if let Some(repo) = self.engine.repo(&path)
-            && self
-                .views
-                .get(&id)
-                .and_then(|v| v.status.as_ref())
-                .is_some_and(|s| s.staged() > 0 && s.staged() <= 200)
+        // `git diff --cached` runs on the worker; small index sizes only.
+        if self
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .is_some_and(|s| s.staged() > 0 && s.staged() <= 200)
         {
-            let staged = repo
-                .diff_staged(None, false, &git_core::CancelToken::new())
-                .unwrap_or_default();
-            let w = crate::ops::commit_warnings(&staged, &path, large);
-            self.view(id).commit_box.warnings = w;
+            self.engine.load_warnings(id, &path, large);
         } else {
             self.view(id).commit_box.warnings.clear();
         }

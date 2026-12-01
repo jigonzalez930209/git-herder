@@ -6,9 +6,10 @@ use super::*;
 pub const MAX_PREVIEW_BYTES: usize = 32 * 1024 * 1024;
 
 /// Decoded sides of an image diff.
-#[derive(Default)]
 pub struct ImagePair {
     pub path: String,
+    /// The diff these sides belong to.
+    pub key: DiffKey,
     pub old: Option<crisol::egui::ColorImage>,
     pub new: Option<crisol::egui::ColorImage>,
     /// Byte sizes of each side (shown even when not decoded).
@@ -76,12 +77,16 @@ impl Engine {
         self.submit(
             Some(id),
             Priority::P0,
-            Some(format!("images:{id}")),
+            Some(format!("images:{id}:{file}")),
             format!("show {file}"),
             move |c| {
                 let mut pair = ImagePair {
                     path: file.clone(),
-                    ..Default::default()
+                    key: key.clone(),
+                    old: None,
+                    new: None,
+                    sizes: [None; 2],
+                    textures: None,
                 };
                 for (i, src) in sources(&key, &file).into_iter().enumerate() {
                     let bytes = match src {

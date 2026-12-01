@@ -1,37 +1,7 @@
 //! The commit table: lanes hugging each row's own branches, ref badges and summary in
-//! the middle, fixed right columns that nothing overlaps, sideways scroll when the
+//! the middle (wrapping onto extra lines rather than overlapping), fixed right columns that nothing overlaps, sideways scroll when the
 //! pane is too narrow, and the selected commit's details unfolded under its row.
 use super::*;
-
-/// Vertical geometry with one row (the unfolded one) taller than the rest.
-#[derive(Clone, Copy)]
-struct Rows {
-    n: usize,
-    open: Option<usize>,
-}
-
-impl Rows {
-    fn y(self, r: usize) -> f32 {
-        r as f32 * ROW_H
-            + if self.open.is_some_and(|e| r > e) {
-                DETAIL_H
-            } else {
-                0.0
-            }
-    }
-    fn height(self) -> f32 {
-        self.n as f32 * ROW_H + if self.open.is_some() { DETAIL_H } else { 0.0 }
-    }
-    fn at(self, y: f32) -> usize {
-        let y = y.max(0.0);
-        let r = match self.open {
-            Some(e) if y >= (e + 1) as f32 * ROW_H + DETAIL_H => ((y - DETAIL_H) / ROW_H) as usize,
-            Some(e) if y >= (e + 1) as f32 * ROW_H => e,
-            _ => (y / ROW_H) as usize,
-        };
-        r.min(self.n.saturating_sub(1))
-    }
-}
 
 /// Width of the lanes a row actually uses: text starts right after its own branches.
 fn row_graph_w(l: &git_graph::Row) -> f32 {
@@ -51,8 +21,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let focus_search = std::mem::take(&mut app.search_focus);
     let dark = ui.visuals().dark_mode;
     let now = crate::app::now_secs();
+    let pull = app.pull_strategy(id);
     let v = app.view(id);
-    crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, &mut cmds));
+    crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, pull, &mut cmds));
     ui.separator();
     if let Some(e) = &v.log_error {
         ui.colored_label(ui.visuals().error_fg_color, e);
@@ -123,28 +94,51 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .then_some(sel_row)
         .flatten()
         .filter(|&r| v.rows[r].commit.is_some());
-    let geo = Rows { n, open };
+    // Ref badges wrap onto extra lines (the row grows taller) within the room left
+    // between this row's lanes and the fixed columns.
+    let hide_tags = v.prefs.hide_tags;
+    let hide_remotes = v.prefs.hide_remotes;
+    let mid_w = |gw: f32| content_w - cols_w - 8.0 - (gw + 4.0);
+    let lines: Vec<(Vec<usize>, f32)> = v
+        .rows
+        .iter()
+        .zip(v.layout.rows())
+        .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
+            Some(c) if !c.refs.is_empty() => {
+                let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                rows::wrap(
+                    &rows::widths(ui, &badges),
+                    rows::budget(mid_w(row_graph_w(l)), 0.0),
+                )
+            }
+            _ => (Vec::new(), 0.0),
+        })
+        .collect();
+    let row_h = |r: usize| rows::row_height(lines[r].0.len());
+    let offsets = rows::offsets((0..n).map(|r| row_h(r) + if open == Some(r) { DETAIL_H } else { 0.0 }));
     let mut area = egui::ScrollArea::both()
         .id_salt(("graph-scroll", id))
         // Always shown: the hidden columns must be discoverable when the pane is narrow.
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .auto_shrink(false);
     if let Some(r) = v.scroll_to_row.take() {
-        area = area.vertical_scroll_offset((geo.y(r) - ui.available_height() / 2.0).max(0.0));
+        let mid = offsets[r.min(n - 1)] + ROW_H / 2.0;
+        area = area.vertical_scroll_offset((mid - ui.available_height() / 2.0).max(0.0));
     }
-    let hide_tags = v.prefs.hide_tags;
-    let hide_remotes = v.prefs.hide_remotes;
     // Solid bars (not floating): the sideways scroll must be visible without hovering.
     let scroll_style = std::mem::replace(&mut ui.spacing_mut().scroll, egui::style::ScrollStyle::solid());
     let out = area.show_viewport(ui, |ui, vp| {
-        ui.set_min_size(egui::vec2(content_w, geo.height()));
+        ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
-        let (first, last) = (geo.at(vp.min.y), geo.at(vp.max.y));
+        let first = rows::row_at(&offsets, vp.min.y);
+        let last = rows::row_at(&offsets, vp.max.y);
         for row in first..=last {
             let GraphRow { id: oid, commit, .. } = v.rows[row].clone();
             let layout = v.layout.rows()[row].clone();
-            let rect =
-                egui::Rect::from_min_size(origin + egui::vec2(0.0, geo.y(row)), egui::vec2(content_w, ROW_H));
+            let rect = egui::Rect::from_min_size(
+                origin + egui::vec2(0.0, offsets[row]),
+                egui::vec2(content_w, row_h(row)),
+            );
             let resp = ui.interact(rect, ui.scope_id().with(("graph-row", row)), Sense::click());
             let selected = v.selected.as_deref() == Some(oid.as_str());
             let c = commit.and_then(|i| v.commits.get(i)).cloned();
@@ -182,8 +176,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             // Lanes, clipped to this row's own graph width.
             let gw = row_graph_w(&layout);
             let left = rect.left();
-            let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
-            let lanes = ui.painter_at(egui::Rect::from_min_size(rect.min, egui::vec2(gw, ROW_H)));
+            // The dot sits on the first line; a taller row stretches its edges.
+            let (top, mid, bot) = (rect.top(), rect.top() + ROW_H / 2.0, rect.bottom());
+            let lanes = ui.painter_at(egui::Rect::from_min_size(rect.min, egui::vec2(gw, rect.height())));
             for e in &layout.top {
                 let a = Pos2::new(lane_x(left, e.from), top);
                 segment(
@@ -215,9 +210,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
 
             // Middle (badges + summary) ends where the fixed columns begin: no overlap.
             let cols_left = rect.right() - cols_w;
-            let mid_rect =
-                egui::Rect::from_min_max(egui::pos2(left + gw + 4.0, top), egui::pos2(cols_left - 8.0, bot));
+            let mid_rect = egui::Rect::from_min_max(
+                egui::pos2(left + gw + 4.0, top),
+                egui::pos2(cols_left - 8.0, top + ROW_H),
+            );
             let alpha = if v.matches(row) { 1.0 } else { 0.35 };
+            // Badge lines below the first are outside the first line's clip: clip to the row.
+            let row_clip = rect.intersect(ui.clip_rect());
             ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(mid_rect)
@@ -232,27 +231,28 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                         ui.label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
                         return;
                     };
-                    if !c.refs.is_empty() {
-                        // Badges get at most 40 % of the middle; the rest stays for the summary.
-                        let cap = (mid_rect.width() * 0.4).max(60.0);
-                        let b = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(cap, ROW_H));
-                        let used = ui
-                            .scope_builder(
+                    let (per_line, block_w) = &lines[row];
+                    if !per_line.is_empty() {
+                        let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                        let mut it = badges.iter();
+                        for (i, count) in per_line.iter().enumerate() {
+                            let y = top + i as f32 * rows::LINE_H;
+                            let r = egui::Rect::from_min_size(
+                                egui::pos2(mid_rect.left(), y),
+                                egui::vec2(mid_rect.width(), ROW_H),
+                            );
+                            let mut bu = ui.new_child(
                                 egui::UiBuilder::new()
-                                    .max_rect(b)
+                                    .max_rect(r)
                                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                                |ui| {
-                                    ui.set_clip_rect(b.intersect(ui.clip_rect()));
-                                    ref_badges(ui, c, hide_tags, hide_remotes);
-                                    ui.min_rect().width()
-                                },
-                            )
-                            .inner;
-                        if used > cap {
-                            ui.add_space(cap - ui.min_rect().width() + 2.0);
-                            ui.label(RichText::new("…").strong())
-                                .on_hover_text(t("graph.more_refs"));
+                            );
+                            bu.set_clip_rect(r.intersect(row_clip));
+                            bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
+                            for b in it.by_ref().take(*count) {
+                                crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
+                            }
                         }
+                        ui.add_space(block_w + 8.0);
                     }
                     crate::ui::style::cell(ui, ui.available_width().max(10.0), RichText::new(&c.summary));
                 },
@@ -260,7 +260,10 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             if let Some(c) = &c
                 && cols_w > 0.0
             {
-                let r = egui::Rect::from_min_max(egui::pos2(cols_left, top), rect.max);
+                let r = egui::Rect::from_min_max(
+                    egui::pos2(cols_left, top),
+                    egui::pos2(rect.right(), top + ROW_H),
+                );
                 ui.scope_builder(
                     egui::UiBuilder::new()
                         .max_rect(r)
@@ -366,6 +369,6 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     if out.inner + 50 >= n && !v.log_loading && !v.log_done {
         cmds.push(Cmd::LoadMore(id));
     }
-    v.prefs.scroll_row = geo.at(out.state.unclamped_offset().y);
+    v.prefs.scroll_row = rows::row_at(&offsets, out.state.unclamped_offset().y);
     cmds
 }

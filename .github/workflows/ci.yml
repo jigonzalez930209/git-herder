@@ -21,92 +21,12 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  lint:
-    name: Lint (file size · fmt · clippy)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.99.1"
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
-      - run: scripts/check-file-size.sh
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-
-  test:
-    name: Test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.99.1"
-      - uses: Swatinem/rust-cache@v2
-      - name: System packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
-      - name: Git identity and version
-        run: git --version
-      - run: cargo test --workspace --no-fail-fast
-
-  msrv:
-    name: MSRV 1.95
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.95"
-      - uses: Swatinem/rust-cache@v2
-      - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
-      - run: cargo +1.95 check --workspace --all-targets
-
-  deny:
-    name: cargo-deny
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          rust-version: "1.99.1"
-
-  gates:
-    name: Performance & large repositories (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.99.1"
-      - uses: Swatinem/rust-cache@v2
-      - name: System packages
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
-      # Cold start < 300 ms, tab switch < 16 ms, < 150 MB with 10 tabs.
-      - name: Performance gates
-        run: cargo test --release -p git-herder --test perf -- --ignored --nocapture
-      # 100 000 commits, 10 000 tracked + 2 000 untracked files: status, log paging,
-      # layout, analytics, app frame time and memory against budgets.
-      - name: Large repository
-        run: cargo test --release -p git-herder --test large -- --ignored --nocapture
-
-  # Every screen, dialog, state, theme, language and size rendered with the real renderer
-  # and compared with the baselines of each OS (crates/app-desktop/tests/snapshots/visual).
-  visual:
-    name: Visual regression (${{ matrix.os }})
+  # One job per OS: one checkout, one toolchain, one cache, and every stage runs in
+  # sequence on the same build. A failing stage does not stop the others; the last step
+  # writes a table with the result of each stage and fails the job if any stage failed.
+  # OS-independent checks (lint, MSRV, benchmarks) run in parallel Ubuntu jobs below.
+  check:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
@@ -121,10 +41,22 @@ jobs:
         with:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
-      - name: System packages (software Vulkan for wgpu)
+      - name: System packages (GTK, software Vulkan for wgpu)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev mesa-vulkan-drivers
-      - name: Visual suite
+      - name: Git version
+        run: git --version
+
+      # ---- Every OS ----
+      - id: test
+        name: Tests
+        continue-on-error: true
+        run: cargo test --workspace --no-fail-fast
+      # Every screen, dialog, state, theme, language and size rendered with the real
+      # renderer and compared with this OS's baselines (tests/snapshots/visual/<os>).
+      - id: visual
+        name: Visual regression
+        continue-on-error: true
         shell: bash
         env:
           UPDATE_SNAPSHOTS: ${{ inputs.update_snapshots && '1' || '' }}
@@ -137,27 +69,124 @@ jobs:
           name: visual-${{ matrix.name }}
           path: crates/app-desktop/tests/snapshots/visual/${{ matrix.name }}/
           retention-days: 14
+      # Cold start < 300 ms, tab switch < 16 ms, < 150 MB with 10 tabs.
+      - id: perf
+        name: Performance gates
+        continue-on-error: true
+        run: cargo test --release -p git-herder --test perf -- --ignored --nocapture
+      # 100 000 commits, 10 000 tracked + 2 000 untracked files: status, log paging,
+      # layout, analytics, app frame time and memory against budgets.
+      - id: large
+        name: Large repository
+        continue-on-error: true
+        run: cargo test --release -p git-herder --test large -- --ignored --nocapture
 
-  visual-report:
-    name: Visual review report
-    needs: visual
-    if: always()
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          RESULTS: |
+            Tests=${{ steps.test.outcome }}
+            Visual regression=${{ steps.visual.outcome }}
+            Performance gates=${{ steps.perf.outcome }}
+            Large repository=${{ steps.large.outcome }}
+        run: |
+          failed=0
+          errors=()
+          {
+            echo "### ${{ matrix.name }}"
+            echo
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            while IFS='=' read -r stage outcome; do
+              [[ -z "$stage" || -z "$outcome" || "$outcome" == skipped ]] && continue
+              case "$outcome" in
+                success) mark="✅ ok" ;;
+                *) mark="❌ $outcome"; failed=1; errors+=("$stage: $outcome") ;;
+              esac
+              echo "| $stage | $mark |"
+            done <<< "$RESULTS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for e in "${errors[@]}"; do echo "::error title=${{ matrix.name }}::$e"; done
+          cat "$GITHUB_STEP_SUMMARY"
+          exit $failed
+
+  # Static checks, identical on every OS: one Ubuntu job, same per-stage summary.
+  lint:
+    name: lint (file size · fmt · clippy · deny)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - uses: dtolnay/rust-toolchain@master
         with:
-          pattern: visual-*
-          path: shots
-      - run: python3 scripts/visual-report.py report linux=shots/visual-linux windows=shots/visual-windows macos=shots/visual-macos >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - id: file_size
+        name: File size limit
+        continue-on-error: true
+        run: scripts/check-file-size.sh
+      - id: fmt
+        name: rustfmt
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - id: clippy
+        name: clippy
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - id: deny
+        name: cargo-deny
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          name: visual-report
-          path: report/
-          retention-days: 14
+          rust-version: "1.99.1"
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          RESULTS: |
+            File size limit=${{ steps.file_size.outcome }}
+            rustfmt=${{ steps.fmt.outcome }}
+            clippy=${{ steps.clippy.outcome }}
+            cargo-deny=${{ steps.deny.outcome }}
+        run: |
+          failed=0
+          errors=()
+          {
+            echo "### lint"
+            echo
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            while IFS='=' read -r stage outcome; do
+              [[ -z "$stage" || -z "$outcome" || "$outcome" == skipped ]] && continue
+              case "$outcome" in
+                success) mark="✅ ok" ;;
+                *) mark="❌ $outcome"; failed=1; errors+=("$stage: $outcome") ;;
+              esac
+              echo "| $stage | $mark |"
+            done <<< "$RESULTS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for e in "${errors[@]}"; do echo "::error title=lint::$e"; done
+          cat "$GITHUB_STEP_SUMMARY"
+          exit $failed
+
+  msrv:
+    name: MSRV 1.95
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95"
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - run: cargo +1.95 check --workspace --all-targets
 
   bench:
-    name: Benchmarks
+    name: benchmarks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -185,3 +214,21 @@ jobs:
             bench-*.txt
             ${{ runner.temp }}/criterion/**/estimates.json
           retention-days: 90
+
+  visual-report:
+    name: Visual review report
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: visual-*
+          path: shots
+      - run: python3 scripts/visual-report.py report linux=shots/visual-linux windows=shots/visual-windows macos=shots/visual-macos >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: visual-report
+          path: report/
+          retention-days: 14

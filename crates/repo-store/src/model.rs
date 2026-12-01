@@ -95,6 +95,8 @@ pub struct Settings {
     // Remotes
     pub auto_fetch: bool,
     pub auto_fetch_minutes: u64,
+    /// Fetch every repository once when the app starts (ahead/behind counts stay current).
+    pub fetch_on_start: bool,
     pub protected_branches: Vec<String>,
     pub default_pull: PullPreference,
     // Commit
@@ -134,6 +136,7 @@ impl Default for Settings {
             poll_interval_secs: 30,
             auto_fetch: false,
             auto_fetch_minutes: 30,
+            fetch_on_start: true,
             protected_branches: vec!["main".into(), "master".into(), "release/*".into()],
             default_pull: PullPreference::Configured,
             conventional_commits: false,

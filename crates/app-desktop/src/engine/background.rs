@@ -75,6 +75,22 @@ impl Engine {
         )
     }
 
+    /// Commit box warnings from the staged diff, on the worker (never on the UI thread).
+    pub fn load_warnings(&self, id: ProjectId, path: &Path, large_mb: u64) {
+        let Some(repo) = self.repo(path) else { return };
+        let root = path.to_path_buf();
+        self.submit(
+            Some(id),
+            Priority::P1,
+            Some(format!("warnings:{id}")),
+            format!("diff --cached {}", short_name(path)),
+            move |c| {
+                let staged = repo.diff_staged(None, false, c).unwrap_or_default();
+                Job::Warnings(id, crate::ops::commit_warnings(&staged, &root, large_mb))
+            },
+        );
+    }
+
     pub fn clone_repo(
         &self,
         url: String,

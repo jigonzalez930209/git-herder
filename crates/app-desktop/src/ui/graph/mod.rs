@@ -3,9 +3,11 @@
 //! a full context menu.
 mod inline;
 mod menu;
+mod rows;
+mod sync;
 mod table;
 use crisol::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Ui, epaint::CubicBezierShape};
-use git_core::{Commit, MergeMode, RefLabel, ResetMode};
+use git_core::{Commit, MergeMode, PullStrategy, RefLabel, ResetMode};
 #[allow(unused_imports)]
 pub use menu::*;
 use repo_store::ProjectId;
@@ -23,7 +25,7 @@ const DETAIL_H: f32 = 210.0;
 const COL_HASH: f32 = 64.0;
 const COL_AUTHOR: f32 = 128.0;
 const COL_DATE: f32 = 88.0;
-/// Narrowest the summary may get before the table scrolls sideways.
+/// Narrowest the badges + summary area may get before the table scrolls sideways.
 const SUMMARY_MIN: f32 = 220.0;
 const LANE_W: f32 = 14.0;
 const DOT_R: f32 = 4.5;
@@ -51,76 +53,17 @@ pub(super) fn segment(painter: &egui::Painter, a: Pos2, b: Pos2, color: Color32)
     }
 }
 
-/// Ref badges of a commit: icon + name, colour never the only signal.
-pub(super) fn ref_badges(ui: &mut Ui, c: &Commit, hide_tags: bool, hide_remotes: bool) {
-    use crate::ui::style::{BadgeKind, badge};
-    ui.spacing_mut().item_spacing.x = 4.0;
-    for r in &c.refs {
-        match r {
-            RefLabel::HeadBranch(n) => {
-                badge(
-                    ui,
-                    Some("git-branch"),
-                    n,
-                    Color32::from_rgb(46, 160, 67),
-                    BadgeKind::Solid,
-                );
-            }
-            RefLabel::Head => {
-                badge(
-                    ui,
-                    Some("crosshair"),
-                    "HEAD",
-                    Color32::from_rgb(207, 34, 46),
-                    BadgeKind::Solid,
-                );
-            }
-            RefLabel::Local(n) => {
-                badge(
-                    ui,
-                    Some("git-branch"),
-                    n,
-                    Color32::from_rgb(9, 105, 218),
-                    BadgeKind::Soft,
-                );
-            }
-            RefLabel::Remote(n) if !hide_remotes => {
-                badge(
-                    ui,
-                    Some("cloud"),
-                    n,
-                    Color32::from_rgb(110, 119, 129),
-                    BadgeKind::Outline,
-                );
-            }
-            RefLabel::Tag(n) if !hide_tags => {
-                badge(
-                    ui,
-                    Some("tag"),
-                    n,
-                    Color32::from_rgb(191, 135, 0),
-                    BadgeKind::Soft,
-                );
-            }
-            RefLabel::Stash => {
-                badge(
-                    ui,
-                    Some("archive"),
-                    "stash",
-                    Color32::from_rgb(110, 119, 129),
-                    BadgeKind::Outline,
-                );
-            }
-            _ => {}
-        }
-    }
-    ui.spacing_mut().item_spacing.x = crate::ui::style::ITEM_X;
-}
-
-pub(super) fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmds: &mut Vec<Cmd>) {
+pub(super) fn toolbar(
+    v: &mut RepoView,
+    ui: &mut Ui,
+    id: ProjectId,
+    focus_search: bool,
+    pull: PullStrategy,
+    cmds: &mut Vec<Cmd>,
+) {
     // Wraps on a narrow pane instead of widening it.
     ui.horizontal_wrapped(|ui| {
-        let search_w = (ui.available_width() - 300.0).clamp(90.0, 170.0);
+        let search_w = (ui.available_width() - 400.0).clamp(90.0, 170.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
                 .hint_text(t("graph.search"))
@@ -205,6 +148,7 @@ pub(super) fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search
         if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
             cmds.push(Cmd::Refresh(id));
         }
+        sync::sync_buttons(ui, v, id, pull, cmds);
         if let Some(cmp) = &v.compare {
             ui.label(RichText::new(tf("graph.comparing", &[&&cmp[..cmp.len().min(7)]])).small());
         }

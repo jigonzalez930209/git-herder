@@ -16,7 +16,7 @@ pub const ITEM_Y: f32 = 6.0;
 pub const ICON: f32 = 14.0;
 pub const ICON_SMALL: f32 = 12.0;
 /// Badge metrics.
-const BADGE_H: f32 = 18.0;
+pub const BADGE_H: f32 = 18.0;
 const BADGE_PAD_X: f32 = 6.0;
 const BADGE_ICON_GAP: f32 = 4.0;
 const BADGE_RADIUS: f32 = 4.0;
@@ -108,6 +108,28 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> bool {
     })
 }
 
+/// [`icon_button`] that also returns where it was drawn (for overlays such as count
+/// badges); same size and look as crisol's small button.
+pub fn icon_button_at(ui: &mut Ui, icon: &str, tooltip: &str) -> (bool, Rect) {
+    const SIZE: f32 = 21.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SIZE), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip));
+    if resp.is_pointer_button_down_on() || resp.hovered() {
+        let w = &ui.visuals().widgets;
+        let fill = if resp.is_pointer_button_down_on() {
+            w.active.weak_bg_fill
+        } else {
+            w.hovered.weak_bg_fill
+        };
+        ui.painter().rect_filled(rect, 4.0, fill);
+    }
+    let color = ui.visuals().text_color();
+    with_icons(&ui.ctx().clone(), |icons| {
+        icons.paint(ui, icon, rect.center(), SIZE - 5.0, color)
+    });
+    (resp.on_hover_text(tooltip).clicked(), rect)
+}
+
 /// Button with a leading icon and a text label.
 pub fn icon_text_button(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let color = ui.visuals().text_color();
@@ -159,6 +181,22 @@ pub enum BadgeKind {
 }
 
 /// The one badge of the app: fixed height, icon + text, never colour-only.
+fn badge_size(icon: bool, text_w: f32) -> f32 {
+    let icon_w = if icon { ICON_SMALL + BADGE_ICON_GAP } else { 0.0 };
+    (BADGE_PAD_X * 2.0 + icon_w + text_w).round()
+}
+
+/// Width [`badge`] takes for `text` (to lay badges out before drawing them).
+pub fn badge_width(ui: &Ui, icon: bool, text: &str) -> f32 {
+    let font = FontId::proportional(11.0);
+    let w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
+        .size()
+        .x;
+    badge_size(icon, w)
+}
+
 pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: BadgeKind) -> Response {
     let font = FontId::proportional(11.0);
     let (fg, bg, stroke) = match kind {
@@ -171,12 +209,7 @@ pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: 
         BadgeKind::Outline => (color, Color32::TRANSPARENT, Stroke::new(1.0, color)),
     };
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let icon_w = if icon.is_some() {
-        ICON_SMALL + BADGE_ICON_GAP
-    } else {
-        0.0
-    };
-    let size = Vec2::new((BADGE_PAD_X * 2.0 + icon_w + galley.size().x).round(), BADGE_H);
+    let size = Vec2::new(badge_size(icon.is_some(), galley.size().x), BADGE_H);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     let rect = Rect::from_min_size(rect.min.round(), rect.size());

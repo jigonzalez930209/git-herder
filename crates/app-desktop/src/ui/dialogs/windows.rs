@@ -99,6 +99,12 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                 settings_section(ui, t("settings.remotes"), "");
                 settings_switch(
                     ui,
+                    t("settings.fetch_on_start"),
+                    t("settings.fetch_on_start_hint"),
+                    &mut s.fetch_on_start,
+                );
+                settings_switch(
+                    ui,
                     t("settings.auto_fetch"),
                     t("settings.auto_fetch_hint"),
                     &mut s.auto_fetch,

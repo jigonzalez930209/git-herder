@@ -1,0 +1,163 @@
+//! Row geometry of the graph: a commit with more ref badges than fit next to its summary
+//! wraps them onto extra lines (the row grows taller) instead of widening the pane.
+use crisol::egui::{Color32, Ui};
+use git_core::{Commit, RefLabel};
+
+use crate::ui::style::{BADGE_H, BadgeKind};
+
+use super::ROW_H;
+
+/// Height of each extra badge line.
+pub(super) const LINE_H: f32 = BADGE_H + 4.0;
+/// Gap between badges on a line.
+pub(super) const BADGE_GAP: f32 = 4.0;
+/// The summary keeps at least this much room next to the badges.
+const MIN_SUMMARY: f32 = 120.0;
+
+pub(super) struct RefBadge<'a> {
+    pub icon: &'static str,
+    pub text: &'a str,
+    pub color: Color32,
+    pub kind: BadgeKind,
+}
+
+/// Ref badges of a commit: icon + name, colour never the only signal.
+pub(super) fn ref_badges(c: &Commit, hide_tags: bool, hide_remotes: bool) -> Vec<RefBadge<'_>> {
+    let b = |icon, text, color, kind| RefBadge {
+        icon,
+        text,
+        color,
+        kind,
+    };
+    c.refs
+        .iter()
+        .filter_map(|r| match r {
+            RefLabel::HeadBranch(n) => Some(b(
+                "git-branch",
+                n.as_str(),
+                Color32::from_rgb(46, 160, 67),
+                BadgeKind::Solid,
+            )),
+            RefLabel::Head => Some(b(
+                "crosshair",
+                "HEAD",
+                Color32::from_rgb(207, 34, 46),
+                BadgeKind::Solid,
+            )),
+            RefLabel::Local(n) => Some(b(
+                "git-branch",
+                n.as_str(),
+                Color32::from_rgb(9, 105, 218),
+                BadgeKind::Soft,
+            )),
+            RefLabel::Remote(n) if !hide_remotes => Some(b(
+                "cloud",
+                n.as_str(),
+                Color32::from_rgb(110, 119, 129),
+                BadgeKind::Outline,
+            )),
+            RefLabel::Tag(n) if !hide_tags => Some(b(
+                "tag",
+                n.as_str(),
+                Color32::from_rgb(191, 135, 0),
+                BadgeKind::Soft,
+            )),
+            RefLabel::Stash => Some(b(
+                "archive",
+                "stash",
+                Color32::from_rgb(110, 119, 129),
+                BadgeKind::Outline,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Splits badges of the given widths into lines no wider than `budget` (a badge wider
+/// than the budget gets a line of its own and is clipped). Returns the number of badges
+/// on each line and the widest line.
+pub(super) fn wrap(widths: &[f32], budget: f32) -> (Vec<usize>, f32) {
+    let mut lines: Vec<usize> = Vec::new();
+    let (mut line_w, mut widest) = (0.0_f32, 0.0_f32);
+    for &w in widths {
+        match lines.last_mut() {
+            Some(n) if line_w + BADGE_GAP + w <= budget => {
+                *n += 1;
+                line_w += BADGE_GAP + w;
+            }
+            _ => {
+                lines.push(1);
+                line_w = w;
+            }
+        }
+        widest = widest.max(line_w.min(budget));
+    }
+    (lines, widest)
+}
+
+/// Room for the badges of a row whose text area is `text_w` wide with `cols` taken by
+/// the right-hand columns.
+pub(super) fn budget(text_w: f32, cols: f32) -> f32 {
+    (text_w - cols - MIN_SUMMARY).max(60.0)
+}
+
+pub(super) fn row_height(lines: usize) -> f32 {
+    ROW_H + lines.saturating_sub(1) as f32 * LINE_H
+}
+
+/// Widths of each badge of `c`, as drawn.
+pub(super) fn widths(ui: &Ui, badges: &[RefBadge<'_>]) -> Vec<f32> {
+    badges
+        .iter()
+        .map(|b| crate::ui::style::badge_width(ui, true, b.text))
+        .collect()
+}
+
+/// Top of each row (plus the total height at the end) for `heights`.
+pub(super) fn offsets(heights: impl Iterator<Item = f32>) -> Vec<f32> {
+    let mut out = vec![0.0];
+    let mut y = 0.0;
+    for h in heights {
+        y += h;
+        out.push(y);
+    }
+    out
+}
+
+/// Row under the vertical position `y` (clamped to the last row).
+pub(super) fn row_at(offsets: &[f32], y: f32) -> usize {
+    offsets[1..]
+        .partition_point(|&end| end <= y)
+        .min(offsets.len().saturating_sub(2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn badges_wrap_to_the_budget() {
+        let (lines, widest) = wrap(&[50.0, 50.0, 50.0], 110.0);
+        assert_eq!(lines, vec![2, 1]);
+        assert_eq!(widest, 104.0);
+        assert_eq!(wrap(&[50.0, 50.0], 200.0).0, vec![2]);
+        // A badge wider than the budget is alone on its line and does not widen the block.
+        let (lines, widest) = wrap(&[300.0, 20.0], 100.0);
+        assert_eq!(lines, vec![1, 1]);
+        assert_eq!(widest, 100.0);
+        assert!(wrap(&[], 100.0).0.is_empty());
+    }
+
+    #[test]
+    fn offsets_and_row_lookup() {
+        let off = offsets([26.0, 48.0, 26.0].into_iter());
+        assert_eq!(off, vec![0.0, 26.0, 74.0, 100.0]);
+        assert_eq!(row_at(&off, 0.0), 0);
+        assert_eq!(row_at(&off, 25.9), 0);
+        assert_eq!(row_at(&off, 26.0), 1);
+        assert_eq!(row_at(&off, 99.0), 2);
+        assert_eq!(row_at(&off, 500.0), 2);
+        assert_eq!(row_height(1), ROW_H);
+        assert_eq!(row_height(3), ROW_H + 2.0 * LINE_H);
+    }
+}

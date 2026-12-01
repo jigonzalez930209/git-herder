@@ -5,3 +5,6 @@ target/
 *.new.png
 *.diff.png
 *.old.png
+docs/site/node_modules/
+docs/site/.vitepress/cache/
+docs/site/.vitepress/dist/

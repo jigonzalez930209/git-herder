@@ -417,9 +417,16 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             }
         }
     }
-    let queue = match snap.running.first() {
+    // Only tasks that have run for a while are shown: the many short ones (status,
+    // refs) would otherwise flash in the bar on whichever frame happens to be drawn
+    // (frames follow input, so it looked as if moving the mouse changed the state).
+    let long = snap
+        .running
+        .iter()
+        .find(|r| r.3 >= std::time::Duration::from_millis(400));
+    let queue = match long {
         None if snap.paused => tf("status.queue_paused", &[&snap.total_pending()]),
-        None => tf("status.queue_idle", &[&snap.total_pending()]),
+        None => t("status.queue_idle").to_owned(),
         Some((task, p, label, _)) => {
             let busy = tf("status.queue_busy", &[&p.label(), label, &snap.total_pending()]);
             match snap.progress.iter().find(|(t, _)| t == task) {

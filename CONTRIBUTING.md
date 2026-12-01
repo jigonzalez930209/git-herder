@@ -55,12 +55,27 @@ scripts/trim-target.sh            # reclaim disk from build artifacts
 | `app-desktop/tests/visual.rs` (ignored) | Visual regression: every screen, dialog, repository state, theme, high contrast, zoom, Spanish and the minimum size, compared with per-OS baselines in `tests/snapshots/visual/<os>/`. See [Visual testing](#visual-testing). |
 | Benches | `cargo bench -p git-graph` (layout), `cargo bench -p git-herder --bench ui` (frame time). |
 
+CI runs one job per OS (`linux`, `windows`, `macos`) that builds once and runs, in
+sequence, tests, visual regression, the performance gates and the large-repository gate.
+OS-independent checks run in parallel Ubuntu jobs: `lint` (file size, fmt, clippy,
+cargo-deny), `MSRV 1.95` and, on pushes, `benchmarks`. A failing stage does not stop the
+next ones; each job's summary lists its stages as ok or failed, and the job fails if any
+stage failed.
+
+## Documentation
+
+The documentation site (<https://jigonzalez930209.github.io/git-herder/>) is built with
+VitePress from `docs/site` and published by the *Docs* workflow on every push to `main`
+that touches it, `CHANGELOG.md` or this file. A change that adds or alters something
+visible in the app updates the matching page in the same pull request. Preview locally
+with `cd docs/site && npm ci && npm run dev`; `npm run build` fails on dead links.
+
 ## Visual testing
 
 Three layers check that the app looks right on every platform:
 
-1. **Visual regression** (`tests/visual.rs`, CI job *Visual regression* on Linux, Windows
-   and macOS). Scenes render with the real renderer and are compared pixel by pixel with
+1. **Visual regression** (`tests/visual.rs`, stage *Visual regression* of the CI job of
+   each OS: Linux, Windows and macOS). Scenes render with the real renderer and are compared pixel by pixel with
    the baselines of the current OS. Names, paths, dates, durations and versions are fixed
    (`TestRepo::named`, `freeze_clock`, `freeze_versions`), so runs are reproducible.
    ```
