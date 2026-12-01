@@ -212,8 +212,12 @@ impl Git {
                 .env("GCM_INTERACTIVE", "never")
                 .env("GIT_ASKPASS", "")
                 .env("SSH_ASKPASS", "");
-            if std::env::var_os("GIT_SSH_COMMAND").is_none() && std::env::var_os("GIT_SSH").is_none() {
-                c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=20");
+            if cmd.kind == CommandKind::Network
+                && std::env::var_os("GIT_SSH_COMMAND").is_none()
+                && std::env::var_os("GIT_SSH").is_none()
+                && let Some(ssh) = batch_ssh_command(self.configured_ssh_command(cmd).as_deref())
+            {
+                c.env("GIT_SSH_COMMAND", ssh);
             }
             // An editor must never block a background command.
             c.env("GIT_EDITOR", "true").env("GIT_SEQUENCE_EDITOR", "true");
@@ -244,6 +248,25 @@ impl Git {
     }
 
     /// Run a command and fail on a non-zero exit code.
+    /// The user's `core.sshCommand` as Git would see it for `cmd` (same `-c` overrides).
+    fn configured_ssh_command(&self, cmd: &GitCommand) -> Option<String> {
+        let mut c = Command::new(&self.binary.path);
+        c.current_dir(&cmd.cwd);
+        for (k, v) in &cmd.config {
+            c.arg("-c").arg(format!("{k}={v}"));
+        }
+        c.args(["config", "--get", "core.sshCommand"])
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        for (k, v) in &cmd.env {
+            c.env(k, v);
+        }
+        let out = c.output().ok()?;
+        let v = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.success() && !v.is_empty()).then_some(v)
+    }
+
     pub fn run(&self, cmd: &GitCommand, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         let out = self.run_unchecked(cmd, cancel)?;
         if out.code != 0 {
@@ -425,5 +448,49 @@ mod tests {
             git.run(&GitCommand::read(&dir).arg("--version"), &cancelled),
             Err(GitError::Cancelled)
         ));
+    }
+}
+
+/// `GIT_SSH_COMMAND` for a background network command: never prompt, never hang.
+/// GIT_SSH_COMMAND overrides `core.sshCommand`, so the user's own ssh command (a key,
+/// a port, a proxy) is kept and only made non-interactive. A command that is not `ssh`
+/// (a wrapper, plink) is left to the user's config (None).
+pub fn batch_ssh_command(configured: Option<&str>) -> Option<String> {
+    const BATCH: &str = "-o BatchMode=yes -o ConnectTimeout=20";
+    match configured.map(str::trim).filter(|c| !c.is_empty()) {
+        None => Some(format!("ssh {BATCH}")),
+        Some(c) => {
+            let prog = c.split_whitespace().next().unwrap_or_default();
+            let name = prog
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(prog)
+                .to_ascii_lowercase();
+            (name == "ssh" || name == "ssh.exe").then(|| format!("{c} {BATCH}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod ssh_tests {
+    use super::batch_ssh_command as b;
+
+    #[test]
+    fn keeps_the_users_ssh_command() {
+        assert_eq!(b(None).unwrap(), "ssh -o BatchMode=yes -o ConnectTimeout=20");
+        assert_eq!(
+            b(Some("ssh -i ~/.ssh/work -p 2222")).unwrap(),
+            "ssh -i ~/.ssh/work -p 2222 -o BatchMode=yes -o ConnectTimeout=20"
+        );
+        assert!(
+            b(Some("/usr/bin/ssh -F cfg"))
+                .unwrap()
+                .starts_with("/usr/bin/ssh -F cfg")
+        );
+        assert_eq!(
+            b(Some("plink -batch")),
+            None,
+            "a wrapper is left to the user's config"
+        );
     }
 }
