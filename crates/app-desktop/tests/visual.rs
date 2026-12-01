@@ -289,6 +289,25 @@ fn repository_states() {
         send(&mut h, Cmd::AddPath(b.repo.path().to_path_buf()));
         settle(&mut h);
     }
+    // The dashboard's size column comes from each repository's analytics, computed in
+    // the background: wait for all of them so no row shows "—" by chance.
+    let ids: Vec<_> = h.state().store.data.projects.iter().map(|p| p.id).collect();
+    for id in &ids {
+        send(&mut h, Cmd::Analytics(*id, false));
+    }
+    let start = Instant::now();
+    while ids.iter().any(|id| {
+        h.state()
+            .views
+            .get(id)
+            .is_none_or(|v| v.analytics.is_none() && v.analytics_error.is_none())
+    }) {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "analytics did not finish"
+        );
+        settle(&mut h);
+    }
     send(&mut h, Cmd::OpenDashboard);
     shot(&mut h, &mut results, "state-sidebar-dashboard");
     for (s, b) in &built {
