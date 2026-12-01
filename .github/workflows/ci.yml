@@ -24,6 +24,7 @@ jobs:
   # One job per OS: one checkout, one toolchain, one cache, and every stage runs in
   # sequence on the same build. A failing stage does not stop the others; the last step
   # writes a table with the result of each stage and fails the job if any stage failed.
+  # OS-independent checks (lint, MSRV, benchmarks) run in parallel Ubuntu jobs below.
   check:
     name: ${{ matrix.name }}
     strategy:
@@ -39,44 +40,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.99.1"
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: System packages (GTK, software Vulkan for wgpu)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev mesa-vulkan-drivers
       - name: Git version
         run: git --version
-
-      # ---- Linux only: static checks (same result on every OS) ----
-      - id: file_size
-        name: File size limit
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: scripts/check-file-size.sh
-      - id: fmt
-        name: rustfmt
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: cargo fmt --all --check
-      - id: clippy
-        name: clippy
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - id: deny
-        name: cargo-deny
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          rust-version: "1.99.1"
-      - id: msrv
-        name: MSRV 1.95
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: |
-          rustup toolchain install 1.95 --profile minimal
-          cargo +1.95 check --workspace --all-targets
 
       # ---- Every OS ----
       - id: test
@@ -112,44 +81,15 @@ jobs:
         continue-on-error: true
         run: cargo test --release -p git-herder --test large -- --ignored --nocapture
 
-      # ---- Linux, pushes only: benchmarks (release build already in the cache) ----
-      - id: bench
-        name: Benchmarks
-        if: runner.os == 'Linux' && github.event_name == 'push'
-        continue-on-error: true
-        shell: bash
-        env:
-          # Fresh results every run (the Rust cache must not restore half a baseline).
-          CRITERION_HOME: ${{ runner.temp }}/criterion
-          GH_BENCH_COMMITS: "20000"
-        run: |
-          set -o pipefail
-          cargo bench -p git-graph --bench layout -- --noplot | tee bench-graph.txt
-          cargo bench -p git-herder --bench ui -- --noplot | tee bench-ui.txt
-      - uses: actions/upload-artifact@v7
-        if: steps.bench.outcome != 'skipped' && always()
-        with:
-          name: benchmarks-${{ github.sha }}
-          path: |
-            bench-*.txt
-            ${{ runner.temp }}/criterion/**/estimates.json
-          retention-days: 90
-
       - name: Summary
         if: always()
         shell: bash
         env:
           RESULTS: |
-            File size limit=${{ steps.file_size.outcome }}
-            rustfmt=${{ steps.fmt.outcome }}
-            clippy=${{ steps.clippy.outcome }}
-            cargo-deny=${{ steps.deny.outcome }}
-            MSRV 1.95=${{ steps.msrv.outcome }}
             Tests=${{ steps.test.outcome }}
             Visual regression=${{ steps.visual.outcome }}
             Performance gates=${{ steps.perf.outcome }}
             Large repository=${{ steps.large.outcome }}
-            Benchmarks=${{ steps.bench.outcome }}
         run: |
           failed=0
           errors=()
@@ -170,6 +110,110 @@ jobs:
           for e in "${errors[@]}"; do echo "::error title=${{ matrix.name }}::$e"; done
           cat "$GITHUB_STEP_SUMMARY"
           exit $failed
+
+  # Static checks, identical on every OS: one Ubuntu job, same per-stage summary.
+  lint:
+    name: lint (file size · fmt · clippy · deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - id: file_size
+        name: File size limit
+        continue-on-error: true
+        run: scripts/check-file-size.sh
+      - id: fmt
+        name: rustfmt
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - id: clippy
+        name: clippy
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - id: deny
+        name: cargo-deny
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          rust-version: "1.99.1"
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          RESULTS: |
+            File size limit=${{ steps.file_size.outcome }}
+            rustfmt=${{ steps.fmt.outcome }}
+            clippy=${{ steps.clippy.outcome }}
+            cargo-deny=${{ steps.deny.outcome }}
+        run: |
+          failed=0
+          errors=()
+          {
+            echo "### lint"
+            echo
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            while IFS='=' read -r stage outcome; do
+              [[ -z "$stage" || -z "$outcome" || "$outcome" == skipped ]] && continue
+              case "$outcome" in
+                success) mark="✅ ok" ;;
+                *) mark="❌ $outcome"; failed=1; errors+=("$stage: $outcome") ;;
+              esac
+              echo "| $stage | $mark |"
+            done <<< "$RESULTS"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for e in "${errors[@]}"; do echo "::error title=lint::$e"; done
+          cat "$GITHUB_STEP_SUMMARY"
+          exit $failed
+
+  msrv:
+    name: MSRV 1.95
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95"
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - run: cargo +1.95 check --workspace --all-targets
+
+  bench:
+    name: benchmarks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev
+      - name: Graph layout and workbench frame
+        shell: bash
+        env:
+          # Fresh results every run (the Rust cache must not restore half a baseline).
+          CRITERION_HOME: ${{ runner.temp }}/criterion
+          GH_BENCH_COMMITS: "20000"
+        run: |
+          set -o pipefail
+          cargo bench -p git-graph --bench layout -- --noplot | tee bench-graph.txt
+          cargo bench -p git-herder --bench ui -- --noplot | tee bench-ui.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: |
+            bench-*.txt
+            ${{ runner.temp }}/criterion/**/estimates.json
+          retention-days: 90
 
   visual-report:
     name: Visual review report
