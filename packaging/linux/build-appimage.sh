@@ -24,8 +24,14 @@ here=$(dirname "$(readlink -f "$0")")
 exec "$here/usr/bin/git-herder" "$@"
 RUN
 chmod +x "$app/AppRun"
+# Both downloads retry on any error (GitHub's download servers fail transiently, e.g.
+# status 618); appimagetool would fetch the runtime itself, once, without retrying.
+fetch() {
+  curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$2" "$1"
+}
 tool=$work/appimagetool
-curl -fsSL --retry 5 -o "$tool" \
-  https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+runtime=$work/runtime-x86_64
+fetch https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage "$tool"
+fetch https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 "$runtime"
 chmod +x "$tool"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$out"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream --runtime-file "$runtime" "$app" "$out"
