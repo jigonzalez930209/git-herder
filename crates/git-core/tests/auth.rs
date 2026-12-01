@@ -253,7 +253,7 @@ fn ssh_without_a_usable_key_fails_fast() {
 /// Basic-auth HTTP front for `git http-backend` (CGI), user `u`, password `p`.
 const HTTP_SERVER: &str = r#"
 import base64, http.server, os, subprocess, sys
-root, port = sys.argv[1], int(sys.argv[2])
+root = sys.argv[1]
 want = "Basic " + base64.b64encode(b"u:p").decode()
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -289,7 +289,9 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
     do_GET = do_POST = handle_any
-http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+print(srv.server_address[1], flush=True)  # the port actually bound, no race
+srv.serve_forever()
 "#;
 
 fn http_server(bare: &Path) -> Option<(Server, String)> {
@@ -299,14 +301,21 @@ fn http_server(bare: &Path) -> Option<(Server, String)> {
     let dir = tempfile::tempdir().unwrap().keep();
     let script = dir.join("server.py");
     std::fs::write(&script, HTTP_SERVER).unwrap();
-    let port = free_port();
     let parent = bare.parent().unwrap();
-    let child = Command::new("python3")
+    let mut child = Command::new("python3")
         .arg(&script)
         .arg(parent)
-        .arg(port.to_string())
+        .stdout(Stdio::piped())
         .spawn()
         .ok()?;
+    // The server binds port 0 and prints the port it got: nothing can take it meanwhile.
+    let mut line = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(child.stdout.take().unwrap()),
+        &mut line,
+    )
+    .unwrap();
+    let port: u16 = line.trim().parse().expect("server port");
     let server = Server(child);
     wait_port(port);
     let name = bare.file_name().unwrap().to_string_lossy();
