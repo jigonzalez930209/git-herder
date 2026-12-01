@@ -215,7 +215,7 @@ impl App {
             }
             Cmd::LoadImages(id, key, file) => {
                 if let Some(path) = self.path_of(id) {
-                    self.view(id).images_loading = Some(file.clone());
+                    self.view(id).images_loading.insert((key.clone(), file.clone()));
                     self.engine.load_images(id, &path, key, file);
                 }
             }
