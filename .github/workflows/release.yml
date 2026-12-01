@@ -154,6 +154,9 @@ jobs:
   windows:
     name: Windows (.exe, .msi)
     runs-on: windows-latest
+    env:
+      # Code signing turns on when the certificate secrets exist (see docs/signing.md).
+      SIGN: ${{ secrets.WINDOWS_CERT_PFX != '' && 'true' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -170,6 +173,18 @@ jobs:
         run: cargo test --workspace -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
+      - name: Sign the executable
+        shell: pwsh
+        env:
+          CERT: ${{ secrets.WINDOWS_CERT_PFX }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGN) { "::notice::Windows code signing skipped: no WINDOWS_CERT_PFX secret"; exit 0 }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:CERT))
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 target\release\git-herder.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package
         shell: pwsh
         run: |
@@ -186,6 +201,19 @@ jobs:
             -o "dist/git-herder-$env:TAG-windows-x86_64.msi"
           # WiX debug symbols are not a release artifact.
           Remove-Item dist/*.wixpdb -ErrorAction SilentlyContinue
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        shell: pwsh
+        env:
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Resolve-Path dist/*.msi).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($f in Get-ChildItem dist/*.exe, dist/*.msi) {
+            & $env:SIGNTOOL verify /pa /v $f.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signature does not verify: $($f.Name)" }
+          }
+          Remove-Item "$env:RUNNER_TEMP\cert.pfx"
       - name: Install test (.msi)
         shell: pwsh
         run: |
@@ -265,6 +293,8 @@ jobs:
     name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
     env:
+      # Developer ID signing and notarization turn on when the secrets exist (docs/signing.md).
+      SIGN: ${{ secrets.MACOS_CERT_P12 != '' && 'true' || '' }}
       SMOKE_SHOT_DIR: ${{ github.workspace }}/native-shots
     steps:
       - uses: actions/checkout@v7
@@ -289,20 +319,65 @@ jobs:
             target/aarch64-apple-darwin/release/git-herder \
             target/x86_64-apple-darwin/release/git-herder
           lipo -info git-herder-universal
+      - name: Signing keychain
+        if: env.SIGN == 'true'
+        env:
+          CERT: ${{ secrets.MACOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          pw=$(uuidgen)
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$kc" | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
+          test -n "$identity" || { echo "no Developer ID Application identity in the certificate"; exit 1; }
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
       - name: Package
         run: |
           cargo install --locked cargo-bundle
           cargo bundle --release -p git-herder
           app="target/release/bundle/osx/Git Herder.app"
           cp git-herder-universal "$app/Contents/MacOS/git-herder"
-          # Ad-hoc signature, so the copied universal binary still launches on Apple Silicon.
-          codesign --force --deep --sign - "$app"
+          if [ "$SIGN" = true ]; then
+            # Developer ID, hardened runtime and a secure timestamp: required for notarization.
+            codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$app"
+          else
+            echo "::notice::macOS signing skipped: no MACOS_CERT_P12 secret (ad-hoc signature)"
+            # Ad-hoc signature, so the copied universal binary still launches on Apple Silicon.
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict "$app"
           mkdir -p dmgroot dist
           cp -R "$app" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "Git Herder" -srcfolder dmgroot -ov -format UDZO \
-            "dist/git-herder-$TAG-macos-universal.dmg"
-          tar -C target/release/bundle/osx -czf "dist/git-herder-$TAG-macos-universal.tar.gz" "Git Herder.app"
+          dmg="dist/git-herder-$TAG-macos-universal.dmg"
+          hdiutil create -volname "Git Herder" -srcfolder dmgroot -ov -format UDZO "$dmg"
+          if [ "$SIGN" = true ]; then
+            codesign --force --timestamp --sign "$IDENTITY" "$dmg"
+          fi
+      - name: Notarize
+        if: env.SIGN == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          dmg="dist/git-herder-$TAG-macos-universal.dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait --timeout 30m
+          # Staple the tickets so Gatekeeper accepts the app offline.
+          xcrun stapler staple "$dmg"
+          xcrun stapler staple "target/release/bundle/osx/Git Herder.app"
+          spctl --assess --type open --context context:primary-signature -vv "$dmg"
+          spctl --assess --type execute -vv "target/release/bundle/osx/Git Herder.app"
+      - name: Portable archive
+        run: tar -C target/release/bundle/osx -czf "dist/git-herder-$TAG-macos-universal.tar.gz" "Git Herder.app"
       - name: Install test (.dmg)
         run: |
           mnt=$(mktemp -d)

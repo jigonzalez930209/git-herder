@@ -521,7 +521,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Crash handler + session restore after crash
 - [x] Security review: command construction, untrusted repo config, `cargo audit`/`cargo deny` clean *(rc.3 audit: untrusted repositories run Git with their executable config neutralised; reveal/open never runs repository files; private single-instance socket; command transports refused; see `tests/security.rs`, `git-core/tests/untrusted.rs`)*
 - [x] Cross-platform CI (Linux, Windows, macOS) + benchmark regression tracking
-- [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums *(all built, install-tested and checksummed in CI since rc.2; code signing and notarization need the publisher's certificates)*
+- [ ] Packages: `.AppImage`/`.deb`/`.rpm`, `.msi`/`.exe`, signed + notarized `.dmg`/`.app`, checksums *(all built, install-tested and checksummed in CI since rc.2; signing and notarization are in the Release workflow and turn on with the publisher's certificates as secrets — `docs/signing.md`)*
 - [x] Opt-in update check (off by default)
 - [x] User documentation (install, shortcuts, scheduler, undo/recovery, auth troubleshooting)
 - [x] Contributor documentation (architecture, tests, release process)
