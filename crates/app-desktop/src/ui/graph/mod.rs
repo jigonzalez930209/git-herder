@@ -2,8 +2,10 @@
 //! lanes from `git-graph`, Bézier merges, ref badges, toolbar, keyboard navigation and
 //! a full context menu.
 mod menu;
+mod rows;
+mod sync;
 use crisol::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Ui, epaint::CubicBezierShape};
-use git_core::{Commit, MergeMode, RefLabel, ResetMode};
+use git_core::{Commit, MergeMode, PullStrategy, RefLabel, ResetMode};
 #[allow(unused_imports)]
 pub use menu::*;
 use repo_store::ProjectId;
@@ -47,76 +49,17 @@ fn segment(painter: &egui::Painter, a: Pos2, b: Pos2, color: Color32) {
     }
 }
 
-/// Ref badges of a commit: icon + name, colour never the only signal.
-fn ref_badges(ui: &mut Ui, c: &Commit, hide_tags: bool, hide_remotes: bool) {
-    use crate::ui::style::{BadgeKind, badge};
-    ui.spacing_mut().item_spacing.x = 4.0;
-    for r in &c.refs {
-        match r {
-            RefLabel::HeadBranch(n) => {
-                badge(
-                    ui,
-                    Some("git-branch"),
-                    n,
-                    Color32::from_rgb(46, 160, 67),
-                    BadgeKind::Solid,
-                );
-            }
-            RefLabel::Head => {
-                badge(
-                    ui,
-                    Some("crosshair"),
-                    "HEAD",
-                    Color32::from_rgb(207, 34, 46),
-                    BadgeKind::Solid,
-                );
-            }
-            RefLabel::Local(n) => {
-                badge(
-                    ui,
-                    Some("git-branch"),
-                    n,
-                    Color32::from_rgb(9, 105, 218),
-                    BadgeKind::Soft,
-                );
-            }
-            RefLabel::Remote(n) if !hide_remotes => {
-                badge(
-                    ui,
-                    Some("cloud"),
-                    n,
-                    Color32::from_rgb(110, 119, 129),
-                    BadgeKind::Outline,
-                );
-            }
-            RefLabel::Tag(n) if !hide_tags => {
-                badge(
-                    ui,
-                    Some("tag"),
-                    n,
-                    Color32::from_rgb(191, 135, 0),
-                    BadgeKind::Soft,
-                );
-            }
-            RefLabel::Stash => {
-                badge(
-                    ui,
-                    Some("archive"),
-                    "stash",
-                    Color32::from_rgb(110, 119, 129),
-                    BadgeKind::Outline,
-                );
-            }
-            _ => {}
-        }
-    }
-    ui.spacing_mut().item_spacing.x = crate::ui::style::ITEM_X;
-}
-
-fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmds: &mut Vec<Cmd>) {
+fn toolbar(
+    v: &mut RepoView,
+    ui: &mut Ui,
+    id: ProjectId,
+    focus_search: bool,
+    pull: PullStrategy,
+    cmds: &mut Vec<Cmd>,
+) {
     // Wraps on a narrow pane instead of widening it.
     ui.horizontal_wrapped(|ui| {
-        let search_w = (ui.available_width() - 300.0).clamp(90.0, 170.0);
+        let search_w = (ui.available_width() - 400.0).clamp(90.0, 170.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
                 .hint_text(t("graph.search"))
@@ -198,6 +141,7 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
         if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
             cmds.push(Cmd::Refresh(id));
         }
+        sync::sync_buttons(ui, v, id, pull, cmds);
         if let Some(cmp) = &v.compare {
             ui.label(RichText::new(tf("graph.comparing", &[&&cmp[..cmp.len().min(7)]])).small());
         }
@@ -212,8 +156,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let focus_search = std::mem::take(&mut app.search_focus);
     let dark = ui.visuals().dark_mode;
     let now = crate::app::now_secs();
+    let pull = app.pull_strategy(id);
     let v = app.view(id);
-    crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, &mut cmds));
+    crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, pull, &mut cmds));
     ui.separator();
     if let Some(e) = &v.log_error {
         ui.colored_label(ui.visuals().error_fg_color, e);
@@ -261,32 +206,62 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
 
     let graph_w = (v.layout.max_width().max(1) as f32 * LANE_W + crate::ui::style::PANEL_X as f32 + 16.0)
         .min(ui.available_width() * 0.4);
-    let mut area = egui::ScrollArea::vertical()
-        .id_salt(("graph-scroll", id))
-        .auto_shrink(false);
-    if let Some(r) = v.scroll_to_row.take() {
-        area = area.vertical_scroll_offset((r as f32 * ROW_H - ui.available_height() / 2.0).max(0.0));
-    }
     let hide_tags = v.prefs.hide_tags;
     let hide_remotes = v.prefs.hide_remotes;
     // Narrow pane: drop the author, then the hash column (as if hidden by hand), so the
     // rows never grow wider than the pane and push the right column off-screen.
-    let avail = ui.available_width() - graph_w;
+    let row_w = ui.available_width() - ui.spacing().scroll.allocated_width();
+    let avail = row_w - graph_w;
     let (hide_hash, hide_author, hide_date) = (
         v.prefs.hide_hash || avail < NARROW_HASH,
         v.prefs.hide_author || avail < NARROW_AUTHOR,
         v.prefs.hide_date,
     );
-    // No gap between rows, or the lane lines are drawn in dashes.
-    let spacing_y = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-    let out = area.show_rows(ui, ROW_H, n, |ui, range| {
-        let mut last = range.start;
-        for row in range.clone() {
+    let shown = [
+        (!hide_hash, COL_HASH),
+        (!hide_author, COL_AUTHOR),
+        (!hide_date, COL_DATE),
+    ];
+    let cols: f32 = shown.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>() + 4.0;
+    let text_w = (avail - 4.0).max(0.0);
+    let budget = rows::budget(text_w, cols);
+    // Badge lines of every row with refs: rows grow taller instead of wider.
+    let lines: Vec<(Vec<usize>, f32)> = v
+        .rows
+        .iter()
+        .map(|r| match r.commit.and_then(|i| v.commits.get(i)) {
+            Some(c) if !c.refs.is_empty() => {
+                let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                rows::wrap(&rows::widths(ui, &badges), budget)
+            }
+            _ => (Vec::new(), 0.0),
+        })
+        .collect();
+    let offsets = rows::offsets(lines.iter().map(|l| rows::row_height(l.0.len())));
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(("graph-scroll", id))
+        .auto_shrink(false);
+    if let Some(r) = v.scroll_to_row.take() {
+        let mid = offsets[r.min(n - 1)] + ROW_H / 2.0;
+        area = area.vertical_scroll_offset((mid - ui.available_height() / 2.0).max(0.0));
+    }
+    let out = area.show_viewport(ui, |ui, viewport| {
+        ui.set_height(offsets[n]);
+        let origin = ui.max_rect().min;
+        let first = rows::row_at(&offsets, viewport.min.y);
+        let mut last = first;
+        for row in first..n {
+            if offsets[row] >= viewport.max.y {
+                break;
+            }
             last = row;
             let GraphRow { id: oid, commit, .. } = v.rows[row].clone();
             let layout = &v.layout.rows()[row];
-            let (rect, resp) =
-                ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), Sense::click());
+            let rect = egui::Rect::from_min_size(
+                origin + egui::vec2(0.0, offsets[row]),
+                egui::vec2(row_w, offsets[row + 1] - offsets[row]),
+            );
+            let resp = ui.interact(rect, ui.scope_id().with(("graph-row", &oid)), Sense::click());
             let selected = v.selected.as_deref() == Some(oid.as_str());
             // Painted rows are invisible to screen readers: describe the commit.
             let a11y = match commit.and_then(|i| v.commits.get(i)) {
@@ -321,10 +296,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 ui.painter()
                     .rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill);
             }
-            // Lanes.
+            // Lanes: the dot sits on the first line; a taller row stretches its edges.
             let left = rect.left();
-            let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
-            let painter = ui.painter_at(egui::Rect::from_min_size(rect.min, egui::vec2(graph_w, ROW_H)));
+            let (top, mid, bot) = (rect.top(), rect.top() + ROW_H / 2.0, rect.bottom());
+            let painter = ui.painter_at(egui::Rect::from_min_size(
+                rect.min,
+                egui::vec2(graph_w, rect.height()),
+            ));
             for e in &layout.top {
                 segment(
                     &painter,
@@ -351,66 +329,76 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             } else {
                 painter.circle_filled(center, DOT_R, nc);
             }
-            // Text columns.
-            let text_rect = egui::Rect::from_min_max(egui::pos2(left + graph_w + 4.0, top), rect.max);
+            // Text columns, in child UIs that never resize the scroll content.
+            let text_left = left + graph_w + 4.0;
+            let clip =
+                egui::Rect::from_min_max(egui::pos2(text_left, top), rect.max).intersect(ui.clip_rect());
             let alpha = if matches { 1.0 } else { 0.35 };
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(text_rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                |ui| {
-                    ui.set_clip_rect(text_rect.intersect(ui.clip_rect()));
-                    // Selectable labels would sit on top of the row and take its clicks
-                    // (I-beam cursor, nothing happens): the whole row is the click target.
-                    ui.style_mut().interaction.selectable_labels = false;
-                    ui.multiply_opacity(alpha);
-                    match commit.and_then(|i| v.commits.get(i)) {
-                        None => {
-                            let s = v.status.as_ref();
-                            let n = s.map(|s| s.entries.len()).unwrap_or(0);
-                            ui.label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
-                        }
-                        Some(c) => {
-                            if !c.refs.is_empty() {
-                                ref_badges(ui, c, hide_tags, hide_remotes);
-                            }
-                            // Fixed right columns; the summary takes what is left.
-                            let shown = [
-                                (!hide_hash, COL_HASH),
-                                (!hide_author, COL_AUTHOR),
-                                (!hide_date, COL_DATE),
-                            ];
-                            let cols: f32 =
-                                shown.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>() + 4.0;
-                            let summary_w = (ui.available_width() - cols).max(40.0);
-                            crate::ui::style::cell(ui, summary_w, RichText::new(&c.summary));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.spacing_mut().item_spacing.x = 12.0;
-                                ui.add_space(4.0);
-                                let weak = ui.visuals().weak_text_color();
-                                let date = crate::ui::relative_time(c.author_time, now);
-                                if !hide_date {
-                                    crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
-                                }
-                                if !hide_author {
-                                    crate::ui::style::cell(
-                                        ui,
-                                        COL_AUTHOR,
-                                        RichText::new(&c.author_name).color(weak),
-                                    );
-                                }
-                                if !hide_hash {
-                                    crate::ui::style::cell(
-                                        ui,
-                                        COL_HASH,
-                                        RichText::new(c.short()).monospace().color(weak),
-                                    );
-                                }
-                            });
+            let child = |ui: &mut Ui, r: egui::Rect| {
+                let mut c = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(r)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                );
+                c.set_clip_rect(clip);
+                // Selectable labels would sit on top of the row and take its clicks
+                // (I-beam cursor, nothing happens): the whole row is the click target.
+                c.style_mut().interaction.selectable_labels = false;
+                c.multiply_opacity(alpha);
+                c
+            };
+            let line = |x: f32, y: f32| {
+                egui::Rect::from_min_max(egui::pos2(x, y), egui::pos2(rect.right(), y + ROW_H))
+            };
+            match commit.and_then(|i| v.commits.get(i)) {
+                None => {
+                    let s = v.status.as_ref();
+                    let n = s.map(|s| s.entries.len()).unwrap_or(0);
+                    child(ui, line(text_left, top))
+                        .label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
+                }
+                Some(c) => {
+                    let (per_line, block_w) = &lines[row];
+                    let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                    let mut it = badges.iter();
+                    for (i, count) in per_line.iter().enumerate() {
+                        let y = top + i as f32 * rows::LINE_H;
+                        let mut bu = child(ui, line(text_left, y));
+                        bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
+                        for b in it.by_ref().take(*count) {
+                            crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
                         }
                     }
-                },
-            );
+                    let x = if per_line.is_empty() {
+                        text_left
+                    } else {
+                        text_left + block_w + 8.0
+                    };
+                    let mut tu = child(ui, line(x, top));
+                    // Fixed right columns; the summary takes what is left.
+                    let summary_w = (tu.available_width() - cols).max(40.0);
+                    crate::ui::style::cell(&mut tu, summary_w, RichText::new(&c.summary));
+                    tu.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.add_space(4.0);
+                        let weak = ui.visuals().weak_text_color();
+                        let date = crate::ui::relative_time(c.author_time, now);
+                        if !hide_date {
+                            crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
+                        }
+                        if !hide_author {
+                            crate::ui::style::cell(ui, COL_AUTHOR, RichText::new(&c.author_name).color(weak));
+                        }
+                        if !hide_hash {
+                            crate::ui::style::cell(
+                                ui,
+                                COL_HASH,
+                                RichText::new(c.short()).monospace().color(weak),
+                            );
+                        }
+                    });
+                }
+            }
             if resp.clicked() {
                 v.graph_focused = true;
                 // The row must not keep egui focus, or ↑/↓ would move focus instead.
@@ -449,12 +437,11 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
         last
     });
-    ui.spacing_mut().item_spacing.y = spacing_y;
     // Paged loading: ask for the next block when the last rows become visible.
     let v = app.view(id);
     if out.inner + 50 >= n && !v.log_loading && !v.log_done {
         cmds.push(Cmd::LoadMore(id));
     }
-    v.prefs.scroll_row = (out.state.unclamped_offset().y / ROW_H) as usize;
+    v.prefs.scroll_row = rows::row_at(&offsets, out.state.unclamped_offset().y);
     cmds
 }
