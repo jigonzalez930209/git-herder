@@ -2,7 +2,8 @@ name: Release
 
 # Builds, tests, packages, install-tests and smoke-tests Git Herder on Linux, Windows and
 # macOS when a version tag is pushed (or on demand for an existing tag) and attaches the
-# packages to the GitHub release of that tag:
+# packages to the GitHub release of that tag (created from its CHANGELOG.md section when
+# it does not exist yet; a pre-release for -rc / -beta versions):
 #   Linux    .deb, .rpm, .AppImage, .tar.gz          (x86_64)
 #   Windows  .exe (standalone), .msi (installer)    (x86_64)
 #   macOS    .dmg, .tar.gz (portable .app)           (universal: Apple Silicon + Intel)
@@ -38,8 +39,45 @@ env:
   SMOKE_ALLOW_SKIP: ${{ inputs.allow_smoke_skip && '1' || '' }}
 
 jobs:
+  # Creates the GitHub release of the tag (a pre-release for -rc / -beta versions) with
+  # the tag's CHANGELOG section as notes, unless it already exists. The package jobs
+  # upload into it, so they wait for this one.
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        if: env.UPLOAD == 'true'
+        with:
+          ref: ${{ env.TAG }}
+      - name: Create the release if it does not exist
+        if: env.UPLOAD == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; packages will be added to it."
+            exit 0
+          fi
+          version="${TAG#v}"
+          notes="$(awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md | sed '/./,$!d')"
+          if [[ -z "$notes" ]]; then
+            echo "::error::CHANGELOG.md has no section for [$version]"
+            exit 1
+          fi
+          pre=()
+          [[ "$version" == *-* ]] && pre=(--prerelease)
+          printf '%s\n' "$notes" > notes.md
+          gh release create "$TAG" --verify-tag "${pre[@]}" \
+            --title "Git Herder $version" --notes-file notes.md
+
   linux:
     name: Linux (.deb, .rpm, .AppImage, .tar.gz)
+    needs: release
     # The oldest supported Ubuntu: binaries need the glibc they were linked against
     # (2.35 here), so building on the newest image breaks older and stable distros.
     runs-on: ubuntu-22.04
@@ -152,6 +190,7 @@ jobs:
         run: gh release upload "$TAG" dist/* --clobber
 
   windows:
+    needs: release
     name: Windows (.exe, .msi)
     runs-on: windows-latest
     env:
@@ -290,6 +329,7 @@ jobs:
         run: gh release upload "$TAG" dist/* --clobber
 
   macos:
+    needs: release
     name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
     env:
