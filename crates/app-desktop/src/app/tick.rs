@@ -60,11 +60,15 @@ impl App {
                 self.view(id).missing = m;
             }
         }
-        // Opt-in auto-fetch, strictly sequential at P2.
+        // Fetch once at start-up (after the first loads) and then on the opt-in interval,
+        // strictly sequential at P2, so the sync badges show what is new on the remotes.
         let s = &self.store.data.settings;
-        if s.auto_fetch
-            && self.last_auto_fetch.elapsed() > Duration::from_secs(s.auto_fetch_minutes.max(5) * 60)
-        {
+        let at_start =
+            !self.startup_fetch_done && s.fetch_on_start && self.started.elapsed() > Duration::from_secs(3);
+        let periodic = s.auto_fetch
+            && self.last_auto_fetch.elapsed() > Duration::from_secs(s.auto_fetch_minutes.max(5) * 60);
+        if at_start || periodic {
+            self.startup_fetch_done = true;
             self.last_auto_fetch = Instant::now();
             let ids: Vec<(ProjectId, PathBuf, bool)> = self
                 .store
@@ -74,15 +78,21 @@ impl App {
                 .map(|p| (p.id, p.path.clone(), p.overrides.auto_fetch.unwrap_or(true)))
                 .collect();
             for (id, path, enabled) in ids {
-                if enabled && path.exists() {
-                    self.engine.run_background(
-                        id,
-                        &path,
-                        GitOp::Fetch {
-                            remote: None,
-                            prune: false,
-                        },
-                    );
+                if enabled
+                    && path.exists()
+                    && self
+                        .engine
+                        .run_background(
+                            id,
+                            &path,
+                            GitOp::Fetch {
+                                remote: None,
+                                prune: false,
+                            },
+                        )
+                        .is_some()
+                {
+                    self.quiet_fetch.insert(id);
                 }
             }
         }
