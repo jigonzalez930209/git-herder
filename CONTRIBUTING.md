@@ -62,6 +62,14 @@ cargo-deny), `MSRV 1.95` and, on pushes, `benchmarks`. A failing stage does not 
 next ones; each job's summary lists its stages as ok or failed, and the job fails if any
 stage failed.
 
+## Documentation
+
+The documentation site (<https://jigonzalez930209.github.io/git-herder/>) is built with
+VitePress from `docs/site` and published by the *Docs* workflow on every push to `main`
+that touches it, `CHANGELOG.md` or this file. A change that adds or alters something
+visible in the app updates the matching page in the same pull request. Preview locally
+with `cd docs/site && npm ci && npm run dev`; `npm run build` fails on dead links.
+
 ## Visual testing
 
 Three layers check that the app looks right on every platform:
