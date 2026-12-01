@@ -117,7 +117,11 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     if !s.last_query.is_empty() {
         ui.label(crate::ui::muted(
             ui,
-            tf("dashboard.results", &[&s.results.len(), &s.last_query]),
+            crate::i18n::tn(
+                "dashboard.results",
+                s.results.len(),
+                &[&s.results.len(), &s.last_query],
+            ),
         ));
         egui::ScrollArea::vertical()
             .id_salt("gsearch")

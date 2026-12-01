@@ -234,7 +234,11 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             amend,
             signoff,
             no_verify,
+            all,
         } => {
+            if *all {
+                repo.stage_all(c)?;
+            }
             let o = repo.commit(
                 message,
                 &CommitOptions {

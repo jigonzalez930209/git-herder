@@ -252,7 +252,8 @@ pub(crate) fn file_diff(
                     } else {
                         t("diff.stage_lines")
                     };
-                    if ui.small_button(tf(label, &[&picked.len()])).clicked() {
+                    let text = crate::i18n::tn(label, picked.len(), &[&picked.len()]);
+                    if ui.small_button(text).clicked() {
                         cmds.push(Cmd::Git(
                             id,
                             GitOp::StageLines {

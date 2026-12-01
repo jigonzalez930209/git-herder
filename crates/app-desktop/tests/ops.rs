@@ -48,6 +48,7 @@ fn commit(message: &str) -> GitOp {
         amend: false,
         signoff: false,
         no_verify: false,
+        all: false,
     }
 }
 
@@ -97,6 +98,7 @@ fn full_cycle_with_line_staging_undo_and_fsck() {
         amend: true,
         signoff: false,
         no_verify: false,
+        all: false,
     });
     assert_ne!(x.head(), after_commit);
     x.undo(&amend);

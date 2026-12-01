@@ -39,6 +39,16 @@ pub fn tf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
     s
 }
 
+/// [`tf`] with a count: uses `<key>.one` when `n == 1` (and it exists), else `<key>`.
+pub fn tn(key: &str, n: usize, args: &[&dyn std::fmt::Display]) -> String {
+    let one = format!("{key}.one");
+    if n == 1 && entry(&one).is_some() {
+        tf(&one, args)
+    } else {
+        tf(key, args)
+    }
+}
+
 include!("strings_a.rs");
 include!("strings_b.rs");
 
@@ -63,6 +73,26 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_pick_singular_or_plural() {
+        // Language-independent: another test switches the language meanwhile.
+        assert_eq!(tn("commit.files", 1, &[&1]), tf("commit.files.one", &[&1]));
+        assert_eq!(tn("commit.files", 3, &[&3]), tf("commit.files", &[&3]));
+        assert_eq!(tn("commit.files", 0, &[&0]), tf("commit.files", &[&0]));
+        // No `.one` variant: the key itself.
+        assert_eq!(tn("status.changes", 1, &[&1]), tf("status.changes", &[&1]));
+        for (k, _, _) in all() {
+            assert!(!k.contains("(s)") && !k.contains("(es)"), "{k}");
+        }
+        for (_, en, es) in all() {
+            assert!(
+                !en.contains("(s)") && !en.contains("(es)"),
+                "mechanical plural: {en}"
+            );
+            assert!(!es.contains("(s)"), "plural mecánico: {es}");
+        }
+    }
 
     #[test]
     fn every_health_alert_is_translated() {

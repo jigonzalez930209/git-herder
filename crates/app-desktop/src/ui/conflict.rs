@@ -180,7 +180,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     ui.horizontal(|ui| {
         ui.strong(&path);
-        ui.label(crate::ui::muted(ui, tf("conflict.count", &[&n])));
+        ui.label(crate::ui::muted(ui, crate::i18n::tn("conflict.count", n, &[&n])));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button(t("conflict.close")).clicked() {
                 v.conflict = None;

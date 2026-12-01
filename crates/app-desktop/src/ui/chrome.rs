@@ -387,12 +387,15 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             }
         }
         if let Some(i) = app.views.get(&id).and_then(|v| v.info.as_ref()) {
-            let sign = if i.signing.enabled {
-                format!("{} {}", t("status.signing"), i.signing.format)
+            let (sign, tip) = if i.signing.enabled {
+                (
+                    format!("{} {}", t("status.signing"), i.signing.format),
+                    t("status.signing_tip"),
+                )
             } else {
-                t("status.unsigned").to_owned()
+                (t("status.unsigned").to_owned(), t("status.unsigned_tip"))
             };
-            right.push(StatusItem::new(sign));
+            right.push(StatusItem::new(sign).tooltip(tip));
             if i.shallow {
                 right.push(StatusItem::new(t("status.shallow")).warning());
             }

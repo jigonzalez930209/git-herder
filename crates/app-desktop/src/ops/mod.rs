@@ -56,6 +56,8 @@ pub enum GitOp {
         amend: bool,
         signoff: bool,
         no_verify: bool,
+        /// Stage every change first (`add -A`): one click when nothing is staged.
+        all: bool,
     },
     Checkout {
         target: String,

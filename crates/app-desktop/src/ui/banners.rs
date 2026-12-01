@@ -60,7 +60,7 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
         && let Some(op) = s.operation
     {
         let conflicts = s.conflicted();
-        let text = tf("banner.in_progress", &[&op.label(), &conflicts]);
+        let text = crate::i18n::tn("banner.in_progress", conflicts, &[&op.label(), &conflicts]);
         crisol::banner(ui, warn, &text, |ui| {
             use git_core::repo::SequencerAction as A;
             if op == git_core::InProgressOp::Bisect {

@@ -20,8 +20,13 @@ pub(crate) fn commit_box(
         cb.signoff = signoff_default;
     }
     ui.separator();
+    // Ctrl/Cmd+Enter in the message commits (taken before the editor turns it into a newline).
+    let msg_id = ui.make_persistent_id(("commit-message", id));
+    let submit_key = ui.memory(|m| m.has_focus(msg_id))
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
     ui.add(
         egui::TextEdit::multiline(&mut cb.message)
+            .id(msg_id)
             .hint_text(t("commit.message_hint"))
             .desired_rows(3)
             .desired_width(f32::INFINITY)
@@ -70,15 +75,30 @@ pub(crate) fn commit_box(
     for w in &cb.warnings {
         ui.colored_label(ui.visuals().warn_fg_color, format!("⚠ {}", w.text()));
     }
-    let can = (staged > 0 || cb.amend) && !cb.message.trim().is_empty();
+    // Nothing staged but there are changes: commit them all in one step (stage + commit).
+    let pending = v.status.as_ref().map_or(0, |s| s.unstaged() + s.untracked());
+    let all = staged == 0 && !cb.amend && pending > 0;
+    let can = (staged > 0 || cb.amend || all) && !cb.message.trim().is_empty();
     ui.horizontal(|ui| {
         ui.add_enabled_ui(can, |ui| {
-            let label = if cb.amend {
-                t("commit.amend_button")
-            } else {
-                t("commit.button")
+            let label = match (cb.amend, all, staged) {
+                (true, ..) => tf("commit.amend_button", &[&staged]),
+                (false, true, _) if pending == 1 => t("commit.button_all_one").to_owned(),
+                (false, true, _) => tf("commit.button_all", &[&pending]),
+                (false, false, 1) => t("commit.button_one").to_owned(),
+                (false, false, n) => tf("commit.button", &[&n]),
             };
-            if crisol::primary_button(ui, &tf(label, &[&staged]), false).clicked() {
+            let r = crisol::primary_button(ui, &label, false);
+            let r = if all {
+                r.on_hover_text(format!(
+                    "{}\n{}",
+                    t("commit.button_all_hint"),
+                    t("commit.shortcut_hint")
+                ))
+            } else {
+                r.on_hover_text(t("commit.shortcut_hint"))
+            };
+            if r.clicked() || (submit_key && can) {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::Commit {
@@ -86,10 +106,14 @@ pub(crate) fn commit_box(
                         amend: cb.amend,
                         signoff: cb.signoff,
                         no_verify: cb.no_verify,
+                        all,
                     },
                 ));
             }
         });
+        if !can && cb.message.trim().is_empty() && (staged > 0 || pending > 0) {
+            ui.label(crate::ui::muted(ui, t("commit.need_message")));
+        }
     });
 }
 

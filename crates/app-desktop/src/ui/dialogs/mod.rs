@@ -61,7 +61,10 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
         );
     }
     let body = match op {
-        GitOp::Discard { tracked, untracked } => tf("confirm.discard", &[&(tracked.len() + untracked.len())]),
+        GitOp::Discard { tracked, untracked } => {
+            let n = tracked.len() + untracked.len();
+            crate::i18n::tn("confirm.discard", n, &[&n])
+        }
         GitOp::DiscardLines { .. } => t("confirm.discard_lines").to_owned(),
         GitOp::Reset {
             rev,

@@ -162,3 +162,55 @@ fn high_contrast_turns_off_cleanly() {
     assert_eq!(after, normal, "theme visuals restored");
     h.state_mut().shutdown();
 }
+
+#[test]
+fn commit_everything_with_ctrl_enter_when_nothing_is_staged() {
+    let _lang = lang_lock();
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    r.write("a.txt", "changed\n").write("new.txt", "new\n");
+    let mut h = harness();
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    h.run_steps(20);
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    let ready = |h: &Harness<'_, App>| {
+        h.state()
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .is_some_and(|s| s.entries.len() == 2)
+    };
+    for _ in 0..100 {
+        h.run_steps(2);
+        if ready(&h) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(ready(&h), "status loaded");
+    // The button offers to commit everything: nothing is staged.
+    h.get_by_label_contains("Commit all 2 changes");
+    // Type a message and press Ctrl/Cmd+Enter in it.
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput).click();
+    h.run_steps(2);
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput)
+        .type_text("feat: everything");
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Enter);
+    for _ in 0..100 {
+        h.run_steps(2);
+        if r.git(&["log", "-1", "--format=%s"]).trim() == "feat: everything" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(r.git(&["log", "-1", "--format=%s"]).trim(), "feat: everything");
+    assert_eq!(
+        r.git(&["status", "--porcelain"]).trim(),
+        "",
+        "every change was committed"
+    );
+    h.state_mut().shutdown();
+}

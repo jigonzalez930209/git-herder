@@ -93,7 +93,7 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
                 ui.spinner();
             }
             let files = v.details_files.clone();
-            ui.label(RichText::new(tf("commit.files", &[&files.len()])).strong());
+            ui.label(RichText::new(crate::i18n::tn("commit.files", files.len(), &[&files.len()])).strong());
             for f in &files {
                 let (add, del) =
                     f.hunks

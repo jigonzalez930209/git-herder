@@ -253,7 +253,11 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             }
             if !a.health.merged_branches.is_empty() {
                 ui.collapsing(
-                    tf("metrics.merged_branches", &[&a.health.merged_branches.len()]),
+                    crate::i18n::tn(
+                        "metrics.merged_branches",
+                        a.health.merged_branches.len(),
+                        &[&a.health.merged_branches.len()],
+                    ),
                     |ui| {
                         for b in &a.health.merged_branches {
                             ui.horizontal(|ui| {
