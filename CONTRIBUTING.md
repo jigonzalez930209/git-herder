@@ -55,11 +55,12 @@ scripts/trim-target.sh            # reclaim disk from build artifacts
 | `app-desktop/tests/visual.rs` (ignored) | Visual regression: every screen, dialog, repository state, theme, high contrast, zoom, Spanish and the minimum size, compared with per-OS baselines in `tests/snapshots/visual/<os>/`. See [Visual testing](#visual-testing). |
 | Benches | `cargo bench -p git-graph` (layout), `cargo bench -p git-herder --bench ui` (frame time). |
 
-CI runs one job per OS (`linux`, `windows`, `macos`) that builds once and runs every
-stage in sequence: file size, fmt, clippy, cargo-deny and MSRV (Linux only), then tests,
-visual regression, performance gates, the large-repository gate and, on pushes,
-benchmarks (Linux). A failing stage does not stop the next ones; the job summary lists
-each stage as ok or failed, and the job fails if any stage failed.
+CI runs one job per OS (`linux`, `windows`, `macos`) that builds once and runs, in
+sequence, tests, visual regression, the performance gates and the large-repository gate.
+OS-independent checks run in parallel Ubuntu jobs: `lint` (file size, fmt, clippy,
+cargo-deny), `MSRV 1.95` and, on pushes, `benchmarks`. A failing stage does not stop the
+next ones; each job's summary lists its stages as ok or failed, and the job fails if any
+stage failed.
 
 ## Visual testing
 
