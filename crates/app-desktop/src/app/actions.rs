@@ -27,7 +27,7 @@ impl App {
         let v = self.view(id);
         v.diff_loading = true;
         v.line_sel.clear();
-        v.images = None;
+        v.images.clear();
         self.engine.load_diff(id, &path, key, ws);
     }
 
