@@ -104,7 +104,44 @@ fn split_keep(s: &str) -> Vec<&str> {
     v
 }
 
+/// Query parameters whose value is a secret whatever its length.
+fn secret_param(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    [
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "pwd",
+        "key",
+        "auth",
+        "signature",
+        "sig",
+        "code",
+    ]
+    .iter()
+    .any(|w| n.contains(w))
+}
+
+/// `?access_token=abc&x=1` → `?access_token=<secret>&x=1`.
+fn scrub_query(t: &str) -> Option<String> {
+    let (base, query) = t.split_once('?')?;
+    let parts: Vec<String> = query
+        .split('&')
+        .map(|kv| match kv.split_once('=') {
+            Some((k, v)) if !v.is_empty() && secret_param(k) => format!("{k}=<secret>"),
+            _ => kv.to_owned(),
+        })
+        .collect();
+    Some(format!("{base}?{}", parts.join("&")))
+}
+
 fn scrub(t: &str) -> String {
+    if let Some(q) = scrub_query(t)
+        && q != t
+    {
+        return scrub(&q);
+    }
     if t.contains("://")
         && let Some((scheme, rest)) = t.split_once("://")
         && let Some((cred, host)) = rest.split_once('@')
@@ -180,5 +217,15 @@ mod tests {
         assert_eq!(scrub("git@github.com:x/y.git"), "git@github.com:x/y.git");
         let t = sanitize("failed for (dev@example.com) at https://a:b@h/x");
         assert!(!t.contains("dev@example.com") && !t.contains("a:b@"), "{t}");
+    }
+}
+
+#[cfg(test)]
+mod query_tests {
+    #[test]
+    fn short_secrets_in_query_strings_are_removed() {
+        let s = super::sanitize("GET https://h/x?access_token=abc123&page=2 and ?password=hunter2");
+        assert!(!s.contains("abc123") && !s.contains("hunter2"), "{s}");
+        assert!(s.contains("page=2"), "{s}");
     }
 }

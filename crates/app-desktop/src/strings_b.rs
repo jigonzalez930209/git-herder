@@ -262,6 +262,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("toast.bulk_failed", "{}: {} of {} failed", "{}: {} de {} fallaron"),
     ("toast.copied", "Copied", "Copiado"),
     ("toast.diagnostics_saved", "Diagnostics saved (sanitized)", "Diagnóstico guardado (anonimizado)"),
+    ("toast.not_opened_executable", "Not opened: this file can run a program. Shown in its folder.", "No se abrió: este archivo puede ejecutar un programa. Se muestra en su carpeta."),
     ("toast.nothing_to_undo", "Nothing to undo", "Nada que deshacer"),
     ("toast.rebase_empty", "Nothing to rebase", "Nada para hacer rebase"),
     ("toast.scan_done", "{} repositories added", "{} repositorios añadidos"),

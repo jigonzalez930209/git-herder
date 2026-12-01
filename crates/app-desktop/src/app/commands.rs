@@ -99,7 +99,8 @@ impl App {
                 }
             }
             Cmd::Reveal(p) => {
-                if let Err(e) = open::that_detached(&p) {
+                // Never opens the file itself (repository content may be a program).
+                if let Err(e) = super::open::reveal(&p) {
                     self.toast_err(e.to_string());
                 }
             }
@@ -121,7 +122,11 @@ impl App {
                             .spawn()
                             .map(drop)
                     }
-                    None => open::that_detached(&p),
+                    None => super::open::open_file(&p).map(|o| {
+                        if o == super::open::Opened::RevealedInstead {
+                            self.toasts.info(t("toast.not_opened_executable"));
+                        }
+                    }),
                 };
                 if let Err(e) = r {
                     self.toast_err(e.to_string());

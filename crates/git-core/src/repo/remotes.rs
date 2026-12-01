@@ -158,9 +158,7 @@ impl Repo {
         opts: &CloneOptions,
         cancel: &CancelToken,
     ) -> Result<Repo, GitError> {
-        if url.starts_with('-') || url.trim().is_empty() {
-            return Err(inv(format!("invalid url: {url}")));
-        }
+        check_url(url)?;
         let parent = dest.parent().unwrap_or(Path::new("."));
         std::fs::create_dir_all(parent)?;
         let mut c = GitCommand::network(parent).args(["clone", "--progress"]);
@@ -180,9 +178,7 @@ impl Repo {
 
     pub fn remote_add(&self, name: &str, url: &str, cancel: &CancelToken) -> Result<(), GitError> {
         validate_ref_name(name).map_err(inv)?;
-        if url.starts_with('-') {
-            return Err(inv("invalid url".into()));
-        }
+        check_url(url)?;
         self.run(self.mutating().args(["remote", "add", name, url]), cancel)
             .map(drop)
     }
@@ -202,9 +198,7 @@ impl Repo {
 
     pub fn remote_set_url(&self, name: &str, url: &str, cancel: &CancelToken) -> Result<(), GitError> {
         validate_ref_name(name).map_err(inv)?;
-        if url.starts_with('-') {
-            return Err(inv("invalid url".into()));
-        }
+        check_url(url)?;
         self.run(self.mutating().args(["remote", "set-url", name, url]), cancel)
             .map(drop)
     }
@@ -212,5 +206,41 @@ impl Repo {
     pub fn remote_prune(&self, name: &str, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         validate_ref_name(name).map_err(inv)?;
         self.run(self.network().args(["remote", "prune", name]), cancel)
+    }
+}
+
+/// A remote URL typed or pasted by the user: never an option, never a transport that
+/// runs commands (`ext::`, `fd::`), even if the user's config enabled them.
+pub fn check_url(url: &str) -> Result<(), GitError> {
+    let u = url.trim();
+    let lower = u.to_ascii_lowercase();
+    if u.is_empty() || u.starts_with('-') || lower.starts_with("ext::") || lower.starts_with("fd::") {
+        return Err(inv(format!("invalid url: {url}")));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod url_tests {
+    #[test]
+    fn command_transports_and_options_are_refused() {
+        for bad in [
+            "",
+            "  ",
+            "--upload-pack=touch x",
+            "ext::sh -c touch% x",
+            "EXT::sh",
+            "fd::3",
+        ] {
+            assert!(super::check_url(bad).is_err(), "{bad:?}");
+        }
+        for ok in [
+            "https://github.com/a/b.git",
+            "git@github.com:a/b.git",
+            "/srv/repo.git",
+            "file:///r",
+        ] {
+            assert!(super::check_url(ok).is_ok(), "{ok:?}");
+        }
     }
 }

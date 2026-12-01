@@ -5,6 +5,7 @@ mod commands_repo;
 mod jobs;
 pub mod keys;
 mod notify;
+pub mod open;
 mod prompts;
 mod shell;
 mod tabs;

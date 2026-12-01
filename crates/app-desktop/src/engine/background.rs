@@ -170,13 +170,21 @@ impl Engine {
     /// Opt-in update check: `git ls-remote --tags` on the project repository (no HTTP client).
     pub fn check_update(&self, current: &'static str) {
         let Some(git) = self.git.clone() else { return };
+        // Runs outside any repository: from the app's own folder, and Git may not walk
+        // up to find one (a shared temp folder could hold someone else's `.git`).
+        let cwd = self
+            .no_hooks_dir
+            .parent()
+            .map_or_else(|| self.no_hooks_dir.clone(), Path::to_path_buf);
         self.submit(
             None,
             Priority::P2,
             Some("update-check".into()),
             "update check".into(),
             move |c| {
-                let cmd = GitCommand::network(std::env::temp_dir())
+                let cmd = GitCommand::network(&cwd)
+                    .env("GIT_CEILING_DIRECTORIES", &cwd)
+                    .env("GIT_DIR", cwd.join("no-repository"))
                     .args(["ls-remote", "--tags", "--refs", crate::REPOSITORY_URL])
                     .timeout(Duration::from_secs(20));
                 let r = git
