@@ -51,22 +51,8 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         return super::conflict::show(app, ui, id);
     }
     let v = app.view(id);
-    crate::ui::style::strip(ui, ("inspector-tabs", id), |ui| {
-        for tab in InspectorTab::ALL {
-            let mut label = t(tab.key()).to_owned();
-            if tab == InspectorTab::Changes
-                && let Some(s) = &v.status
-                && s.is_dirty()
-            {
-                label = format!("{label} ({})", s.entries.len());
-            }
-            if crate::ui::style::icon_tab(ui, tab.icon(), &label, v.tab == tab).clicked() {
-                v.tab = tab;
-            }
-        }
-    });
-    ui.separator();
     match v.tab {
+        InspectorTab::General => {}
         InspectorTab::Changes => changes_tab(app, ui, id, &mut cmds),
         InspectorTab::Commit => commit_tab(app, ui, id, &mut cmds),
         InspectorTab::Branches => branches_tab(ui, app.view(id), id, &mut cmds),

@@ -66,12 +66,28 @@ pub(crate) fn commit_box(
         ui.checkbox(&mut cb.amend, t("commit.amend"));
         ui.checkbox(&mut cb.signoff, t("commit.signoff"));
         ui.checkbox(&mut cb.no_verify, t("commit.no_verify"));
+        // Co-authors live behind a disclosure arrow: rarely used, and the space goes to
+        // the diff. A filled-in value is flagged so it is never sent unnoticed.
+        let open = cb.show_coauthor;
+        let icon = if open { "chevron-down" } else { "chevron-right" };
+        let label = if !open && !cb.coauthor.trim().is_empty() {
+            format!("{} •", t("commit.coauthors"))
+        } else {
+            t("commit.coauthors").to_owned()
+        };
+        let r =
+            crate::ui::style::icon_text_button(ui, icon, &label).on_hover_text(t("commit.coauthors_hint"));
+        if r.clicked() {
+            cb.show_coauthor = !open;
+        }
     });
-    ui.add(
-        egui::TextEdit::singleline(&mut cb.coauthor)
-            .hint_text(t("commit.coauthors_hint"))
-            .desired_width(f32::INFINITY),
-    );
+    if cb.show_coauthor {
+        ui.add(
+            egui::TextEdit::singleline(&mut cb.coauthor)
+                .hint_text(t("commit.coauthors_hint"))
+                .desired_width(f32::INFINITY),
+        );
+    }
     for w in &cb.warnings {
         ui.colored_label(ui.visuals().warn_fg_color, format!("⚠ {}", w.text()));
     }
@@ -292,41 +308,76 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
         }
     }
     let row_h = ui.spacing().interact_size.y;
-    let half = ui.available_height() * 0.45;
-    let mut lc = ListCtx {
-        id,
-        root: &root,
-        cmds,
-    };
-    egui::ScrollArea::vertical()
-        .id_salt(("changes", id))
-        .max_height(half)
-        .auto_shrink([false, true])
-        .show_rows(ui, row_h, rows.len(), |ui, range| {
-            for row in &rows[range] {
-                let size = egui::vec2(ui.available_width(), row_h);
-                ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.set_min_height(row_h);
-                    match row {
-                        Row::Header(title, list, kind) => section_header(ui, &mut lc, t(title), list, *kind),
-                        Row::Dir(dir) => {
-                            let d = if dir.is_empty() {
-                                "./".to_owned()
-                            } else {
-                                format!("{dir}/")
-                            };
-                            ui.label(crate::ui::muted(ui, d));
-                        }
-                        Row::File(e, kind) => file_row(ui, v, &mut lc, e, *kind),
+    // Resizable split: file list + commit box on top, the diff below. The ratio is the
+    // session's right-column split (persisted when dragged).
+    // Commit box height from the previous frame, so the list takes the rest and the top
+    // pane never gets so short that the commit box is cut off.
+    let box_id = egui::Id::NULL.with(("commit-box-h", id));
+    let box_h: f32 = ui.data(|d| d.get_temp(box_id)).unwrap_or(150.0);
+    let avail_h = ui.available_height().max(1.0);
+    let min_top = ((box_h + row_h * 3.0 + 8.0) / avail_h).min(0.85);
+    let stored = app.store.data.session.right_top_ratio;
+    let mut ratio = stored.max(min_top);
+    let before = ratio;
+    let v = app.view(id);
+    let cell = std::cell::RefCell::new((v, cmds));
+    crate::ui::vsplit(
+        ui,
+        "changes-split",
+        &mut ratio,
+        |ui| {
+            let (v, cmds) = &mut *cell.borrow_mut();
+            let list_h = (ui.available_height() - box_h).max(row_h * 2.0);
+            let mut lc = ListCtx {
+                id,
+                root: &root,
+                cmds,
+            };
+            egui::ScrollArea::vertical()
+                .id_salt(("changes", id))
+                .max_height(list_h)
+                .auto_shrink([false, true])
+                .show_rows(ui, row_h, rows.len(), |ui, range| {
+                    for row in &rows[range] {
+                        let size = egui::vec2(ui.available_width(), row_h);
+                        ui.allocate_ui_with_layout(
+                            size,
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_height(row_h);
+                                match row {
+                                    Row::Header(title, list, kind) => {
+                                        section_header(ui, &mut lc, t(title), list, *kind)
+                                    }
+                                    Row::Dir(dir) => {
+                                        let d = if dir.is_empty() {
+                                            "./".to_owned()
+                                        } else {
+                                            format!("{dir}/")
+                                        };
+                                        ui.label(crate::ui::muted(ui, d));
+                                    }
+                                    Row::File(e, kind) => file_row(ui, v, &mut lc, e, *kind),
+                                }
+                            },
+                        );
                     }
                 });
-            }
-        });
-    let cmds = lc.cmds;
-    commit_box(ui, v, id, conventional, signoff, cmds);
-    ui.separator();
-    egui::ScrollArea::both()
-        .id_salt(("wt-diff", id))
-        .auto_shrink(false)
-        .show(ui, |ui| diff_panel(ui, v, id, cmds));
+            let top = ui.cursor().top();
+            commit_box(ui, v, id, conventional, signoff, cmds);
+            let h = ui.cursor().top() - top;
+            ui.data_mut(|d| d.insert_temp(box_id, h));
+        },
+        |ui| {
+            let (v, cmds) = &mut *cell.borrow_mut();
+            egui::ScrollArea::both()
+                .id_salt(("wt-diff", id))
+                .auto_shrink(false)
+                .show(ui, |ui| diff_panel(ui, v, id, cmds));
+        },
+    );
+    if (ratio - before).abs() > 0.001 {
+        app.store.data.session.right_top_ratio = ratio.max(min_top);
+        app.store.mark_dirty();
+    }
 }

@@ -277,6 +277,8 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         v.prefs.hide_author || avail < NARROW_AUTHOR,
         v.prefs.hide_date,
     );
+    // No gap between rows, or the lane lines are drawn in dashes.
+    let spacing_y = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
     let out = area.show_rows(ui, ROW_H, n, |ui, range| {
         let mut last = range.start;
         for row in range.clone() {
@@ -358,6 +360,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 |ui| {
                     ui.set_clip_rect(text_rect.intersect(ui.clip_rect()));
+                    // Selectable labels would sit on top of the row and take its clicks
+                    // (I-beam cursor, nothing happens): the whole row is the click target.
+                    ui.style_mut().interaction.selectable_labels = false;
                     ui.multiply_opacity(alpha);
                     match commit.and_then(|i| v.commits.get(i)) {
                         None => {
@@ -444,6 +449,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
         last
     });
+    ui.spacing_mut().item_spacing.y = spacing_y;
     // Paged loading: ask for the next block when the last rows become visible.
     let v = app.view(id);
     if out.inner + 50 >= n && !v.log_loading && !v.log_done {

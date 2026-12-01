@@ -33,7 +33,7 @@ impl App {
     pub fn reload_graph(&mut self, id: ProjectId) {
         let Some(path) = self.path_of(id) else { return };
         let v = self.view(id);
-        v.reset_log();
+        v.soft_reset_log();
         v.log_loading = true;
         let (q, generation) = (v.log_query(0), v.log_generation);
         self.engine.load_log(id, &path, q, generation, Priority::P1);

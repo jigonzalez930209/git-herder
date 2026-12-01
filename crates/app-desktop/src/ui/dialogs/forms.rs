@@ -74,10 +74,8 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
                     ui.horizontal(|ui| {
                         let r = crisol::text_field(ui, &mut c.dest, "", 280.0);
                         crate::ui::style::a11y_name(ui.ctx(), r.id, t("clone.dest"));
-                        if ui.button(t("common.browse")).clicked()
-                            && let Some(d) = rfd::FileDialog::new().pick_folder()
-                        {
-                            c.dest = d.display().to_string();
+                        if ui.button(t("common.browse")).clicked() {
+                            app.picker.request(ui.ctx(), crate::app::PickFor::CloneDest);
                         }
                     });
                     ui.end_row();

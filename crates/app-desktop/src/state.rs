@@ -17,7 +17,9 @@ pub const PAGE: usize = 500;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InspectorTab {
+    /// Metrics and health (what used to be the top-right pane).
     #[default]
+    General,
     Changes,
     Commit,
     Branches,
@@ -30,7 +32,8 @@ pub enum InspectorTab {
 }
 
 impl InspectorTab {
-    pub const ALL: [InspectorTab; 9] = [
+    pub const ALL: [InspectorTab; 10] = [
+        InspectorTab::General,
         InspectorTab::Changes,
         InspectorTab::Commit,
         InspectorTab::Branches,
@@ -44,6 +47,7 @@ impl InspectorTab {
     /// Lucide icon of the tab.
     pub fn icon(self) -> &'static str {
         match self {
+            InspectorTab::General => "activity",
             InspectorTab::Changes => "file-diff",
             InspectorTab::Commit => "git-commit-horizontal",
             InspectorTab::Branches => "git-branch",
@@ -57,6 +61,7 @@ impl InspectorTab {
     }
     pub fn key(self) -> &'static str {
         match self {
+            InspectorTab::General => "tab.general",
             InspectorTab::Changes => "tab.changes",
             InspectorTab::Commit => "tab.commit",
             InspectorTab::Branches => "tab.branches",
@@ -66,6 +71,21 @@ impl InspectorTab {
             InspectorTab::Worktrees => "tab.worktrees",
             InspectorTab::File => "tab.file",
             InspectorTab::Tools => "tab.tools",
+        }
+    }
+    /// Short explanation shown on hover in the activity bar.
+    pub fn hint_key(self) -> &'static str {
+        match self {
+            InspectorTab::General => "tab.hint.general",
+            InspectorTab::Changes => "tab.hint.changes",
+            InspectorTab::Commit => "tab.hint.commit",
+            InspectorTab::Branches => "tab.hint.branches",
+            InspectorTab::Stashes => "tab.hint.stashes",
+            InspectorTab::Tags => "tab.hint.tags",
+            InspectorTab::Remotes => "tab.hint.remotes",
+            InspectorTab::Worktrees => "tab.hint.worktrees",
+            InspectorTab::File => "tab.hint.file",
+            InspectorTab::Tools => "tab.hint.tools",
         }
     }
 }
@@ -101,6 +121,8 @@ pub struct CommitBox {
     pub signoff: bool,
     pub no_verify: bool,
     pub coauthor: String,
+    /// The co-author field is expanded (collapsed by default to leave room for the diff).
+    pub show_coauthor: bool,
     pub warnings: Vec<CommitWarning>,
     pub warnings_for: Option<u64>,
     pub prefilled_template: bool,
@@ -120,6 +142,8 @@ pub struct RepoView {
     pub log_generation: u64,
     pub log_loading: bool,
     pub log_done: bool,
+    /// A reload is in flight; the next first page replaces the rows shown.
+    pub log_replace: bool,
     pub log_error: Option<String>,
     pub prefs: GraphPrefs,
     pub search: String,
@@ -309,7 +333,18 @@ impl RepoView {
         self.selected_file = None;
     }
 
+    /// Starts a fresh log load but keeps the current rows on screen until the first new
+    /// page arrives, so refreshes after push/pull/fetch don't blank the graph.
+    pub fn soft_reset_log(&mut self) {
+        self.log_generation += 1;
+        self.log_replace = true;
+        self.log_done = false;
+        self.log_loading = false;
+        self.log_error = None;
+    }
+
     pub fn reset_log(&mut self) {
+        self.log_replace = false;
         self.commits.clear();
         self.rows.clear();
         self.layout = GraphLayout::new();

@@ -117,6 +117,12 @@ impl App {
                 v.log_loading = false;
                 match result {
                     Ok(page) => {
+                        if v.log_replace && skip == 0 {
+                            v.log_replace = false;
+                            v.commits.clear();
+                            v.rows.clear();
+                            v.layout = git_graph::GraphLayout::new();
+                        }
                         if skip != v.commits.len() {
                             return;
                         }
@@ -125,7 +131,15 @@ impl App {
                         v.rebuild_layout();
                         v.log_error = None;
                     }
-                    Err(e) => v.log_error = Some(e),
+                    Err(e) => {
+                        if v.log_replace {
+                            v.log_replace = false;
+                            v.commits.clear();
+                            v.rows.clear();
+                            v.layout = git_graph::GraphLayout::new();
+                        }
+                        v.log_error = Some(e)
+                    }
                 }
             }
             Job::Diff(id, key, _ws, r) => {

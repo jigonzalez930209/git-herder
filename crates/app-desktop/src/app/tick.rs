@@ -12,6 +12,9 @@ impl App {
             self.frame_times.pop_front();
         }
         self.process_jobs();
+        for (purpose, path) in self.picker.poll() {
+            self.picked(ctx, purpose, path);
+        }
         // Remote instance requests.
         let remote: Vec<Remote> = self
             .remote_rx

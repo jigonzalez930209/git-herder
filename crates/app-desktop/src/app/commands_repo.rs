@@ -86,56 +86,9 @@ impl App {
                     self.theme.apply(ctx);
                 }
             }
-            Cmd::ExportDiagnostics => {
-                if let Some(dest) = rfd::FileDialog::new()
-                    .set_file_name("git-herder-diagnostics.txt")
-                    .save_file()
-                {
-                    let extra = format!(
-                        "git: {}\nrepos: {}\nscheduler: {:?}\n",
-                        self.engine
-                            .git
-                            .as_ref()
-                            .map(|g| g.binary().version.to_string())
-                            .unwrap_or_else(|| "missing".into()),
-                        self.store.data.projects.len(),
-                        self.engine.sched.snapshot().stats
-                    );
-                    match crate::diagnostics::export_diagnostics(&self.config_dir, &dest, &extra) {
-                        Ok(()) => {
-                            self.toasts.success(t("toast.diagnostics_saved"));
-                        }
-                        Err(e) => self.toast_err(e.to_string()),
-                    }
-                }
-            }
-            Cmd::ExportSettings => {
-                if let Some(dest) = rfd::FileDialog::new()
-                    .set_file_name("git-herder-settings.json")
-                    .save_file()
-                {
-                    let r = serde_json::to_vec_pretty(&self.store.data.settings)
-                        .map_err(|e| e.to_string())
-                        .and_then(|b| std::fs::write(dest, b).map_err(|e| e.to_string()));
-                    if let Err(e) = r {
-                        self.toast_err(e);
-                    }
-                }
-            }
-            Cmd::ImportSettings => {
-                if let Some(src) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-                    match std::fs::read_to_string(src)
-                        .map_err(|e| e.to_string())
-                        .and_then(|s| serde_json::from_str::<Settings>(&s).map_err(|e| e.to_string()))
-                    {
-                        Ok(s) => {
-                            self.apply_settings(ctx, s);
-                            self.toasts.success(t("toast.settings_imported"));
-                        }
-                        Err(e) => self.toast_err(e),
-                    }
-                }
-            }
+            Cmd::ExportDiagnostics => self.picker.request(ctx, PickFor::ExportDiagnostics),
+            Cmd::ExportSettings => self.picker.request(ctx, PickFor::ExportSettings),
+            Cmd::ImportSettings => self.picker.request(ctx, PickFor::ImportSettings),
             Cmd::CheckUpdates => self.engine.check_update(env!("CARGO_PKG_VERSION")),
             Cmd::JumpToHead => {
                 if let Some(id) = self.active()

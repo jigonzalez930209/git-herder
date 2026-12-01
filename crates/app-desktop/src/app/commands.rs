@@ -33,22 +33,11 @@ impl App {
             Cmd::ShowShortcuts => self.shortcuts_open = true,
             Cmd::About => self.about_open = true,
             Cmd::AddRepository => {
-                if let Some(dir) = rfd::FileDialog::new()
-                    .set_title(t("dialog.pick_repo"))
-                    .pick_folder()
-                {
-                    self.handle(ctx, Cmd::AddPath(dir));
-                }
+                self.picker.request(ctx, PickFor::AddRepository);
             }
             Cmd::AddPath(p) => self.add_path(&p),
             Cmd::ScanFolder => {
-                if let Some(dir) = rfd::FileDialog::new()
-                    .set_title(t("dialog.pick_root"))
-                    .pick_folder()
-                {
-                    self.engine.scan_root(dir);
-                    self.toasts.info(t("toast.scanning"));
-                }
+                self.picker.request(ctx, PickFor::ScanFolder);
             }
             Cmd::CloneDialog => {
                 self.clone = Some(CloneDialog {
@@ -85,18 +74,7 @@ impl App {
                 self.engine.sched.cancel_where(|r, _, _| r == Some(id));
             }
             Cmd::LocateProject(id) => {
-                if let Some(dir) = rfd::FileDialog::new().set_title(t("dialog.locate")).pick_folder() {
-                    match self.store.relocate(id, &dir) {
-                        Ok(()) => {
-                            self.watcher.unwatch(id);
-                            self.watcher.watch(id, &dir);
-                            self.view(id).missing = false;
-                            self.refresh(id, Priority::P0, true);
-                            self.reload_graph(id);
-                        }
-                        Err(e) => self.toast_err(e.to_string()),
-                    }
-                }
+                self.picker.request(ctx, PickFor::Locate(id));
             }
             Cmd::Reveal(p) => {
                 // Never opens the file itself (repository content may be a program).
@@ -224,6 +202,72 @@ impl App {
                 }
             }
             other => self.handle_repo(ctx, other),
+        }
+    }
+}
+
+impl App {
+    /// Acts on a path chosen in a native dialog (see [`super::picker`]).
+    pub(super) fn picked(&mut self, ctx: &egui::Context, purpose: PickFor, path: PathBuf) {
+        match purpose {
+            PickFor::AddRepository => self.handle(ctx, Cmd::AddPath(path)),
+            PickFor::ScanFolder => {
+                self.engine.scan_root(path);
+                self.toasts.info(t("toast.scanning"));
+            }
+            PickFor::Locate(id) => match self.store.relocate(id, &path) {
+                Ok(()) => {
+                    self.watcher.unwatch(id);
+                    self.watcher.watch(id, &path);
+                    self.view(id).missing = false;
+                    self.refresh(id, Priority::P0, true);
+                    self.reload_graph(id);
+                }
+                Err(e) => self.toast_err(e.to_string()),
+            },
+            PickFor::CloneDest => {
+                if let Some(c) = &mut self.clone {
+                    c.dest = path.display().to_string();
+                }
+            }
+            PickFor::ExportDiagnostics => {
+                let extra = format!(
+                    "git: {}\nrepos: {}\nscheduler: {:?}\n",
+                    self.engine
+                        .git
+                        .as_ref()
+                        .map(|g| g.binary().version.to_string())
+                        .unwrap_or_else(|| "missing".into()),
+                    self.store.data.projects.len(),
+                    self.engine.sched.snapshot().stats
+                );
+                match crate::diagnostics::export_diagnostics(&self.config_dir, &path, &extra) {
+                    Ok(()) => {
+                        self.toasts.success(t("toast.diagnostics_saved"));
+                    }
+                    Err(e) => self.toast_err(e.to_string()),
+                }
+            }
+            PickFor::ExportSettings => {
+                let r = serde_json::to_vec_pretty(&self.store.data.settings)
+                    .map_err(|e| e.to_string())
+                    .and_then(|b| std::fs::write(path, b).map_err(|e| e.to_string()));
+                if let Err(e) = r {
+                    self.toast_err(e);
+                }
+            }
+            PickFor::ImportSettings => {
+                match std::fs::read_to_string(path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| serde_json::from_str::<Settings>(&s).map_err(|e| e.to_string()))
+                {
+                    Ok(s) => {
+                        self.apply_settings(ctx, s);
+                        self.toasts.success(t("toast.settings_imported"));
+                    }
+                    Err(e) => self.toast_err(e),
+                }
+            }
         }
     }
 }

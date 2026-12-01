@@ -238,6 +238,13 @@ fn icon_image(ui: &Ui, icon: &str, color: Color32) -> Option<egui::Image<'static
     )
 }
 
+/// Paints an icon of `size` centred on `center` (no layout, no interaction).
+pub fn paint_icon(ui: &Ui, name: &str, center: egui::Pos2, size: f32, color: Color32) {
+    with_icons(&ui.ctx().clone(), |icons| {
+        icons.paint(ui, name, center, size, color);
+    });
+}
+
 /// A tab / toggle with a leading icon.
 pub fn icon_tab(ui: &mut Ui, icon: &str, text: &str, selected: bool) -> Response {
     let color = if selected {

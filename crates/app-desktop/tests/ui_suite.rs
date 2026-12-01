@@ -190,6 +190,10 @@ fn commit_everything_with_ctrl_enter_when_nothing_is_staged() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(ready(&h), "status loaded");
+    // General is the default view; switch to Changes from the activity bar.
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "Changes")
+        .click();
+    h.run_steps(2);
     // The button offers to commit everything: nothing is staged.
     h.get_by_label_contains("Commit all 2 changes");
     // Type a message and press Ctrl/Cmd+Enter in it.

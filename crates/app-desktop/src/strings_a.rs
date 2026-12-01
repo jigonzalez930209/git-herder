@@ -146,6 +146,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("commit.button_all_hint", "Nothing is staged: every change (new files included) is staged and committed.", "No hay nada preparado: se preparan todos los cambios (incluidos los archivos nuevos) y se hace commit."),
     ("commit.button_all_one", "Commit the 1 change", "Hacer commit del cambio"),
     ("commit.button_one", "Commit 1 file", "Hacer commit de 1 archivo"),
+    ("commit.coauthors", "Co-authors", "Coautores"),
     ("commit.coauthors_hint", "Co-authors: Name <email>, …", "Coautores: Nombre <email>, …"),
     ("commit.committer", "Committer", "Committer"),
     ("commit.comparing", "Comparing {} -> {}", "Comparando {} -> {}"),

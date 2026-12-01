@@ -6,6 +6,8 @@ mod jobs;
 pub mod keys;
 mod notify;
 pub mod open;
+mod picker;
+pub use picker::PickFor;
 mod prompts;
 mod shell;
 mod tabs;
@@ -222,6 +224,7 @@ pub struct App {
     pub confirm: Option<PendingConfirm>,
     pub prompt: Option<NamePromptState>,
     pub clone: Option<CloneDialog>,
+    pub picker: picker::Picker,
     pub settings_open: bool,
     pub settings_draft: Settings,
     pub shortcuts_open: bool,
@@ -408,6 +411,7 @@ impl App {
             confirm: None,
             prompt: None,
             clone: None,
+            picker: Default::default(),
             settings_open: false,
             shortcuts_open: false,
             about_open: false,
