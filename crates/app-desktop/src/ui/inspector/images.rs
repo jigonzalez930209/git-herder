@@ -69,27 +69,28 @@ pub(crate) fn image_diff(
     if !is_image(&path) {
         return false;
     }
-    let loaded = v.images.as_ref().is_some_and(|p| p.path == path);
-    if !loaded {
-        if v.images_loading.as_deref() != Some(&path) {
-            cmds.push(Cmd::LoadImages(id, key.clone(), path));
+    let Some(pair) = v.images.get_mut(&path).filter(|p| p.key == *key) else {
+        let pending = (key.clone(), path);
+        if !v.images_loading.contains(&pending) {
+            cmds.push(Cmd::LoadImages(id, pending.0, pending.1));
         }
         ui.spinner();
         return true;
-    }
-    let pair = v.images.as_mut().expect("loaded");
+    };
     let textures = pair.textures.get_or_insert_with(|| {
         let ctx = ui.ctx();
-        let up = |name: &str, img: &Option<egui::ColorImage>| {
-            img.clone().map(|img| {
+        let file = pair.path.clone();
+        // Pixels move into the texture: the CPU copy is not kept.
+        let up = |name: &str, img: &mut Option<egui::ColorImage>| {
+            img.take().map(|img| {
                 ctx.load_texture(
-                    format!("imgdiff-{name}-{}", pair.path),
+                    format!("imgdiff-{name}-{file}"),
                     img,
                     egui::TextureOptions::LINEAR,
                 )
             })
         };
-        [up("old", &pair.old), up("new", &pair.new)]
+        [up("old", &mut pair.old), up("new", &mut pair.new)]
     });
     let half = ((ui.available_width() - 24.0) / 2.0).max(80.0);
     ui.horizontal_top(|ui| {
