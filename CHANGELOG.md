@@ -5,6 +5,31 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.6] — 2026-12-01
+
+### Added
+- **Commits follow their branch** in the graph: each row's text starts right after its
+  own branch lines and moves back left where fewer branches run. *Settings → General →
+  Commits follow their branch* (on by default) switches back to one aligned column.
+- **Details under the commit** (Git Graph style): clicking a commit unfolds its hash,
+  parents, author, branches, message and changed files under the row, while the Commit
+  view shows the same commit. Click again, `Esc` or **×** folds them; `Enter` toggles;
+  *Filters → Open details under the commit* turns it off.
+- **Compact** toggle in the graph toolbar: only the graph and the message.
+- **Horizontal scroll** in the graph when the pane is too narrow, with always-visible
+  scroll bars, instead of squeezing or hiding columns.
+- Roadmap: Phases 8–16 before the feature freeze (multi-repository operations, forges,
+  safety net, local AI, Conflict Radar, Semantic Git, Workspace Time Machine, operation
+  previews).
+
+### Changed
+- **Settings apply as you change them**; *Done* only closes the dialog.
+- Hash, author and date columns have a fixed width and nothing overlaps them; the graph
+  is no longer cut at 40 % of the pane.
+- Testing: layout is checked by end-to-end tests with a layout probe (no overlaps, text
+  after its lanes, details under their row, sideways scroll) instead of per-OS
+  screenshot comparison; screenshots are still produced for review.
+
 ## [1.0.0-rc.5] — 2026-12-01
 
 ### Added
