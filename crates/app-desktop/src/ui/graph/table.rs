@@ -22,6 +22,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let dark = ui.visuals().dark_mode;
     let now = crate::app::now_secs();
     let pull = app.pull_strategy(id);
+    let follow_lanes = app.store.data.settings.graph_follow_lanes;
     let v = app.view(id);
     crate::ui::style::panel(ui, |ui| toolbar(v, ui, id, focus_search, pull, &mut cmds));
     ui.separator();
@@ -98,6 +99,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     // between this row's lanes and the fixed columns.
     let hide_tags = v.prefs.hide_tags;
     let hide_remotes = v.prefs.hide_remotes;
+    // Setting: text right after each row's own lanes, or one column after the widest.
+    let gw_of = |l: &git_graph::Row| {
+        if follow_lanes {
+            row_graph_w(l)
+        } else {
+            full_graph_w
+        }
+    };
     let mid_w = |gw: f32| content_w - cols_w - 8.0 - (gw + 4.0);
     let lines: Vec<(Vec<usize>, f32)> = v
         .rows
@@ -106,10 +115,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
             Some(c) if !c.refs.is_empty() => {
                 let badges = rows::ref_badges(c, hide_tags, hide_remotes);
-                rows::wrap(
-                    &rows::widths(ui, &badges),
-                    rows::budget(mid_w(row_graph_w(l)), 0.0),
-                )
+                rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
             }
             _ => (Vec::new(), 0.0),
         })
@@ -187,7 +193,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             }
 
             // Lanes, clipped to this row's own graph width.
-            let gw = row_graph_w(&layout);
+            let gw = gw_of(&layout);
             let left = rect.left();
             // The dot sits on the first line; a taller row stretches its edges.
             let (top, mid, bot) = (rect.top(), rect.top() + ROW_H / 2.0, rect.bottom());

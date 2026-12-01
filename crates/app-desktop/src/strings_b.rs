@@ -161,6 +161,12 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("settings.follow_system", "Follow system light/dark", "Seguir el modo claro/oscuro del sistema"),
     ("settings.general", "General", "General"),
     ("settings.git", "Git", "Git"),
+    ("settings.graph_follow_lanes", "Commits follow their branch", "Commits pegados a su rama"),
+    (
+        "settings.graph_follow_lanes_hint",
+        "Each row's text starts right after its own branch lines. Off: one aligned column after the widest.",
+        "El texto de cada fila empieza justo tras sus líneas de rama. Apagado: una columna alineada tras la más ancha.",
+    ),
     ("settings.keys", "Shortcuts", "Atajos"),
     ("settings.keys_hint", "Edit a chord such as Ctrl+Shift+P. Invalid chords are shown in red.", "Edita una combinación como Ctrl+Shift+P. Las no válidas se muestran en rojo."),
     ("settings.language", "Language", "Idioma"),

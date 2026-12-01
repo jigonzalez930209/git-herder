@@ -16,6 +16,7 @@ workspace.
 | **Language** | English | English or Español. |
 | **UI scale** | 100% | 75%, 90%, 100%, 110%, 125%, 150%, 175%, 200%. |
 | **Reduce motion** | Off | Turns off animations. |
+| **Commits follow their branch** | On | In the commit graph, each row's text starts right after its own branch lines, so commits sit next to their branch. Off: every row's text starts in one aligned column after the widest lane. |
 | **External editor** | (system default) | Command used by *Open in editor*, e.g. `code`, `subl`, `idea`, `gedit`. |
 
 ## Git

@@ -21,6 +21,15 @@ newest first, with a lane for each line of development.
 | `stash` badge | A stash entry. |
 | Columns | Summary, short hash, author, relative date. |
 
+Each commit's text starts **right after its own branch lines**: where many branches run
+side by side the text moves right, where there are fewer it moves back left. Prefer one
+aligned column? Turn off *Settings → General → Commits follow their branch*.
+
+The hash, author and date columns have a fixed width and nothing is drawn over them.
+When the pane is too narrow for the graph, the message and the columns, a **horizontal
+scroll bar** appears at the bottom instead of squeezing them; hide columns in
+*Filters* or use **Compact** to keep everything in view.
+
 When a commit carries more branches and tags than fit next to its message, the extra
 badges **wrap onto additional lines** and the row grows taller; the pane never gets
 wider.
@@ -33,7 +42,8 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 
 | Action | How |
 |---|---|
-| Select a commit | Click it. The Commit view shows its details and files. |
+| Select a commit | Click it. Its details unfold **under the row** (hash, parents, author, branches, message and changed files; click a file to open its diff) and the Commit view shows the same commit. |
+| Fold the details | Click the commit again, press `Esc` or click **×**. `Enter` folds / unfolds. Turn it off in *Filters → Open details under the commit*. |
 | Move the selection | `↑` / `↓` after clicking in the graph. |
 | Jump to the checked-out commit | `Ctrl+Shift+H` or the **⌖** button in the toolbar. |
 | Load older history | Just scroll; history loads in pages of 500 commits as you approach the end. |
@@ -45,6 +55,7 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 |---|---|
 | **Search** (`Ctrl+F`) | Highlights commits whose message, hash or author contain the text; the others are dimmed. |
 | **Filters** | Opens the filter panel (below). |
+| **Compact** | Only the graph and the message: hides the hash, author and date columns. |
 | **Branch filter** | *All branches*, or only the history reachable from one branch. |
 | **⌖ Jump to HEAD** | Scrolls to and selects `HEAD`. |
 | **⟳ Refresh** | Re-reads status, refs and history. |
@@ -62,6 +73,7 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 | **Hide tags** | Hides tag badges. | — |
 | **Stable branch colours** | A branch keeps the same color across reloads. | — |
 | **Columns: Hash / Author / Date** | Show or hide each column. | — |
+| **Open details under the commit** | Clicking a commit unfolds its details under the row. | — |
 
 Filters are saved per repository.
 

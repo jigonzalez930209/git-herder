@@ -271,6 +271,22 @@ fn text_hugs_each_rows_lanes() {
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
     assert!(max - min > 40.0, "text start follows the lanes ({min}..{max})");
+    // Setting off: one aligned column after the widest lane, and the rules still hold.
+    h.state_mut().store.data.settings.graph_follow_lanes = false;
+    h.run_steps(3);
+    let f = Frame::take(&h);
+    check_layout(&f, "aligned column");
+    let starts: Vec<f32> = f
+        .rows()
+        .iter()
+        .filter(|(oid, _)| f.of("badge", oid).is_empty())
+        .filter_map(|(oid, _)| f.of("summary", oid).first().map(|s| s.left()))
+        .collect();
+    assert!(starts.len() > 5);
+    assert!(
+        starts.iter().all(|x| (x - starts[0]).abs() < EPS),
+        "with the setting off every summary starts in one column: {starts:?}"
+    );
     h.state_mut().shutdown();
 }
 

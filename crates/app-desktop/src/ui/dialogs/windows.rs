@@ -65,6 +65,12 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     crate::ui::style::a11y_name(ui.ctx(), r.response.id, t("settings.ui_scale"));
                 });
                 settings_switch(ui, t("settings.reduced_motion"), "", &mut s.reduced_motion);
+                settings_switch(
+                    ui,
+                    t("settings.graph_follow_lanes"),
+                    t("settings.graph_follow_lanes_hint"),
+                    &mut s.graph_follow_lanes,
+                );
                 settings_row(ui, t("settings.editor"), t("settings.editor_hint"), |ui| {
                     let mut e = s.editor.clone().unwrap_or_default();
                     if crisol::text_field(ui, &mut e, "code", 200.0).changed() {

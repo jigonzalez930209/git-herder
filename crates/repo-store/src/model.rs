@@ -87,6 +87,9 @@ pub struct Settings {
     pub language: String,
     pub ui_scale: f32,
     pub reduced_motion: bool,
+    /// Graph text starts right after each row's own lanes (off: one aligned column after
+    /// the widest lane, as before 1.0.0-rc.6).
+    pub graph_follow_lanes: bool,
     // Git engine
     pub max_in_flight: usize,
     pub command_timeout_secs: u64,
@@ -130,6 +133,7 @@ impl Default for Settings {
             language: "en".into(),
             ui_scale: 1.0,
             reduced_motion: false,
+            graph_follow_lanes: true,
             max_in_flight: 1,
             command_timeout_secs: 120,
             watcher_debounce_ms: 600,
