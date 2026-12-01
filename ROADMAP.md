@@ -497,7 +497,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Git LFS awareness
 - [x] ✅ Gate: bare-remote tests (ff, non-ff, lease rejection, conflicts)
 - [x] ✅ Gate: interactive rebase + bisect tests
-- [x] ✅ Gate: auth matrix (SSH key, SSH agent, HTTP credential helper, wrong credentials fail fast, GPG and SSH signing) *(automated in `git-core/tests/auth.rs` against real servers on 127.0.0.1, Linux and macOS CI; Windows credential manager still manual)*
+- [x] ✅ Gate: auth matrix (SSH key, SSH agent, HTTP credential helper, wrong credentials fail fast, GPG and SSH signing) *(automated in `git-core/tests/auth.rs` against real servers on 127.0.0.1: everything on Linux and macOS CI; HTTP credential helper, wrong credentials and SSH signing also on Windows CI)*
 
 ### Phase 7 — `0.8.0-beta.4`
 - [x] Keybindings editor + `WhenContext` contexts
@@ -528,7 +528,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] CHANGELOG and release notes *(release notes are the CHANGELOG entry of each tag)*
 - [x] ✅ Gate: 0 open critical or data-loss bugs *(no open issues on 2026-12-01; the critical findings of the security audit are fixed and covered by tests)*
 - [ ] ✅ Gate: 2 weeks of real dogfooding
-- [x] ✅ Gate: clean install verified on fresh Windows, macOS and Linux *(every Release installs, launches and uninstalls each package on fresh CI machines, plus minimal Debian and Fedora containers)*
+- [x] ✅ Gate: clean install verified on fresh Windows, macOS and Linux *(every Release installs each package on fresh CI machines and minimal Debian and Fedora containers, opens it on a demo repository that Git must load, and uninstalls it)*
 
 ### `1.0.0-rc.1` Release Acceptance Criteria
 - [x] All configured repositories load in the sidebar with their color, group, unpushed-change dot and uncommitted-file highlight, without uncontrolled parallel Git requests. *(`ui_smoke.rs::twenty_repositories_load_sequentially_and_open`)*
