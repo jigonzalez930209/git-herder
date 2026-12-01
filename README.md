@@ -50,8 +50,9 @@ git-herder [PATH]     open (or focus) the window and add / activate PATH
 git-herder --version
 ```
 
-See the [user guide](docs/user-guide.md) for the full tour: shortcuts,
-authentication, undo and trusted repositories.
+**Documentation:** <https://jigonzalez930209.github.io/git-herder/> — every feature,
+with examples and the equivalent Git commands: installation, the graph, staging,
+syncing, undo, trusted repositories, settings, shortcuts and the changelog.
 
 ## Building from source
 
