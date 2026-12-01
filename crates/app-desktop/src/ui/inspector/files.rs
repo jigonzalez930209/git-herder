@@ -187,6 +187,9 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
                 ),
             );
             ui.separator();
+            if kind != ListKind::Untracked {
+                it(ui, "changes.rename", Cmd::RenameFilePrompt(id, e.path.clone()));
+            }
             it(ui, "changes.history", Cmd::LoadHistory(id, e.path.clone()));
             it(ui, "changes.blame", Cmd::LoadBlame(id, e.path.clone()));
             it(ui, "changes.open", Cmd::OpenInEditor(root.join(&e.path)));

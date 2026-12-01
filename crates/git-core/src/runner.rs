@@ -195,6 +195,10 @@ impl Git {
             c.arg("--no-optional-locks").args(["-c", "core.fsmonitor=false"]);
         }
         c.args(["-c", "color.ui=false", "-c", "core.quotepath=false"]);
+        // Git for Windows refuses paths over 260 characters unless asked.
+        if cfg!(windows) {
+            c.args(["-c", "core.longpaths=true"]);
+        }
         for (k, v) in &cmd.config {
             c.arg("-c").arg(format!("{k}={v}"));
         }

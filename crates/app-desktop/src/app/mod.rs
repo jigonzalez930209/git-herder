@@ -72,6 +72,7 @@ pub enum Cmd {
     DeleteGroup(GroupId),
     ToggleGroup(GroupId),
     TrustRepo(ProjectId),
+    RenameFilePrompt(ProjectId, String),
     RenameProject(ProjectId),
     Refresh(ProjectId),
     RefreshAll,
@@ -146,6 +147,8 @@ pub enum PromptKind {
     RenameProject(ProjectId),
     AddRemote(ProjectId),
     Worktree(ProjectId, Option<String>),
+    /// Rename a tracked file: the current repository-relative path.
+    RenameFile(ProjectId, String),
 }
 
 pub struct NamePromptState {

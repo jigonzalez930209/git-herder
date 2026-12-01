@@ -178,6 +178,14 @@ impl App {
                     self.handle(ctx, Cmd::Refresh(id));
                 }
             }
+            Cmd::RenameFilePrompt(id, path) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::RenameFile(id, path.clone()),
+                    value: path,
+                    second: String::new(),
+                    error: None,
+                });
+            }
             Cmd::RenameProject(id) => {
                 let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
                 self.prompt = Some(NamePromptState {

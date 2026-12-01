@@ -10,6 +10,7 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
         PromptKind::NewGroup => (t("prompt.new_group"), t("prompt.group_name")),
         PromptKind::RenameGroup(_) => (t("prompt.rename_group"), t("prompt.group_name")),
         PromptKind::RenameProject(_) => (t("prompt.rename_project"), t("prompt.project_name")),
+        PromptKind::RenameFile(..) => (t("prompt.rename_file"), t("prompt.new_path")),
         PromptKind::AddRemote(_) => (t("prompt.add_remote"), t("prompt.remote_name")),
         PromptKind::Worktree(..) => (t("prompt.add_worktree"), t("prompt.worktree_path")),
     };

@@ -64,6 +64,21 @@ impl App {
             PromptKind::RenameGroup(g) => {
                 let _ = self.store.rename_group(*g, &value);
             }
+            PromptKind::RenameFile(id, from) => {
+                let to = value.trim().replace('\\', "/");
+                if !to.is_empty() && to != *from {
+                    self.handle(
+                        ctx,
+                        Cmd::Git(
+                            *id,
+                            GitOp::Rename {
+                                from: from.clone(),
+                                to,
+                            },
+                        ),
+                    );
+                }
+            }
             PromptKind::RenameProject(id) => {
                 if !value.is_empty()
                     && let Some(pr) = self.store.project_mut(*id)

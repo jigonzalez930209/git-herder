@@ -23,6 +23,11 @@ use parking_lot::Mutex;
 pub enum GitOp {
     Stage(Vec<String>),
     StageAll,
+    /// Rename or move a tracked file (`git mv`; also case-only renames).
+    Rename {
+        from: String,
+        to: String,
+    },
     Unstage(Vec<String>),
     UnstageAll,
     /// Stage (or unstage with `reverse`) selected lines of one hunk.
@@ -188,6 +193,7 @@ impl GitOp {
         match self {
             GitOp::Stage(p) => format!("Stage {}", count(p)),
             GitOp::StageAll => "Stage all".into(),
+            GitOp::Rename { from, to } => format!("Rename {from} -> {to}"),
             GitOp::Unstage(p) => format!("Unstage {}", count(p)),
             GitOp::UnstageAll => "Unstage all".into(),
             GitOp::StageLines { reverse, file, .. } => {

@@ -60,6 +60,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("changes.in_progress", "{} in progress", "{} en curso"),
     ("changes.mark_resolved", "Mark as resolved", "Marcar como resuelto"),
     ("changes.open", "Open in editor", "Abrir en el editor"),
+    ("changes.rename", "Rename…", "Renombrar…"),
     ("changes.resolve", "Resolve conflict…", "Resolver conflicto…"),
     ("changes.reveal", "Reveal in file manager", "Mostrar en el gestor de archivos"),
     ("changes.stage", "Stage", "Preparar"),

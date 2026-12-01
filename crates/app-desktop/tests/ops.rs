@@ -214,3 +214,19 @@ fn failures_are_reported_not_panicking() {
     x.run(commit("unicode path"));
     x.fsck();
 }
+
+#[test]
+fn rename_records_case_only_changes() {
+    let mut t = TestRepo::new();
+    t.commit_file("Readme.md", "keep\n", "init");
+    let x = Ctx::new(&t);
+    x.run(GitOp::Rename {
+        from: "Readme.md".into(),
+        to: "README.md".into(),
+    });
+    x.run(commit("rename readme"));
+    let files = t.git(&["ls-files"]);
+    assert_eq!(files.trim(), "README.md");
+    assert_eq!(t.read("README.md"), "keep\n");
+    x.fsck();
+}

@@ -137,3 +137,80 @@ fn moved_or_deleted_repository_fails_cleanly() {
         "status of a deleted repository is an error, not a panic"
     );
 }
+
+#[test]
+fn paths_longer_than_260_characters() {
+    let t = source(1);
+    // ~330 characters below the repository root.
+    let deep: String = (0..11)
+        .map(|i| format!("directory-level-{i:02}-xxxxxxxxx/"))
+        .collect();
+    let rel = format!("{deep}a-file-with-a-rather-long-name.txt");
+    assert!(rel.len() > 300, "{}", rel.len());
+    t.write(&rel, "deep\n");
+    let r = repo(t.path());
+    let st = r.status(&c()).unwrap();
+    assert_eq!(st.untracked(), 1, "{:?}", st.entries);
+    r.stage(&[rel.as_str()], &c()).unwrap();
+    r.commit("deep file", &git_core::repo::CommitOptions::default(), &c())
+        .unwrap();
+    assert!(r.status(&c()).unwrap().entries.is_empty());
+    t.write(&rel, "deeper\n");
+    let d = r.diff_worktree(Some(&rel), false, &c()).unwrap();
+    assert_eq!(d.len(), 1, "diff of the long path");
+    assert!(r.blame(&rel, None, &c()).is_ok());
+}
+
+#[test]
+fn case_only_rename_keeps_content() {
+    let mut t = source(1);
+    t.commit_file("Readme.md", "important\n", "readme");
+    let r = repo(t.path());
+    std::fs::rename(t.path().join("Readme.md"), t.path().join("README.md")).unwrap();
+    let st = r.status(&c()).unwrap();
+    // Case-insensitive file systems (macOS, Windows) see no change; case-sensitive ones
+    // see a deletion and a new file. Both are consistent views of the same content.
+    let insensitive = t.path().join("readme.md").exists();
+    if insensitive {
+        assert!(st.entries.is_empty(), "{:?}", st.entries);
+    } else {
+        assert_eq!(st.entries.len(), 2, "{:?}", st.entries);
+    }
+    // Recording the rename keeps the content under the new name, on every file system.
+    r.rename_path("Readme.md", "README.md", &c()).unwrap();
+    r.commit("rename", &git_core::repo::CommitOptions::default(), &c())
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(t.path().join("README.md")).unwrap(),
+        "important\n"
+    );
+    let files = t.git(&["ls-files"]);
+    assert!(files.lines().any(|l| l == "README.md"), "{files}");
+    assert!(!files.lines().any(|l| l == "Readme.md"), "{files}");
+}
+
+#[test]
+fn case_only_rename_from_the_app() {
+    let mut t = source(1);
+    t.commit_file("Notes.txt", "keep me\n", "notes");
+    let r = repo(t.path());
+    // Not renamed on disk yet: the app renames it and records it.
+    r.rename_path("Notes.txt", "NOTES.txt", &c()).unwrap();
+    r.commit("rename", &git_core::repo::CommitOptions::default(), &c())
+        .unwrap();
+    let names: Vec<String> = std::fs::read_dir(t.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(names.contains(&"NOTES.txt".to_owned()), "{names:?}");
+    assert_eq!(
+        std::fs::read_to_string(t.path().join("NOTES.txt")).unwrap(),
+        "keep me\n"
+    );
+    let files = t.git(&["ls-files"]);
+    assert!(
+        files.lines().any(|l| l == "NOTES.txt") && !files.lines().any(|l| l == "Notes.txt"),
+        "{files}"
+    );
+    assert!(r.status(&c()).unwrap().entries.is_empty());
+}

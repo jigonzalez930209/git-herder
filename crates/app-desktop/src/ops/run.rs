@@ -201,6 +201,7 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
     Ok(match op {
         GitOp::Stage(p) => repo.stage(&strs(p), c).map(|_| String::new())?,
         GitOp::StageAll => repo.stage_all(c).map(|_| String::new())?,
+        GitOp::Rename { from, to } => repo.rename_path(from, to, c).map(|_| String::new())?,
         GitOp::Unstage(p) => repo.unstage(&strs(p), c).map(|_| String::new())?,
         GitOp::UnstageAll => repo.unstage_all(c).map(|_| String::new())?,
         GitOp::StageLines {

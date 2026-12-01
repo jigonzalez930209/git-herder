@@ -263,6 +263,7 @@ fn dialogs() {
         ),
         ("dialog-add-remote", Cmd::RemotePrompt(id)),
         ("dialog-worktree", Cmd::WorktreePrompt(id, None)),
+        ("dialog-rename-file", Cmd::RenameFilePrompt(id, "lib.rs".into())),
     ];
     for (name, cmd) in scenes {
         reset(&mut h);

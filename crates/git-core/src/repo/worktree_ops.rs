@@ -119,6 +119,36 @@ impl Repo {
         self.run(self.mutating().args(["add", "-A"]), cancel).map(drop)
     }
 
+    /// Rename (or move) a tracked file and stage it. Also records case-only renames
+    /// (`Readme.md` → `README.md`), which `add -A` cannot on case-insensitive file systems
+    /// (macOS, Windows), and works whether or not the file was already renamed on disk.
+    pub fn rename_path(&self, from: &str, to: &str, cancel: &CancelToken) -> Result<(), GitError> {
+        if from.trim().is_empty() || to.trim().is_empty() || from == to {
+            return Err(inv("invalid rename".into()));
+        }
+        let case_only = from.eq_ignore_ascii_case(to);
+        if case_only {
+            // Make the name on disk exactly `to`: a two-step rename also works where the
+            // file system ignores case.
+            let target = self.root.join(to);
+            if disk_name(&target).as_deref() != Some(file_name(to)) {
+                let tmp = self.root.join(format!("{to}.git-herder-rename"));
+                std::fs::rename(self.root.join(from), &tmp)?;
+                std::fs::rename(&tmp, &target)?;
+            }
+        }
+        if case_only || !self.root.join(from).exists() {
+            // Already renamed on disk: replace the index entry.
+            self.run(
+                self.mutating().args(["rm", "--cached", "-q"]).paths([from]),
+                cancel,
+            )?;
+            return self.stage(&[to], cancel);
+        }
+        self.run(self.mutating().args(["mv", "-f", "--"]).arg(from).arg(to), cancel)
+            .map(drop)
+    }
+
     pub fn unstage(&self, paths: &[&str], cancel: &CancelToken) -> Result<(), GitError> {
         if self.head_oid(cancel)?.is_none() {
             return self
@@ -274,4 +304,18 @@ impl Repo {
         };
         std::fs::read_to_string(path).ok()
     }
+}
+
+fn file_name(rel: &str) -> &str {
+    rel.rsplit(['/', '\\']).next().unwrap_or(rel)
+}
+
+/// The exact spelling of `path`'s name as stored on disk (case preserved).
+fn disk_name(path: &std::path::Path) -> Option<String> {
+    let want = path.file_name()?.to_string_lossy().to_lowercase();
+    std::fs::read_dir(path.parent()?)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.to_lowercase() == want)
 }
