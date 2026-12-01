@@ -26,15 +26,33 @@ struct Smoke {
     /// Set by the screenshot callback once the PNG is written (or failed).
     shot_done: Arc<AtomicBool>,
     shot_ok: Arc<AtomicBool>,
+    shot_requested: bool,
+    /// A repository was given: Git must load its history and status (a functional
+    /// check of the installed app with the system's Git, not just a window).
+    needs_repo: bool,
+}
+
+impl Smoke {
+    /// Commits of the opened repository, once its history and status are loaded.
+    fn repo_loaded(&self) -> Option<usize> {
+        self.app
+            .views
+            .values()
+            .find(|v| !v.commits.is_empty() && v.status.is_some())
+            .map(|v| v.commits.len())
+    }
 }
 
 impl eframe::App for Smoke {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.app.logic(ctx, frame);
         self.frames += 1;
-        if self.frames == SMOKE_FRAMES
+        let ready = self.frames >= SMOKE_FRAMES && (!self.needs_repo || self.repo_loaded().is_some());
+        if ready
+            && !self.shot_requested
             && let Some(path) = self.shot.clone()
         {
+            self.shot_requested = true;
             let (done, ok) = (self.shot_done.clone(), self.shot_ok.clone());
             let cb = egui::ScreenshotCallback::new(move |img: Arc<egui::ColorImage>| {
                 let [w, h] = img.size;
@@ -48,10 +66,9 @@ impl eframe::App for Smoke {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(cb));
         }
         let finished = match self.shot {
-            None => self.frames >= SMOKE_FRAMES,
-            // Give the screenshot up to 10 s worth of frames.
-            Some(_) => self.shot_done.load(Ordering::SeqCst) || self.frames >= SMOKE_FRAMES * 10,
-        };
+            None => ready,
+            Some(_) => ready && self.shot_done.load(Ordering::SeqCst),
+        } || self.frames >= SMOKE_FRAMES * 20; // give up: reported as a failure on exit
         if finished {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -66,6 +83,15 @@ impl eframe::App for Smoke {
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.app.on_exit(gl);
         println!("smoke-test: rendered {} frames", self.frames);
+        if self.needs_repo {
+            match self.repo_loaded() {
+                Some(n) => println!("smoke-test: repository loaded ({n} commits)"),
+                None => {
+                    eprintln!("smoke-test: repository FAILED to load");
+                    std::process::exit(3);
+                }
+            }
+        }
         if let Some(path) = &self.shot {
             if self.shot_ok.load(Ordering::SeqCst) {
                 println!("smoke-test: screenshot {}", path.display());
@@ -126,6 +152,7 @@ fn main() -> eframe::Result {
 
 /// `--smoke-test`: real window + renderer, in-memory store, no single-instance socket.
 fn smoke_test(open: Option<PathBuf>) -> eframe::Result {
+    let needs_repo = open.is_some();
     let config_dir = std::env::temp_dir().join(format!("git-herder-smoke-{}", std::process::id()));
     let options = crisol::native_options_sized("Git Herder", [1400.0, 900.0], [640.0, 420.0]);
     let result = eframe::run_native(
@@ -144,6 +171,8 @@ fn smoke_test(open: Option<PathBuf>) -> eframe::Result {
                 shot: std::env::var_os("GIT_HERDER_SMOKE_SHOT").map(PathBuf::from),
                 shot_done: Arc::default(),
                 shot_ok: Arc::default(),
+                shot_requested: false,
+                needs_repo,
             }))
         }),
     );

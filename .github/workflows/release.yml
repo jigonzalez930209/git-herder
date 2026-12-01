@@ -236,6 +236,7 @@ jobs:
           Get-Content smoke.out, smoke.err
           if ($p.ExitCode -ne 0) { throw "smoke test exit code $($p.ExitCode)" }
           if (-not (Select-String -Quiet 'smoke-test: rendered' smoke.out)) { throw "no frames rendered" }
+          if (-not (Select-String -Quiet 'smoke-test: repository loaded' smoke.out)) { throw "the demo repository did not load" }
       - name: Checksums
         shell: pwsh
         run: |

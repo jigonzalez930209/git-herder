@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: smoke-test.sh BINARY [LABEL]
 # Runs `BINARY --smoke-test` on a small demo repository: the real window and renderer
-# draw frames, then it exits. With SMOKE_SHOT_DIR set, the native window is also saved
+# draw frames and Git loads the repository's history and status, then it exits. With SMOKE_SHOT_DIR set, the native window is also saved
 # to $SMOKE_SHOT_DIR/LABEL.png (visual review of each package on each OS).
 # On Linux without a display it uses a virtual X server (xvfb-run) with Mesa's software
 # OpenGL. A build without `--smoke-test` fails, unless SMOKE_ALLOW_SKIP is set (old tags).
@@ -54,7 +54,9 @@ status=0
 wait "$pid" || status=$?
 kill "$dog" 2>/dev/null || true
 cat "$out"
-if [[ $status -ne 0 ]] || ! grep -q "smoke-test: rendered" "$out"; then
+# The window rendered and Git loaded the demo repository (history and status).
+if [[ $status -ne 0 ]] || ! grep -q "smoke-test: rendered" "$out" \
+  || ! grep -q "smoke-test: repository loaded" "$out"; then
   echo "smoke-test: FAILED (exit $status)"
   exit 1
 fi
