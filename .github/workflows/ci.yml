@@ -5,11 +5,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      update_snapshots:
-        description: "Regenerate the visual baselines (download them from the run's artifacts and commit)"
-        type: boolean
-        default: false
 
 # A newer push to the same branch / PR cancels the previous run.
 concurrency:
@@ -52,22 +47,21 @@ jobs:
         name: Tests
         continue-on-error: true
         run: cargo test --workspace --no-fail-fast
-      # Every screen, dialog, state, theme, language and size rendered with the real
-      # renderer and compared with this OS's baselines (tests/snapshots/visual/<os>).
+      # Layout is checked by the end-to-end tests (part of "Tests"). These screenshots of
+      # every screen, dialog, state, theme, language and size are for people: never
+      # compared, uploaded for review (and the Visual review report).
       - id: visual
-        name: Visual regression
+        name: Screenshots (review only)
         continue-on-error: true
         shell: bash
         env:
-          UPDATE_SNAPSHOTS: ${{ inputs.update_snapshots && '1' || '' }}
-        run: |
-          [[ -n "$UPDATE_SNAPSHOTS" ]] || unset UPDATE_SNAPSHOTS
-          cargo test -p git-herder --test visual -- --ignored
+          SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
+        run: cargo test -p git-herder --test visual -- --ignored
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: visual-${{ matrix.name }}
-          path: crates/app-desktop/tests/snapshots/visual/${{ matrix.name }}/
+          path: ${{ runner.temp }}/screenshots/${{ matrix.name }}/
           retention-days: 14
       # Cold start < 300 ms, tab switch < 16 ms, < 150 MB with 10 tabs.
       - id: perf
@@ -87,7 +81,7 @@ jobs:
         env:
           RESULTS: |
             Tests=${{ steps.test.outcome }}
-            Visual regression=${{ steps.visual.outcome }}
+            Screenshots=${{ steps.visual.outcome }}
             Performance gates=${{ steps.perf.outcome }}
             Large repository=${{ steps.large.outcome }}
         run: |

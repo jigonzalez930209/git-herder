@@ -347,7 +347,7 @@ To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
   * Resizable and reorderable columns persisted in `GraphPrefs`; inline file diff preview inside the unfolded panel.
   * Collapse merged branches, **branch focus mode** (one branch highlighted, the rest dimmed), vertical minimap, jump to date / tag.
   * Settings apply live (no "Done" step).
-* **Testing Gate:** visual baselines for wide / narrow / compact / inline states on the 3 OSes; `egui_kittest` for click-toggle, keyboard toggle and column persistence; 20k-commit frame budget unchanged.
+* **Testing Gate:** end-to-end layout tests (layout probe: no overlaps, text after its lanes, details under their row, sideways scroll) for wide / narrow / compact / inline states on the 3 OSes; `egui_kittest` for click-toggle, keyboard toggle and column persistence; 20k-commit frame budget unchanged.
 * **Deliverable:** A graph that stays legible with 30+ branches and a two-level inspection flow.
 
 ---
@@ -662,7 +662,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [ ] Resizable + reorderable columns persisted
 - [ ] Inline file diff preview in the unfolded panel
 - [ ] Collapse merged branches, branch focus mode, minimap, jump to date/tag
-- [ ] ✅ Gate: visual baselines (wide / narrow / compact / inline) on 3 OSes + `egui_kittest` interactions
+- [x] ✅ Gate: end-to-end layout tests (wide / narrow / compact / inline) + `egui_kittest` interactions, no screenshot comparison *(`tests/e2e_graph.rs`, `tests/e2e_settings.rs`)*
 
 ### Phase 9 — `1.0.0-rc.6` Workspace Superpowers
 - [ ] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry

@@ -130,6 +130,19 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let out = area.show_viewport(ui, |ui, vp| {
         ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
+        let ctx = ui.ctx().clone();
+        let probe =
+            |kind: &'static str, key: &str, r: egui::Rect| crate::ui::probe::record(&ctx, kind, key, r);
+        probe(
+            "graph-view",
+            "",
+            egui::Rect::from_min_size(origin + vp.min.to_vec2(), vp.size()),
+        );
+        probe(
+            "graph-content",
+            "",
+            egui::Rect::from_min_size(origin, egui::vec2(content_w, offsets[n])),
+        );
         let first = rows::row_at(&offsets, vp.min.y);
         let last = rows::row_at(&offsets, vp.max.y);
         for row in first..=last {
@@ -198,6 +211,17 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 );
             }
             let center = Pos2::new(lane_x(left, layout.lane), mid);
+            probe("row", &oid, rect);
+            probe(
+                "lanes",
+                &oid,
+                egui::Rect::from_min_size(rect.min, egui::vec2(gw, rect.height())),
+            );
+            probe(
+                "dot",
+                &oid,
+                egui::Rect::from_center_size(center, egui::vec2(2.0 * DOT_R, 2.0 * DOT_R)),
+            );
             let nc = lane_color(layout.color, dark);
             if c.is_none() {
                 lanes.circle_stroke(center, DOT_R, Stroke::new(2.0, nc));
@@ -249,12 +273,20 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             bu.set_clip_rect(r.intersect(row_clip));
                             bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
                             for b in it.by_ref().take(*count) {
-                                crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
+                                let r =
+                                    crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
+                                probe("badge", &oid, r.rect);
                             }
                         }
                         ui.add_space(block_w + 8.0);
                     }
-                    crate::ui::style::cell(ui, ui.available_width().max(10.0), RichText::new(&c.summary));
+                    let (x, w) = (ui.cursor().min.x, ui.available_width().max(10.0));
+                    crate::ui::style::cell(ui, w, RichText::new(&c.summary));
+                    probe(
+                        "summary",
+                        &oid,
+                        egui::Rect::from_x_y_ranges(x..=x + w, top..=top + ROW_H),
+                    );
                 },
             );
             if let Some(c) = &c
@@ -274,7 +306,16 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                         ui.multiply_opacity(alpha);
                         ui.spacing_mut().item_spacing.x = 12.0;
                         let weak = ui.visuals().weak_text_color();
+                        let col = |ui: &Ui, kind, w: f32| {
+                            let x = ui.cursor().min.x;
+                            probe(
+                                kind,
+                                &oid,
+                                egui::Rect::from_x_y_ranges(x..=x + w, top..=top + ROW_H),
+                            );
+                        };
                         if cols[0].0 {
+                            col(ui, "col-hash", COL_HASH);
                             crate::ui::style::cell(
                                 ui,
                                 COL_HASH,
@@ -282,9 +323,11 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             );
                         }
                         if cols[1].0 {
+                            col(ui, "col-author", COL_AUTHOR);
                             crate::ui::style::cell(ui, COL_AUTHOR, RichText::new(&c.author_name).color(weak));
                         }
                         if cols[2].0 {
+                            col(ui, "col-date", COL_DATE);
                             let date = crate::ui::relative_time(c.author_time, now);
                             crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
                         }
@@ -358,6 +401,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 let x1 = (origin.x + vp.max.x - 8.0).max(x0 + 200.0);
                 let panel =
                     egui::Rect::from_min_max(egui::pos2(x0, d.top() + 3.0), egui::pos2(x1, d.bottom() - 3.0));
+                probe("inline", &oid, panel);
                 super::inline::panel(ui, panel, v, id, &oid, now, &mut cmds);
             }
         }
