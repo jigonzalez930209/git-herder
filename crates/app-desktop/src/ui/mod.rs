@@ -1,4 +1,5 @@
 //! UI modules. Each `show` function draws a region and returns commands.
+pub mod activity;
 pub mod banners;
 pub mod chrome;
 pub mod conflict;
@@ -11,6 +12,7 @@ pub mod inspector;
 pub mod metrics;
 pub mod sidebar;
 pub mod style;
+pub mod title_bar;
 
 use crisol::egui::{self, Color32, RichText, Ui};
 
