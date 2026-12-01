@@ -8,9 +8,10 @@
 //!
 //! A case whose tool is missing is reported and skipped, except under CI (`CI` set),
 //! where a missing tool is a failure.
-#![cfg(unix)]
+//!
+//! Windows runs the HTTP (credential helper) and SSH-signing cases; the `sshd`, agent
+//! and GPG-wrapper cases are Unix-only.
 
-use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -24,9 +25,11 @@ fn c() -> CancelToken {
 }
 
 fn have(tool: &str) -> bool {
-    let found = Command::new("sh")
-        .args(["-c", &format!("command -v {tool}")])
+    let probe = if cfg!(windows) { "where" } else { "which" };
+    let found = Command::new(probe)
+        .arg(tool)
         .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
         || Path::new(tool).exists();
@@ -47,8 +50,9 @@ fn run(cmd: &mut Command) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+#[cfg(unix)]
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
+    std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
         .unwrap()
@@ -108,12 +112,14 @@ fn push_and_fetch(work: &mut TestRepo, url: &str) -> Result<(), GitError> {
 
 // ----------------------------------------------------------------------------- SSH
 
+#[cfg(unix)]
 struct Sshd {
     _server: Server,
     port: u16,
     dir: tempfile::TempDir,
 }
 
+#[cfg(unix)]
 fn sshd() -> Option<Sshd> {
     let sshd = ["/usr/sbin/sshd", "/usr/bin/sshd"]
         .into_iter()
@@ -159,11 +165,13 @@ fn sshd() -> Option<Sshd> {
     })
 }
 
+#[cfg(unix)]
 fn ssh_url(s: &Sshd, bare: &Path) -> String {
     let user = std::env::var("USER").unwrap_or_else(|_| run(Command::new("id").arg("-un")).trim().to_owned());
     format!("ssh://{user}@127.0.0.1:{}{}", s.port, bare.display())
 }
 
+#[cfg(unix)]
 fn ssh_options(s: &Sshd) -> String {
     format!(
         "-o StrictHostKeyChecking=no -o UserKnownHostsFile={} -o IdentitiesOnly=yes",
@@ -171,6 +179,7 @@ fn ssh_options(s: &Sshd) -> String {
     )
 }
 
+#[cfg(unix)]
 #[test]
 fn ssh_key_from_core_ssh_command() {
     let Some(s) = sshd() else { return };
@@ -194,6 +203,7 @@ fn ssh_key_from_core_ssh_command() {
     assert_eq!(remote_log.trim(), "from the app");
 }
 
+#[cfg(unix)]
 #[test]
 fn ssh_through_the_agent() {
     let Some(s) = sshd() else { return };
@@ -231,6 +241,7 @@ fn ssh_through_the_agent() {
     push_and_fetch(&mut work, &ssh_url(&s, bare.path())).expect("push and fetch through the agent");
 }
 
+#[cfg(unix)]
 #[test]
 fn ssh_without_a_usable_key_fails_fast() {
     let Some(s) = sshd() else { return };
@@ -295,14 +306,15 @@ srv.serve_forever()
 "#;
 
 fn http_server(bare: &Path) -> Option<(Server, String)> {
-    if !have("python3") {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    if !have(python) {
         return None;
     }
     let dir = tempfile::tempdir().unwrap().keep();
     let script = dir.join("server.py");
     std::fs::write(&script, HTTP_SERVER).unwrap();
     let parent = bare.parent().unwrap();
-    let mut child = Command::new("python3")
+    let mut child = Command::new(python)
         .arg(&script)
         .arg(parent)
         .stdout(Stdio::piped())
@@ -326,7 +338,11 @@ fn helper(markers: &Path, user: &str, pass: &str) -> String {
     // A credential helper as users configure one (`!` = shell snippet).
     format!(
         "!f() {{ touch {}; echo username={user}; echo password={pass}; }}; f",
-        markers.join("helper-used").display()
+        markers
+            .join("helper-used")
+            .display()
+            .to_string()
+            .replace('\\', "/")
     )
 }
 
@@ -401,6 +417,7 @@ fn ssh_signed_commits() {
     assert_eq!(signed_commit_status(&work), SignatureStatus::Good);
 }
 
+#[cfg(unix)]
 #[test]
 fn gpg_signed_commits() {
     if !have("gpg") {
