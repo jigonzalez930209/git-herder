@@ -5,6 +5,30 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] — 2026-12-01
+
+### Changed
+- **Activity bar.** The right column is now one view chosen from a VS Code-style icon
+  bar on the right edge: *General* (metrics, health, disk, maintenance; the default),
+  *Changes*, *Commit*, *Branches*, *Stashes*, *Tags*, *Remotes*, *Worktrees*, *File* and
+  *Tools*. Hovering an icon shows its name and a short explanation; *Changes* carries a
+  count badge. A merge conflict always takes over the view.
+- **Changes view:** the file list / commit box and the diff are split by a draggable,
+  remembered divider, so the diff can use most of the height. Co-authors are collapsed
+  behind an arrow (marked with "•" when filled in).
+- **Title bar** drawn edge to edge: window controls are full height and flush with the
+  corner, the stray separator is gone, and all free space between the menus and the
+  controls drags the window (double-click maximizes).
+
+### Fixed
+- Ubuntu / GNOME offered *Force Quit* whenever a file or folder dialog was open: native
+  dialogs now run off the UI thread.
+- The commit graph flashed twice after push, pull, fetch or refresh; it now keeps its
+  rows until the reloaded history arrives.
+- Clicking the text of a graph row showed a text cursor and did nothing; the whole row
+  is clickable again.
+- Branch lanes in the graph were drawn with gaps between rows; they are continuous.
+
 ## [1.0.0-rc.3] — 2026-12-01
 
 ### Security
