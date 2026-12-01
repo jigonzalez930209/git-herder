@@ -10,6 +10,7 @@ pub mod graph;
 pub mod highlight;
 pub mod inspector;
 pub mod metrics;
+pub mod probe;
 pub mod sidebar;
 pub mod style;
 pub mod title_bar;

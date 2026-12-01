@@ -52,11 +52,12 @@ scripts/trim-target.sh            # reclaim disk from build artifacts
 | `app-desktop/tests/ops.rs` | Operations through the journal: line staging, undo of every destructive action. |
 | `app-desktop/tests/ui_smoke.rs`, `ui_suite.rs` | `egui_kittest`: empty and 20-repo workspaces, external Git activity, shortcuts, themes, safe close, cache cap. |
 | `app-desktop/tests/perf.rs` (ignored) | Cold start, tab switch and memory gates: `cargo test --release -p git-herder --test perf -- --ignored --nocapture`. |
-| `app-desktop/tests/visual.rs` (ignored) | Visual regression: every screen, dialog, repository state, theme, high contrast, zoom, Spanish and the minimum size, compared with per-OS baselines in `tests/snapshots/visual/<os>/`. See [Visual testing](#visual-testing). |
+| `app-desktop/tests/visual.rs` (ignored) | Screenshot gallery (review only, never compared): every screen, dialog, repository state, theme, high contrast, zoom, Spanish and the minimum size, saved to `$SCREENSHOTS_DIR/<os>/`. See [Visual testing](#visual-testing). |
+| `app-desktop/tests/e2e_graph.rs`, `e2e_settings.rs` | End-to-end layout and interaction rules via the layout probe (no screenshots). See [Visual testing](#visual-testing). |
 | Benches | `cargo bench -p git-graph` (layout), `cargo bench -p git-herder --bench ui` (frame time). |
 
 CI runs one job per OS (`linux`, `windows`, `macos`) that builds once and runs, in
-sequence, tests, visual regression, the performance gates and the large-repository gate.
+sequence, tests (including the end-to-end layout tests), screenshots, the performance gates and the large-repository gate.
 OS-independent checks run in parallel Ubuntu jobs: `lint` (file size, fmt, clippy,
 cargo-deny), `MSRV 1.95` and, on pushes, `benchmarks`. A failing stage does not stop the
 next ones; each job's summary lists its stages as ok or failed, and the job fails if any
@@ -72,25 +73,34 @@ with `cd docs/site && npm ci && npm run dev`; `npm run build` fails on dead link
 
 ## Visual testing
 
-Three layers check that the app looks right on every platform:
+There are **no pixel comparisons**: screenshots differ between fonts, renderers and OSes,
+and a baseline per OS was slow to maintain. Layout is checked by rules instead.
 
-1. **Visual regression** (`tests/visual.rs`, stage *Visual regression* of the CI job of
-   each OS: Linux, Windows and macOS). Scenes render with the real renderer and are compared pixel by pixel with
-   the baselines of the current OS. Names, paths, dates, durations and versions are fixed
-   (`TestRepo::named`, `freeze_clock`, `freeze_versions`), so runs are reproducible.
+1. **End-to-end layout tests** (`tests/e2e_*.rs`, part of `cargo test`, every OS). The app
+   runs on a real repository and is driven through its accessibility tree (click a row
+   by its name, press keys, toggle buttons). While the **layout probe** is on
+   (`ui::probe::enable`), views record the rectangles they draw — rows, lanes, commit
+   dots, ref badges, summary, columns, unfolded details, graph viewport and content — and
+   the tests assert rules on them: nothing overlaps, text starts after its row's lanes,
+   details sit between their row and the next, a narrow pane scrolls instead of
+   squeezing, compact mode has no columns, settings apply live. A new view should record
+   its regions with `probe::record` and get rules in an `e2e_*` test.
    ```
-   cargo test -p git-herder --test visual -- --ignored                     # compare
-   UPDATE_SNAPSHOTS=1 cargo test -p git-herder --test visual -- --ignored  # accept changes
+   cargo test -p git-herder --test e2e_graph --test e2e_settings
    ```
-   A mismatch leaves `<scene>.new.png` and `<scene>.diff.png` next to the baseline. To
-   update the Windows and macOS baselines, run the CI workflow manually with
-   *update_snapshots*, download the `visual-<os>` artifacts and commit them. The
-   *Visual review report* artifact shows every scene side by side for the three OSes.
-2. **Native window** (`git-herder --smoke-test [PATH]`): the real window and OpenGL
+   Before trusting a new rule, break the code on purpose and check that the test fails.
+2. **Screenshot gallery** (`tests/visual.rs`, stage *Screenshots (review only)* of the CI
+   job of each OS). Every screen, dialog, state, theme, language and size is rendered
+   with the real renderer and saved, never compared; the *Visual review report* artifact
+   shows them side by side for the three OSes. Locally:
+   ```
+   SCREENSHOTS_DIR=/tmp/shots cargo test -p git-herder --test visual -- --ignored
+   ```
+3. **Native window** (`git-herder --smoke-test [PATH]`): the real window and OpenGL
    renderer draw 60 frames and exit; `GIT_HERDER_SMOKE_SHOT=file.png` also saves a
    screenshot. `packaging/smoke-test.sh BINARY [LABEL]` runs it on a demo repository
    (under Xvfb when there is no display).
-3. **Installed packages** (Release workflow): every package (`.deb`, `.rpm`, `.AppImage`,
+4. **Installed packages** (Release workflow): every package (`.deb`, `.rpm`, `.AppImage`,
    `.tar.gz`, `.msi`, `.exe`, `.dmg`, macOS `.tar.gz`) is installed, run, smoke-tested and
    uninstalled; the *native-review* artifact shows the installed app's window per package.
    Run it on a branch without publishing: *Run workflow* → tag = branch, upload off.

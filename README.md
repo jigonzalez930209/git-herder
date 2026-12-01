@@ -4,7 +4,7 @@ Native, multi-repository Git manager written in Rust. One window holds all your 
 repositories: a sidebar listing every repository with its status, one tab per
 repository (commit graph, metrics and inspector), and an integrated terminal.
 
-![Git Herder: commit graph, metrics and activity bar](crates/app-desktop/tests/snapshots/visual/linux/screen-repo-graph.png)
+![Git Herder: commit graph, metrics and activity bar](docs/site/public/images/screen-repo-graph.png)
 
 ## Highlights
 
@@ -63,7 +63,7 @@ cargo run --release -p git-herder
 cargo test --workspace
 ```
 
-The architecture, the project rules and the test suites (including visual regression
+The architecture, the project rules and the test suites (including the end-to-end layout tests
 on Linux, Windows and macOS) are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 Release signing is described in [docs/signing.md](docs/signing.md).
 

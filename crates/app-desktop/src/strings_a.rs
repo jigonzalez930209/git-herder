@@ -271,6 +271,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("graph.col_date", "Date", "Fecha"),
     ("graph.col_hash", "Hash", "Hash"),
     ("graph.columns", "Columns", "Columnas"),
+    ("graph.compact", "Compact", "Compacto"),
     ("graph.compare_base", "Compare from here", "Comparar desde aquí"),
     ("graph.compare_clear", "Stop comparing", "Dejar de comparar"),
     ("graph.comparing", "comparing from {}", "comparando desde {}"),

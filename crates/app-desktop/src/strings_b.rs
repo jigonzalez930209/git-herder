@@ -14,6 +14,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("graph.first_parent", "First parent only", "Solo primer padre"),
     ("graph.hide_remotes", "Hide remote branches", "Ocultar ramas remotas"),
     ("graph.hide_tags", "Hide tags", "Ocultar etiquetas"),
+    ("graph.inline_details", "Open details under the commit", "Abrir detalles bajo el commit"),
     ("graph.interactive_rebase", "Interactive rebase from here…", "Rebase interactivo desde aquí…"),
     ("graph.loading", "Loading history…", "Cargando historial…"),
     ("graph.merge_commit", "Merge this commit (no-ff)", "Fusionar este commit (no-ff)"),

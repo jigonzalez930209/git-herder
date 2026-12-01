@@ -1,16 +1,16 @@
-//! Visual regression suite: every screen, dialog, state, theme, language and size is
-//! rendered with the real renderer (wgpu) and compared with the baseline image of the
-//! current OS in `tests/snapshots/visual/<os>/`.
+//! Screenshot gallery (review only, never compared): every screen, dialog, state, theme,
+//! language and size is rendered with the real renderer (wgpu) and saved as PNG to
+//! `$SCREENSHOTS_DIR/<os>/` (default `target/screenshots/<os>/`). Layout is verified by
+//! the end-to-end tests (`tests/e2e_*.rs`, layout probe), not by pixels; these images
+//! are for people (CI artifact, documentation site).
 //!
 //! Run:     cargo test -p git-herder --test visual -- --ignored
-//! Update:  UPDATE_SNAPSHOTS=1 cargo test -p git-herder --test visual -- --ignored
 //!
-//! A mismatch leaves `<name>.new.png` and `<name>.diff.png` next to the baseline.
-//! Names, paths and "now" are fixed (named fixtures, frozen clock) so runs are identical.
+//! Names, paths and "now" are fixed (named fixtures, frozen clock) so runs are comparable.
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui_kittest::{Harness, SnapshotOptions, SnapshotResults};
+use egui_kittest::Harness;
 use git_herder::app::{App, BottomTab, Cmd, Options, freeze_clock, freeze_versions};
 use test_fixtures::{Scenario, TestRepo, build_named, hermetic_env};
 
@@ -33,8 +33,21 @@ fn os() -> &'static str {
     }
 }
 
-fn options() -> SnapshotOptions {
-    SnapshotOptions::new().output_path(PathBuf::from("tests/snapshots/visual").join(os()))
+fn out_dir() -> PathBuf {
+    let base = std::env::var_os("SCREENSHOTS_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/screenshots"),
+        PathBuf::from,
+    );
+    base.join(os())
+}
+
+/// Renders the current frame and saves it as `<name>.png`.
+fn save(h: &mut Harness<'_, App>, name: &str) {
+    let dir = out_dir();
+    std::fs::create_dir_all(&dir).expect("screenshot dir");
+    let img = h.render().expect("render with wgpu");
+    img.save(dir.join(format!("{name}.png")))
+        .expect("save screenshot");
 }
 
 /// Fixed clock and versions; call before anything renders.
@@ -115,13 +128,13 @@ fn pin_disk(h: &mut Harness<'_, App>) {
     }
 }
 
-fn shot(h: &mut Harness<'_, App>, results: &mut SnapshotResults, name: &str) {
+fn shot(h: &mut Harness<'_, App>, name: &str) {
     settle(h);
     pin_disk(h);
     // Toasts from the previous step (repository added, …) are not part of the scene.
     h.state_mut().toasts = crisol::components::Toasts::default();
     h.run_steps(3);
-    results.add(h.try_snapshot_options(name, &options()));
+    save(h, name);
 }
 
 /// The demo repository: history with branches, tags and a merge, a dirty work tree, a
@@ -203,26 +216,25 @@ fn show_diff(h: &mut Harness<'_, App>, id: repo_store::ProjectId, file: &str) {
 #[ignore = "visual regression: needs a GPU or software renderer"]
 fn screens() {
     let _serial = serial();
-    let mut results = SnapshotResults::new();
     let mut h = harness([1440.0, 900.0]);
     freeze();
-    shot(&mut h, &mut results, "screen-welcome-empty");
+    shot(&mut h, "screen-welcome-empty");
     drop(h);
 
     let (mut h, _repo, id) = setup([1440.0, 900.0]);
-    shot(&mut h, &mut results, "screen-welcome");
+    shot(&mut h, "screen-welcome");
     send(&mut h, Cmd::OpenTab(id));
     send(&mut h, Cmd::Analytics(id, true));
-    shot(&mut h, &mut results, "screen-repo-graph");
+    shot(&mut h, "screen-repo-graph");
     let oid = h.state().views[&id].commits[1].oid.clone();
     send(&mut h, Cmd::SelectCommit(id, oid));
-    shot(&mut h, &mut results, "screen-commit-detail");
+    shot(&mut h, "screen-commit-detail");
     show_diff(&mut h, id, "lib.rs");
-    shot(&mut h, &mut results, "screen-diff-syntax");
+    shot(&mut h, "screen-diff-syntax");
     show_diff(&mut h, id, "logo.png");
-    shot(&mut h, &mut results, "screen-diff-image");
+    shot(&mut h, "screen-diff-image");
     h.state_mut().store.data.session.right_top_ratio = 0.85;
-    shot(&mut h, &mut results, "screen-metrics");
+    shot(&mut h, "screen-metrics");
     h.state_mut().store.data.session.right_top_ratio = 0.4;
     for (tab, name) in [
         (BottomTab::Output, "screen-console-output"),
@@ -230,11 +242,11 @@ fn screens() {
     ] {
         h.state_mut().bottom_tab = tab;
         h.state_mut().store.data.session.bottom_panel_open = true;
-        shot(&mut h, &mut results, name);
+        shot(&mut h, name);
     }
     reset(&mut h);
     send(&mut h, Cmd::OpenDashboard);
-    shot(&mut h, &mut results, "screen-dashboard");
+    shot(&mut h, "screen-dashboard");
     h.state_mut().shutdown();
 }
 
@@ -243,7 +255,6 @@ fn screens() {
 #[ignore = "visual regression: needs a GPU or software renderer"]
 fn dialogs() {
     let _serial = serial();
-    let mut results = SnapshotResults::new();
     let (mut h, _repo, id) = setup([1440.0, 900.0]);
     send(&mut h, Cmd::OpenTab(id));
     let head = h.state().views[&id].commits[0].oid.clone();
@@ -268,7 +279,7 @@ fn dialogs() {
     for (name, cmd) in scenes {
         reset(&mut h);
         send(&mut h, cmd);
-        shot(&mut h, &mut results, name);
+        shot(&mut h, name);
     }
     h.state_mut().shutdown();
 }
@@ -279,7 +290,6 @@ fn dialogs() {
 #[ignore = "visual regression: needs a GPU or software renderer"]
 fn repository_states() {
     let _serial = serial();
-    let mut results = SnapshotResults::new();
     freeze();
     let built: Vec<_> = Scenario::ALL
         .into_iter()
@@ -310,7 +320,7 @@ fn repository_states() {
         settle(&mut h);
     }
     send(&mut h, Cmd::OpenDashboard);
-    shot(&mut h, &mut results, "state-sidebar-dashboard");
+    shot(&mut h, "state-sidebar-dashboard");
     for (s, b) in &built {
         if matches!(
             s,
@@ -327,11 +337,7 @@ fn repository_states() {
                 .expect("project")
                 .id;
             send(&mut h, Cmd::OpenTab(id));
-            shot(
-                &mut h,
-                &mut results,
-                &format!("state-{}", format!("{s:?}").to_lowercase()),
-            );
+            shot(&mut h, &format!("state-{}", format!("{s:?}").to_lowercase()));
         }
     }
     h.state_mut().shutdown();
@@ -342,26 +348,25 @@ fn repository_states() {
 #[ignore = "visual regression: needs a GPU or software renderer"]
 fn appearance() {
     let _serial = serial();
-    let mut results = SnapshotResults::new();
     let (mut h, _repo, id) = setup([1280.0, 800.0]);
     send(&mut h, Cmd::OpenTab(id));
     for theme in crisol::ThemeId::ALL {
         send(&mut h, Cmd::SetTheme(theme));
-        shot(&mut h, &mut results, &format!("theme-{}", theme.as_setting()));
+        shot(&mut h, &format!("theme-{}", theme.as_setting()));
     }
     send(&mut h, Cmd::SetTheme(crisol::ThemeId::ALL[0]));
     send(&mut h, Cmd::ToggleHighContrast);
-    shot(&mut h, &mut results, "a11y-high-contrast");
+    shot(&mut h, "a11y-high-contrast");
     send(&mut h, Cmd::ToggleHighContrast);
     send(&mut h, Cmd::ZoomIn);
     send(&mut h, Cmd::ZoomIn);
     send(&mut h, Cmd::ZoomIn);
-    shot(&mut h, &mut results, "a11y-zoom-130");
+    shot(&mut h, "a11y-zoom-130");
     send(&mut h, Cmd::ZoomReset);
     send(&mut h, Cmd::SetLanguage("es".into()));
-    shot(&mut h, &mut results, "lang-es-repo");
+    shot(&mut h, "lang-es-repo");
     send(&mut h, Cmd::OpenSettings);
-    shot(&mut h, &mut results, "lang-es-settings");
+    shot(&mut h, "lang-es-settings");
     reset(&mut h);
     send(&mut h, Cmd::SetLanguage("en".into()));
     h.state_mut().shutdown();
@@ -369,7 +374,7 @@ fn appearance() {
 
     let (mut h, _repo, id) = setup([640.0, 420.0]);
     send(&mut h, Cmd::OpenTab(id));
-    shot(&mut h, &mut results, "size-minimum");
+    shot(&mut h, "size-minimum");
     // Many refs on one commit: the badges wrap onto extra lines, the pane never widens.
     for b in ["release/2026-12", "feature/long-branch-name", "hotfix/login"] {
         _repo.git(&["branch", b]);
@@ -379,14 +384,14 @@ fn appearance() {
     }
     send(&mut h, Cmd::ReloadGraph(id));
     settle(&mut h);
-    shot(&mut h, &mut results, "size-minimum-refs");
+    shot(&mut h, "size-minimum-refs");
     h.state_mut().shutdown();
     drop(h);
 
     // A common laptop size (and the Windows CI screen): the right column must fit.
     let (mut h, _repo, id) = setup([1024.0, 768.0]);
     send(&mut h, Cmd::OpenTab(id));
-    shot(&mut h, &mut results, "size-1024x768");
+    shot(&mut h, "size-1024x768");
     // Metrics still computing: spinner next to the controls, title not overlapped.
     {
         let v = h.state_mut().view(id);
@@ -396,8 +401,6 @@ fn appearance() {
     h.run_steps(3);
     h.state_mut().toasts = crisol::components::Toasts::default();
     h.run_steps(3);
-    // The spinner's angle depends on elapsed frames: allow its ~20×20 px to differ, and
-    // nothing more.
-    results.add(h.try_snapshot_options("size-1024x768-metrics-loading", &options().max_failed_pixels(150)));
+    save(&mut h, "size-1024x768-metrics-loading");
     h.state_mut().shutdown();
 }

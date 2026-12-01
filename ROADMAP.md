@@ -336,7 +336,137 @@ To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
 
 ---
 
-### Phase 8 — Stabilization, Cross-Platform Packaging and Release Candidate (`1.0.0-rc.1`)
+### Phase 8 — Commit Table 2.0 (`1.0.0-rc.5`)
+**Goal:** Make the graph readable with dozens of live branches and let the user inspect a commit without leaving it.
+
+* **Technical scope:**
+  * Each row's text starts right after the lanes that row actually uses (commits hug their branch; fewer branches → text moves left).
+  * Ref badges capped and clipped: they never overlap the fixed hash/author/date columns; overflow shown as `…` with the full list on hover.
+  * Sideways scroll (always-visible bars) instead of squeezing; per-column show/hide and a **Compact** mode (graph + summary only).
+  * **Inline details** under the clicked row (Git Graph style): metadata, parents, message, changed files with +/−; the inspector shows the same commit. Click again / `×` / `Esc` folds, `Enter` toggles.
+  * Resizable and reorderable columns persisted in `GraphPrefs`; inline file diff preview inside the unfolded panel.
+  * Collapse merged branches, **branch focus mode** (one branch highlighted, the rest dimmed), vertical minimap, jump to date / tag.
+  * Settings apply live (no "Done" step).
+* **Testing Gate:** end-to-end layout tests (layout probe: no overlaps, text after its lanes, details under their row, sideways scroll) for wide / narrow / compact / inline states on the 3 OSes; `egui_kittest` for click-toggle, keyboard toggle and column persistence; 20k-commit frame budget unchanged.
+* **Deliverable:** A graph that stays legible with 30+ branches and a two-level inspection flow.
+
+---
+
+### Phase 9 — Workspace Superpowers: Multi-Repository Operations (`1.0.0-rc.6`)
+**Goal:** Turn the multi-repository sidebar into the product's main reason to exist: act on many repositories as easily as on one.
+
+* **Technical scope:**
+  * **Bulk actions** on a group / selection: fetch, pull, push, prune, checkout branch, stash — run through the sequential queue with a live per-repo result table (ok / conflict / auth failure / skipped) and one-click retry.
+  * **"Needs attention" board:** unpushed work, repos behind their upstream, forgotten stashes, stale branches, half-finished merges/rebases, detached HEADs; each row has its fix action.
+  * **Activity timeline:** my commits across every repository by day/week, exportable as Markdown for stand-ups and weekly reports.
+  * **Content search across repos:** extend the global search with pickaxe (`git log -S` / `-G`) and path filters, results streamed per repo at `P3`.
+  * Saved workspace views (e.g. "Backend services", "Everything dirty") usable from the palette.
+* **Testing Gate:** 50-repo bulk fetch with injected failures keeps `max_in_flight = 1` and reports every outcome; cancellation of a bulk run `< 100 ms`; timeline/search results identical to per-repo CLI output.
+* **Deliverable:** Daily multi-repo chores done in one action.
+
+---
+
+### Phase 10 — Forge Integration and Feature Parity (`1.0.0-rc.7`)
+**Goal:** Close the gaps that stop GitKraken / Fork / GitHub Desktop users from switching — without new credential stores.
+
+* **Technical scope:**
+  * **Pull / merge requests through `gh` / `glab` / `tea`** (the user's own auth): list, create from a branch, checkout, view checks and review status; PR badge next to each branch in the graph.
+  * **CI status badges** per branch and per commit (✓ / ✗ / running), fetched at `P3` and cached.
+  * **Drag & drop in the graph:** drop a branch on another → merge / rebase / cherry-pick menu with preview.
+  * **Reflog viewer** with graphical recovery of "lost" commits, tied into the undo journal.
+  * **Tree at any commit:** browse, open and save files as they were.
+  * **First-class submodules and LFS:** status, update/sync, LFS lock and pointer indicators.
+* **Testing Gate:** forge features tested against recorded CLI fixtures (no network in CI); drag & drop covered by `egui_kittest`; reflog recovery round-trip tests.
+* **Deliverable:** Everything a team workflow needs, inside the app.
+
+---
+
+### Phase 11 — Safety Net and Repository Hygiene (`1.0.0-rc.8`)
+**Goal:** Prevent mistakes before they reach the remote, and keep repositories healthy.
+
+* **Technical scope:**
+  * **Secret scanner before commit/push:** tokens, private keys, `.env` content in the staged diff; block with explanation and one-click unstage / add to `.gitignore`.
+  * **Hooks manager:** list, enable/disable, run hooks with output in the console; `pre-commit` framework detection.
+  * **Guided maintenance:** turn the disk metrics into actions — `gc`, `prune`, `maintenance start`, large-file detection with history-rewrite guidance (always previewed and journaled).
+  * **Protected-branch policies per repo:** no force push, required signed commits, required conventional commits.
+* **Testing Gate:** scanner corpus with known true/false positives; every maintenance action reversible or previewed; untrusted-repo rules still respected by the hooks manager.
+* **Deliverable:** A client that actively protects the user.
+
+---
+
+### Phase 12 — Local-First AI Assistant (Opt-In) (`1.0.0-rc.9`)
+**Goal:** Assistance that respects the privacy principles: off by default, local model first, the user's own API key otherwise.
+
+* **Technical scope:**
+  * Commit message suggestions from the staged diff (conventional-commit aware); PR description drafts.
+  * "Explain this commit / this diff / this conflict" in the inspector.
+  * Natural-language history queries ("when did we change the retry logic?") translated to log/pickaxe searches the user can see and edit.
+  * Provider abstraction: local runtime (e.g. Ollama / llama.cpp server) or a configured cloud API; nothing sent without explicit consent per repo.
+* **Testing Gate:** no network call when disabled (enforced by test); prompts never include ignored or untrusted-repo content; deterministic fake provider for UI tests.
+* **Deliverable:** Faster writing and understanding, zero privacy compromise.
+
+---
+
+### Phase 13 — Conflict Radar: Predictive Conflicts (`1.0.0-rc.10`) 🚀 *disruptive*
+**Goal:** Know about merge conflicts **before** they happen — across branches, teammates and repositories. No mainstream Git client does this.
+
+* **Technical scope:**
+  * Background `P3` simulation with `git merge-tree --write-tree` (no worktree touched) of the current branch against its upstream, the default branch and every remote branch that touches the same files.
+  * **Radar panel:** "your branch will conflict with `origin/feature-x` (by Ana) in `src/parser.rs`, lines 120–160" — updated after each fetch.
+  * Graph overlay: conflict-risk markers on branches; hunk-level heatmap of files many branches are editing at once ("hot zones").
+  * **Rebase rehearsal:** simulate an interactive rebase plan commit by commit and show exactly which step would stop and why.
+  * Suggested resolution order for a multi-branch integration (minimise total conflicts).
+* **Testing Gate:** synthetic topologies with known conflicts (100 % detection, 0 false positives on clean merges); simulation never writes refs or the index; budget `< 2 s` per branch pair on a 20k-commit repo, fully cancellable.
+* **Deliverable:** Conflicts become a forecast instead of a surprise.
+
+---
+
+### Phase 14 — Semantic Git: Code-Aware History (`1.0.0-rc.11`) 🚀 *disruptive*
+**Goal:** Understand history in terms of **functions, types and symbols** instead of lines.
+
+* **Technical scope:**
+  * `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C# first) of both sides of a diff.
+  * **Semantic diff:** "function `parse` moved to `lexer.rs` and its signature changed" instead of 200 red/green lines; whitespace/format-only changes collapsed.
+  * **Symbol timeline:** select a function → its full life (created, renamed, moved between files, every edit with author), surviving renames and file moves.
+  * **Semantic blame:** who last changed the *logic* of this function, ignoring formatting and moves.
+  * **Refactor-aware merge assist:** when a conflict is a move + edit, propose the automatic resolution.
+  * Per-symbol churn and ownership heatmaps in the metrics panel ("riskiest functions").
+* **Testing Gate:** fixture corpus of renames/moves/reformats per language with expected symbol histories; parsing runs at `P3`, cached by blob oid, cancellable; graceful fallback to line diff for unknown languages.
+* **Deliverable:** History you can ask questions about the code, not about text.
+
+---
+
+### Phase 15 — Workspace Time Machine and Cross-Repo Change Sets (`1.0.0-rc.12`) 🚀 *disruptive*
+**Goal:** Treat a set of repositories as **one versioned system**.
+
+* **Technical scope:**
+  * **Dependency map between repos:** detect links from `Cargo.toml`, `package.json`, `go.mod`, `pyproject`, submodules and Docker/compose files; show which repos a change ripples to.
+  * **Change sets:** one named change spanning N repos — create the same branch everywhere, commit with a shared message/trailer, push all, open the linked PRs together; status shown as one unit.
+  * **Workspace snapshots:** record the HEAD/branch/dirty state of every repo as a named snapshot ("before release 2.3"), restore it (with safety stashes), diff two snapshots.
+  * **Time scrubber:** a slider that shows the whole workspace at any past date (which commit each repo was at, what was released together).
+  * **Cross-repo undo:** the operations journal extended so a bulk action or a change set can be undone as one step.
+  * **Release train:** tag + changelog across dependent repos in dependency order.
+* **Testing Gate:** snapshot → restore round-trip leaves `git fsck` clean and loses no work; change-set push with one repo failing is reported and resumable; dependency detection fixtures per ecosystem.
+* **Deliverable:** Microservice/monorepo-split teams manage releases as a whole.
+
+---
+
+### Phase 16 — Simulate Before You Act: Operation Previews (`1.0.0-rc.13`) 🚀 *disruptive*
+**Goal:** Every risky operation shows its exact result before it touches anything.
+
+* **Technical scope:**
+  * Rebase, reset, merge, cherry-pick, history rewrite and bulk operations executed first in an **ephemeral worktree / `merge-tree` sandbox**.
+  * **Before/after graph preview:** the commit graph as it is and as it will be, side by side, with moved/created/dropped commits highlighted.
+  * Plain-language impact summary: "3 commits will be rewritten, 1 is already pushed (teammates affected), 2 files will conflict".
+  * **Ghost commits:** while composing a commit or rebase plan, the future commits appear dimmed in the real graph.
+  * Learning mode: every preview shows the equivalent Git commands (teaches Git while using the GUI).
+* **Testing Gate:** sandbox never mutates the real repo (verified by ref/index/worktree hashes before and after); preview equals the real result for a corpus of operations; cleanup of every sandbox guaranteed in `Drop` and on crash recovery.
+* **Deliverable:** Fearless Git — the user sees the future before choosing it.
+
+---
+
+### Phase 17 — Stabilization, Cross-Platform Packaging and Release Candidate (`1.0.0-rc.1` → `1.0.0`)
+> Packaging, security and hardening items below were delivered with rc.1–rc.4; the **feature freeze** is declared only after Phases 8–16.
 **Goal:** Freeze new features, harden stability, audit edge cases on the three major operating systems and produce distributable binaries.
 
 * **Technical scope:**
@@ -374,6 +504,15 @@ To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
 | **`0.6.0-beta.2`** | Integrated Console & Audit Log | `portable-pty` + VT100 emulator linked to active tab, operations journal | Zero zombie processes + watcher sync |
 | **`0.7.0-beta.3`** | Remotes, Local Auth & Conflicts | SSH/HTTPS/GPG native, conflicts, interactive rebase, bisect, worktrees, submodules | `bare` repo tests + real auth matrix |
 | **`0.8.0-beta.4`** | VS Code Polish, Performance & A11y | Async palette, settings, keybindings, i18n, accessibility, profiling | Start `< 300 ms`, `< 150 MB` RAM |
+| **`1.0.0-rc.5`** | Commit Table 2.0 | Per-row lane width, fixed columns, sideways scroll, compact, inline details | Visual baselines ×3 OS + 20k-commit budget |
+| **`1.0.0-rc.6`** | Workspace Superpowers | Bulk ops, attention board, timeline, content search across repos | 50-repo bulk run, sequential, every outcome reported |
+| **`1.0.0-rc.7`** | Forges & Parity | `gh`/`glab` PRs, CI badges, drag & drop, reflog, tree at commit, LFS | Recorded CLI fixtures, no network in CI |
+| **`1.0.0-rc.8`** | Safety Net & Hygiene | Secret scanner, hooks manager, guided maintenance, branch policies | Scanner corpus + reversible maintenance |
+| **`1.0.0-rc.9`** | Local-First AI (opt-in) | Commit/PR drafts, explain diff, NL history queries | Zero network when disabled |
+| **`1.0.0-rc.10`** | 🚀 Conflict Radar | `merge-tree` simulation, hot zones, rebase rehearsal | 100 % detection, never writes refs |
+| **`1.0.0-rc.11`** | 🚀 Semantic Git | `tree-sitter` semantic diff, symbol timeline, semantic blame | Per-language rename/move corpus |
+| **`1.0.0-rc.12`** | 🚀 Workspace Time Machine | Repo dependency map, change sets, snapshots, time scrubber, cross-repo undo | Snapshot round-trip + `git fsck` |
+| **`1.0.0-rc.13`** | 🚀 Simulate Before You Act | Sandbox previews, before/after graph, ghost commits | Real repo untouched (hash-verified) |
 | **`1.0.0-rc.1`** | Stabilization & Packaging | Edge cases, security review, cross-platform CI, `.deb`/`.msi`/`.dmg` | 2-week dogfooding + 0 critical bugs |
 
 ---
@@ -388,9 +527,9 @@ To avoid deadlocks, `.git/index.lock` corruption and process storms at startup:
 | **Slow graph on giant monorepos** | FPS drops while scrolling | Incremental commit paging + per-block lane computation + virtualized rendering of only the visible range. |
 | **PTY incompatibility on Windows vs Unix** | Broken console or orphaned processes | `portable-pty` wrapped in `term-pty` with automated CI tests on all 3 OSes and guaranteed cleanup in `Drop`. |
 | **Data loss from destructive operations** | Lost user work, loss of trust | Strict confirmations, safety stashes/backup refs, undo journal, `--force-with-lease` only, preview before `clean`/`prune`. |
-| **Malicious or untrusted repository config** | Arbitrary code via hooks/`core.fsmonitor`/`core.sshCommand` | Respect `safe.directory`, warn on untrusted repos, never execute repo-local config in background reads beyond what Git itself does, security review in Phase 8. |
+| **Malicious or untrusted repository config** | Arbitrary code via hooks/`core.fsmonitor`/`core.sshCommand` | Respect `safe.directory`, warn on untrusted repos, never execute repo-local config in background reads beyond what Git itself does, security review in Phase 17. |
 | **File watcher limits exhausted (inotify, FSEvents)** | Stale UI state | Watch only key paths, fallback to periodic polling at `P2`, surface a status hint. |
-| **Scope creep before rc.1** | Delayed release | Hard feature freeze at Phase 8; non-essential ideas go to the post-1.0 backlog (§8). |
+| **Scope creep before rc.1** | Delayed release | Hard feature freeze at Phase 17 (after the Phases 8–16 feature track); non-essential ideas go to the post-1.0 backlog (§8). |
 
 ---
 
@@ -514,8 +653,84 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: full `egui_kittest` suite (shortcuts, `640x420`, themes, language, safe close)
 - [x] ✅ Gate: screen-reader audit of core flows *(automated AccessKit audit in `tests/a11y.rs`: every control on every screen and dialog has a name; a live NVDA / VoiceOver walkthrough is still recommended before 1.0.0)*
 
-### Phase 8 — `1.0.0-rc.1`
-- [ ] Feature freeze declared
+### Phase 8 — `1.0.0-rc.5` Commit Table 2.0
+- [x] Per-row lane width (text hugs its branch)
+- [x] Badges clipped before fixed columns, `…` overflow with hover list
+- [x] Sideways scroll with always-visible bars; per-column toggles; Compact mode
+- [x] Inline details under the clicked commit (click / `Esc` / `Enter`)
+- [x] Live settings (no "Done" step)
+- [ ] Resizable + reorderable columns persisted
+- [ ] Inline file diff preview in the unfolded panel
+- [ ] Collapse merged branches, branch focus mode, minimap, jump to date/tag
+- [x] ✅ Gate: end-to-end layout tests (wide / narrow / compact / inline) + `egui_kittest` interactions, no screenshot comparison *(`tests/e2e_graph.rs`, `tests/e2e_settings.rs`)*
+
+### Phase 9 — `1.0.0-rc.6` Workspace Superpowers
+- [ ] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry
+- [ ] "Needs attention" board with fix actions
+- [ ] Activity timeline + Markdown export
+- [ ] Content search across repos (pickaxe, path filters)
+- [ ] Saved workspace views
+- [ ] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms`
+
+### Phase 10 — `1.0.0-rc.7` Forges & Parity
+- [ ] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks)
+- [ ] CI status badges per branch/commit
+- [ ] Drag & drop merge/rebase/cherry-pick in the graph
+- [ ] Reflog viewer + recovery
+- [ ] Tree at any commit
+- [ ] Submodules + LFS first-class
+- [ ] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop
+
+### Phase 11 — `1.0.0-rc.8` Safety Net & Hygiene
+- [ ] Secret scanner before commit/push
+- [ ] Hooks manager
+- [ ] Guided maintenance (gc, prune, large files)
+- [ ] Per-repo branch policies
+- [ ] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept
+
+### Phase 12 — `1.0.0-rc.9` Local-First AI
+- [ ] Commit message + PR description drafts
+- [ ] Explain commit / diff / conflict
+- [ ] Natural-language history queries (visible, editable search)
+- [ ] Local + cloud provider abstraction with per-repo consent
+- [ ] ✅ Gate: zero network when disabled, fake provider for UI tests
+
+### Phase 13 — `1.0.0-rc.10` 🚀 Conflict Radar
+- [ ] Background `merge-tree` simulation vs upstream, default and overlapping remote branches
+- [ ] Radar panel (who, which file, which lines)
+- [ ] Graph risk markers + hot-zone heatmap
+- [ ] Rebase rehearsal
+- [ ] Suggested integration order
+- [ ] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair
+
+### Phase 14 — `1.0.0-rc.11` 🚀 Semantic Git
+- [ ] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#)
+- [ ] Semantic diff (moves, signature changes, format-only collapse)
+- [ ] Symbol timeline across renames and file moves
+- [ ] Semantic blame
+- [ ] Refactor-aware merge assist
+- [ ] Per-symbol churn/ownership heatmaps
+- [ ] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback
+
+### Phase 15 — `1.0.0-rc.12` 🚀 Workspace Time Machine
+- [ ] Cross-repo dependency map
+- [ ] Change sets (branch, commit, push, PRs as one unit)
+- [ ] Workspace snapshots (save / restore / diff)
+- [ ] Time scrubber
+- [ ] Cross-repo undo
+- [ ] Release train in dependency order
+- [ ] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures
+
+### Phase 16 — `1.0.0-rc.13` 🚀 Simulate Before You Act
+- [ ] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops
+- [ ] Before/after graph preview
+- [ ] Plain-language impact summary
+- [ ] Ghost commits while composing
+- [ ] Learning mode (equivalent Git commands)
+- [ ] ✅ Gate: real repo hash-verified untouched; preview == result on corpus; sandbox cleanup on crash
+
+### Phase 17 — `1.0.0-rc.1` → `1.0.0` Stabilization
+- [ ] Feature freeze declared *(after Phases 8–16)*
 - [x] Edge cases hardened (submodules, empty/shallow/partial/sparse repos, long Windows paths, symlinks, case-insensitive FS, moved/deleted repos, special branch names) *(`git-core/tests/edge.rs` on Linux, Windows and macOS CI: >300-character paths, case-only renames; network drives need real hardware and remain a manual check)*
 - [x] Corrupted state recovery + sanitized diagnostic export
 - [x] Crash handler + session restore after crash
@@ -546,11 +761,8 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 
 ## 8. Post-1.0 Backlog (Out of Scope for rc.1)
 
-Explicitly deferred to protect the rc.1 scope:
-* Pull/merge request integration (GitHub, GitLab, Gitea) via user-provided tokens or the `gh`/`glab` CLIs.
-* CI status badges per branch.
+Explicitly deferred to protect the rc.1 scope (PR/MR integration, CI badges and AI suggestions moved to Phases 10 and 12):
 * Multi-window support (detach a tab into its own window).
 * Plugin/extension API.
 * Partial `gix`-only mode (no system `git` dependency) for read-only use.
-* AI-assisted commit message suggestions (opt-in, local-first).
 * Git notes and `git range-diff` viewers.
