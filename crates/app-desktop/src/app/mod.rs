@@ -243,6 +243,9 @@ pub struct App {
     pub search_focus: bool,
     last_poll: Instant,
     last_auto_fetch: Instant,
+    startup_fetch_done: bool,
+    /// Repositories with an automatic fetch in flight: its result is not announced.
+    pub(crate) quiet_fetch: std::collections::HashSet<ProjectId>,
     last_save: Instant,
     started: Instant,
     pub frame_times: std::collections::VecDeque<f32>,
@@ -428,6 +431,8 @@ impl App {
             search_focus: false,
             last_poll: Instant::now(),
             last_auto_fetch: Instant::now(),
+            startup_fetch_done: false,
+            quiet_fetch: Default::default(),
             last_save: Instant::now(),
             started: Instant::now(),
             frame_times: Default::default(),
