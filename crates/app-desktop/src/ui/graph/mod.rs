@@ -167,7 +167,7 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
             .branch_filter
             .clone()
             .unwrap_or_else(|| t("graph.all_branches").to_owned());
-        egui::ComboBox::from_id_salt(("branch-filter", id))
+        let combo = egui::ComboBox::from_id_salt(("branch-filter", id))
             .selected_text(current)
             .width(130.0)
             .show_ui(ui, |ui| {
@@ -188,6 +188,7 @@ fn toolbar(v: &mut RepoView, ui: &mut Ui, id: ProjectId, focus_search: bool, cmd
                     }
                 }
             });
+        crate::ui::style::a11y_name(ui.ctx(), combo.response.id, t("graph.branch_filter"));
         if reload {
             cmds.push(Cmd::ReloadGraph(id));
         }

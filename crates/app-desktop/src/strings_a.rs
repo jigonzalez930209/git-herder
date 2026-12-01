@@ -248,6 +248,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("file.path_hint", "path/to/file", "ruta/al/archivo"),
     ("graph.all_branches", "All branches", "Todas las ramas"),
     ("graph.author", "Author", "Autor"),
+    ("graph.branch_filter", "Branch filter", "Filtro de ramas"),
     ("graph.checkout", "Checkout", "Checkout"),
     ("graph.checkout_detached", "Checkout this commit (detached)", "Checkout de este commit (separado)"),
     ("graph.checkout_remote", "Checkout as local branch", "Checkout como rama local"),

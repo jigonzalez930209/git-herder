@@ -28,7 +28,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
             0 => {
                 settings_section(ui, t("settings.appearance"), "");
                 settings_row(ui, t("settings.theme"), "", |ui| {
-                    egui::ComboBox::from_id_salt("theme")
+                    let r = egui::ComboBox::from_id_salt("theme")
                         .selected_text(ThemeId::from_setting(&s.theme).label())
                         .show_ui(ui, |ui| {
                             for id in ThemeId::ALL {
@@ -40,6 +40,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                                 }
                             }
                         });
+                    crate::ui::style::a11y_name(ui.ctx(), r.response.id, t("settings.theme"));
                 });
                 settings_switch(ui, t("settings.follow_system"), "", &mut s.follow_system_theme);
                 settings_row(ui, t("settings.language"), "", |ui| {
@@ -48,7 +49,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     }
                 });
                 settings_row(ui, t("settings.ui_scale"), "", |ui| {
-                    egui::ComboBox::from_id_salt("ui-scale")
+                    let r = egui::ComboBox::from_id_salt("ui-scale")
                         .selected_text(format!("{:.0}%", s.ui_scale * 100.0))
                         .show_ui(ui, |ui| {
                             for v in [0.75_f32, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0] {
@@ -61,6 +62,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                                 }
                             }
                         });
+                    crate::ui::style::a11y_name(ui.ctx(), r.response.id, t("settings.ui_scale"));
                 });
                 settings_switch(ui, t("settings.reduced_motion"), "", &mut s.reduced_motion);
                 settings_row(ui, t("settings.editor"), t("settings.editor_hint"), |ui| {

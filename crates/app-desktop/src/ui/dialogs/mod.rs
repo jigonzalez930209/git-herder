@@ -246,6 +246,12 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         if let Some(c) = show_palette(&ctx, &mut app.palette, labels, &items) {
             cmds.push(c);
         }
+        // The palette's search field (focused) is announced with the palette title.
+        if app.palette.open
+            && let Some(focused) = ctx.memory(|m| m.focused())
+        {
+            crate::ui::style::a11y_name(&ctx, focused, title);
+        }
         if !app.palette.open {
             app.quick_open = false;
         }

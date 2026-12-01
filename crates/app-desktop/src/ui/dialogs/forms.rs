@@ -28,7 +28,8 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
             .show(ctx, |ui| {
                 crisol::popover_frame(ui).show(ui, |ui| {
                     ui.label(label2);
-                    crisol::text_field(ui, &mut p.second, "", 320.0);
+                    let r = crisol::text_field(ui, &mut p.second, "", 320.0);
+                    crate::ui::style::a11y_name(ui.ctx(), r.id, label2);
                 });
             });
     }
@@ -66,11 +67,13 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
                 .spacing([8.0, 8.0])
                 .show(ui, |ui| {
                     ui.label(t("clone.url"));
-                    crisol::text_field(ui, &mut c.url, "git@github.com:org/repo.git", 360.0);
+                    let r = crisol::text_field(ui, &mut c.url, "git@github.com:org/repo.git", 360.0);
+                    crate::ui::style::a11y_name(ui.ctx(), r.id, t("clone.url"));
                     ui.end_row();
                     ui.label(t("clone.dest"));
                     ui.horizontal(|ui| {
-                        crisol::text_field(ui, &mut c.dest, "", 280.0);
+                        let r = crisol::text_field(ui, &mut c.dest, "", 280.0);
+                        crate::ui::style::a11y_name(ui.ctx(), r.id, t("clone.dest"));
                         if ui.button(t("common.browse")).clicked()
                             && let Some(d) = rfd::FileDialog::new().pick_folder()
                         {
@@ -79,7 +82,7 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
                     });
                     ui.end_row();
                     ui.label(t("clone.group"));
-                    egui::ComboBox::from_id_salt("clone-group")
+                    let group = egui::ComboBox::from_id_salt("clone-group")
                         .selected_text(
                             c.group
                                 .and_then(|g| app.store.data.groups.iter().find(|x| x.id == g))
@@ -92,6 +95,7 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
                                 ui.selectable_value(&mut c.group, Some(g.id), &g.name);
                             }
                         });
+                    crate::ui::style::a11y_name(ui.ctx(), group.response.id, t("clone.group"));
                     ui.end_row();
                 });
             ui.horizontal(|ui| {

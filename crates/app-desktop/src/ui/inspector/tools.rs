@@ -9,7 +9,7 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
         let n = plan.len();
         for (i, item) in plan.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt(("rb", i))
+                let action = egui::ComboBox::from_id_salt(("rb", i))
                     .selected_text(format!("{:?}", item.action))
                     .width(80.0)
                     .show_ui(ui, |ui| {
@@ -24,13 +24,16 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
                             ui.selectable_value(&mut item.action, a, format!("{a:?}"));
                         }
                     });
-                if ui.add_enabled(i > 0, egui::Button::new("⬆").small()).clicked() {
+                let name = tf("rebase.action_for", &[&item.summary]);
+                crate::ui::style::a11y_name(ui.ctx(), action.response.id, &name);
+                let up = ui.add_enabled(i > 0, egui::Button::new("⬆").small());
+                crate::ui::style::a11y_name(ui.ctx(), up.id, t("rebase.move_up"));
+                if up.on_hover_text(t("rebase.move_up")).clicked() {
                     swap = Some((i, i - 1));
                 }
-                if ui
-                    .add_enabled(i + 1 < n, egui::Button::new("⬇").small())
-                    .clicked()
-                {
+                let down = ui.add_enabled(i + 1 < n, egui::Button::new("⬇").small());
+                crate::ui::style::a11y_name(ui.ctx(), down.id, t("rebase.move_down"));
+                if down.on_hover_text(t("rebase.move_down")).clicked() {
                     swap = Some((i, i + 1));
                 }
                 ui.label(RichText::new(&item.oid[..item.oid.len().min(7)]).monospace());

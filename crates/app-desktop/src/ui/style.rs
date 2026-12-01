@@ -288,3 +288,9 @@ pub fn file_icon(path: &str) -> &'static str {
         _ => "file",
     }
 }
+
+/// Give a control its accessible name (what a screen reader announces) when its visible
+/// label is a separate widget or it has none (combo boxes, fields next to a label).
+pub fn a11y_name(ctx: &egui::Context, id: egui::Id, name: &str) {
+    ctx.accesskit_node_builder(id, |n| n.set_label(name.to_owned()));
+}
