@@ -5,6 +5,8 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] — 2026-12-01
+
 ### Security
 - **Untrusted repositories cannot run programs through their own configuration.**
   Opening a repository ran its `.git/config`: `status` executed filter drivers and
