@@ -97,8 +97,27 @@ fn reset(h: &mut Harness<'_, App>) {
     h.run_steps(3);
 }
 
+/// The size of `.git` varies by a few hundred bytes between runs (Git's internal files):
+/// show fixed figures so the metrics panel is reproducible.
+fn pin_disk(h: &mut Harness<'_, App>) {
+    for v in h.state_mut().views.values_mut() {
+        if let Some(d) = v.analytics.as_mut().and_then(|a| a.disk.as_mut()) {
+            d.git = git_analytics::disk::GitDbUsage {
+                packs: 0,
+                loose: 7_000,
+                lfs: 0,
+                other: 34_000,
+                loose_count: 48,
+                pack_count: 0,
+            };
+            d.total = d.categories_sum();
+        }
+    }
+}
+
 fn shot(h: &mut Harness<'_, App>, results: &mut SnapshotResults, name: &str) {
     settle(h);
+    pin_disk(h);
     // Toasts from the previous step (repository added, …) are not part of the scene.
     h.state_mut().toasts = crisol::components::Toasts::default();
     h.run_steps(3);

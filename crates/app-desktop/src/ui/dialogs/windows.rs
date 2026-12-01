@@ -12,7 +12,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
         t("settings.privacy"),
         t("settings.keys"),
     ];
-    let note = format!("Git Herder {}", env!("CARGO_PKG_VERSION"));
+    let note = format!("Git Herder {}", crate::app::app_version_label());
     let dialog = SettingsDialog {
         title: t("settings.title"),
         tabs: &tabs,
