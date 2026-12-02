@@ -190,6 +190,14 @@ pub struct GraphPrefs {
     pub compact: bool,
     /// Clicking a commit does not open its details under the row.
     pub no_inline_details: bool,
+    /// Order of the hash / author / date columns (0 = hash, 1 = author, 2 = date);
+    /// empty = default order.
+    pub col_order: Vec<u8>,
+    /// Widths of the hash / author / date columns in points; 0 or missing = default.
+    pub col_widths: Vec<u16>,
+    /// Branch whose history is highlighted (the rest dimmed); not saved across sessions.
+    #[serde(skip)]
+    pub focus_branch: Option<String>,
     pub scroll_row: usize,
 }
 

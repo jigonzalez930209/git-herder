@@ -77,19 +77,19 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
     }
 
-    // Columns: the compact table keeps only the graph and the summary.
-    let compact = v.prefs.compact;
-    let cols = [
-        (!compact && !v.prefs.hide_hash, COL_HASH),
-        (!compact && !v.prefs.hide_author, COL_AUTHOR),
-        (!compact && !v.prefs.hide_date, COL_DATE),
-    ];
-    let cols_w: f32 = cols.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>();
+    // Columns (order and widths per repository); compact keeps only graph + summary.
+    let cols = header::columns(&v.prefs);
+    let cols_w = header::total(&cols);
+    // Header strip above the table (drawn after it, when the scroll offset is known).
+    let header_rect = (!cols.is_empty()).then(|| {
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), header::HEADER_H), Sense::hover())
+            .0
+    });
     let full_graph_w = v.layout.max_width().max(1) as f32 * LANE_W + crate::ui::style::PANEL_X as f32 + 6.0;
     // Never squeeze: past this width the table scrolls sideways instead of overlapping.
-    let content_w = ui
-        .available_width()
-        .max(full_graph_w + SUMMARY_MIN + cols_w + 8.0);
+    // The vertical bar is solid (always shown) and takes its width from the viewport.
+    let bar_w = egui::style::ScrollStyle::solid().allocated_width();
+    let content_w = (ui.available_width() - bar_w).max(full_graph_w + SUMMARY_MIN + cols_w + 8.0);
 
     let open = (v.inline_open && !v.prefs.no_inline_details)
         .then_some(sel_row)
@@ -310,32 +310,23 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                         ui.set_clip_rect(r.intersect(ui.clip_rect()));
                         ui.style_mut().interaction.selectable_labels = false;
                         ui.multiply_opacity(alpha);
-                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.spacing_mut().item_spacing.x = header::GAP;
                         let weak = ui.visuals().weak_text_color();
-                        let col = |ui: &Ui, kind, w: f32| {
+                        for col in &cols {
                             let x = ui.cursor().min.x;
                             probe(
-                                kind,
+                                col.kind.probe(),
                                 &oid,
-                                egui::Rect::from_x_y_ranges(x..=x + w, top..=top + ROW_H),
+                                egui::Rect::from_x_y_ranges(x..=x + col.w, top..=top + ROW_H),
                             );
-                        };
-                        if cols[0].0 {
-                            col(ui, "col-hash", COL_HASH);
-                            crate::ui::style::cell(
-                                ui,
-                                COL_HASH,
-                                RichText::new(c.short()).monospace().color(weak),
-                            );
-                        }
-                        if cols[1].0 {
-                            col(ui, "col-author", COL_AUTHOR);
-                            crate::ui::style::cell(ui, COL_AUTHOR, RichText::new(&c.author_name).color(weak));
-                        }
-                        if cols[2].0 {
-                            col(ui, "col-date", COL_DATE);
-                            let date = crate::ui::relative_time(c.author_time, now);
-                            crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
+                            let text = match col.kind {
+                                header::ColKind::Hash => RichText::new(c.short()).monospace(),
+                                header::ColKind::Author => RichText::new(&c.author_name),
+                                header::ColKind::Date => {
+                                    RichText::new(crate::ui::relative_time(c.author_time, now))
+                                }
+                            };
+                            crate::ui::style::cell(ui, col.w, text.color(weak));
                         }
                     },
                 );
@@ -414,6 +405,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         last
     });
     ui.spacing_mut().scroll = scroll_style;
+    if let Some(hr) = header_rect {
+        // The columns sit at the right end of the (possibly scrolled) content.
+        let cols_left = hr.left() - out.state.clamped_offset().x + content_w - cols_w;
+        let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(hr));
+        hui.set_clip_rect(hr.intersect(ui.clip_rect()));
+        header::show(&mut hui, hr, cols_left, &mut app.view(id).prefs);
+    }
     // Paged loading: ask for the next block when the last rows become visible.
     let v = app.view(id);
     if out.inner + 50 >= n && !v.log_loading && !v.log_done {
