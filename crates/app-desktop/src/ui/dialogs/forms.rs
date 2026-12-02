@@ -9,6 +9,7 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
         PromptKind::NewTag(..) => (t("prompt.new_tag"), t("prompt.tag_name")),
         PromptKind::NewGroup => (t("prompt.new_group"), t("prompt.group_name")),
         PromptKind::RenameGroup(_) => (t("prompt.rename_group"), t("prompt.group_name")),
+        PromptKind::CreatePr(..) => (t("forge.create_title"), t("forge.pr_title")),
         PromptKind::SaveView => (t("views.save_title"), t("views.name")),
         PromptKind::BulkCheckout(_) => (t("prompt.bulk_checkout"), t("prompt.branch_name")),
         PromptKind::RenameProject(_) => (t("prompt.rename_project"), t("prompt.project_name")),

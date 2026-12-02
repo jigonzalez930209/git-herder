@@ -1,6 +1,7 @@
 //! Bridges the UI and the sequential Git scheduler. Every Git call made by the
 //! application is submitted here as a task with a priority and a coalescing key.
 mod background;
+pub mod forge;
 mod images;
 pub use images::{ImagePair, is_image};
 use std::path::{Path, PathBuf};
@@ -73,6 +74,10 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    /// Pull requests and CI of a repository.
+    Forge(ProjectId, Box<crate::forge::ForgeData>),
+    /// Result of creating / checking out a pull request (message or error).
+    ForgeAction(ProjectId, Result<String, String>),
     Status(ProjectId, Result<RepoStatus, String>),
     Info(ProjectId, Result<Box<RepoInfo>, String>),
     Log {

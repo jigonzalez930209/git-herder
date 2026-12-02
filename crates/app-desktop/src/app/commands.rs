@@ -176,6 +176,7 @@ impl App {
             Cmd::Refresh(id) => {
                 self.refresh(id, Priority::P0, true);
                 self.reload_graph(id);
+                self.load_forge(id);
             }
             Cmd::RefreshAll => {
                 for id in self.store.data.sorted_ids() {
@@ -186,6 +187,30 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::LoadForge(id) => self.load_forge(id),
+            Cmd::CreatePrPrompt(id, branch) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::CreatePr(id, branch.clone()),
+                    value: branch.replace(['-', '_', '/'], " "),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::CheckoutPr(id, n) => {
+                if let (Some(path), Some(forge)) = (
+                    self.path_of(id),
+                    self.view(id).forge.as_ref().and_then(|f| f.forge),
+                ) {
+                    self.engine.forge_checkout(id, &path, forge, n);
+                }
+            }
+            Cmd::OpenUrl(url) => {
+                if url.starts_with("https://") || url.starts_with("http://") {
+                    if let Err(e) = ::open::that_detached(&url) {
+                        self.toast_err(e.to_string());
+                    }
+                }
+            }
             Cmd::Toast(msg) => {
                 self.toasts.info(msg);
             }

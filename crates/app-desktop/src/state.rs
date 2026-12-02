@@ -29,14 +29,16 @@ pub enum InspectorTab {
     Worktrees,
     File,
     Tools,
+    PullRequests,
 }
 
 impl InspectorTab {
-    pub const ALL: [InspectorTab; 10] = [
+    pub const ALL: [InspectorTab; 11] = [
         InspectorTab::General,
         InspectorTab::Changes,
         InspectorTab::Commit,
         InspectorTab::Branches,
+        InspectorTab::PullRequests,
         InspectorTab::Stashes,
         InspectorTab::Tags,
         InspectorTab::Remotes,
@@ -57,6 +59,7 @@ impl InspectorTab {
             InspectorTab::Worktrees => "folder-open",
             InspectorTab::File => "history",
             InspectorTab::Tools => "wrench",
+            InspectorTab::PullRequests => "git-pull-request",
         }
     }
     pub fn key(self) -> &'static str {
@@ -71,6 +74,7 @@ impl InspectorTab {
             InspectorTab::Worktrees => "tab.worktrees",
             InspectorTab::File => "tab.file",
             InspectorTab::Tools => "tab.tools",
+            InspectorTab::PullRequests => "tab.pull_requests",
         }
     }
     /// Short explanation shown on hover in the activity bar.
@@ -86,6 +90,7 @@ impl InspectorTab {
             InspectorTab::Worktrees => "tab.hint.worktrees",
             InspectorTab::File => "tab.hint.file",
             InspectorTab::Tools => "tab.hint.tools",
+            InspectorTab::PullRequests => "tab.hint.pull_requests",
         }
     }
 }
@@ -156,6 +161,9 @@ pub struct RepoView {
     pub graph_focused: bool,
     /// The selected commit's details are unfolded under its row (Git Graph style).
     pub inline_open: bool,
+    /// Pull requests and CI from the forge CLI (`None` until read).
+    pub forge: Option<crate::forge::ForgeData>,
+    pub forge_loading: bool,
     /// Commits of the focused branch: (branch, loaded commits, set).
     pub focus_cache: Option<(String, usize, HashSet<String>)>,
     /// Text of the graph's "Go to" field.

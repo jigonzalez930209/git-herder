@@ -2,6 +2,7 @@
 pub mod app;
 pub mod diagnostics;
 pub mod engine;
+pub mod forge;
 pub mod i18n;
 pub mod instance;
 pub mod ops;

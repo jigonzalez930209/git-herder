@@ -19,6 +19,8 @@ pub use commit::*;
 mod resources;
 #[allow(unused_imports)]
 pub use resources::*;
+mod pulls;
+pub(crate) use pulls::*;
 mod tools;
 use std::collections::BTreeSet;
 #[allow(unused_imports)]
@@ -62,6 +64,7 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         InspectorTab::Worktrees => worktrees_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::File => file_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::Tools => tools_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::PullRequests => pulls_tab(ui, app.view(id), id, &mut cmds),
     }
     cmds
 }

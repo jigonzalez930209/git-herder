@@ -76,6 +76,13 @@ impl App {
                         }
                         v.info = Some(*i);
                         v.info_error = None;
+                        // First look at an open tab: ask its forge for pull requests / CI.
+                        if v.forge.is_none() && !v.forge_loading {
+                            let open = self.store.data.session.open_tabs.contains(&id);
+                            if open {
+                                self.load_forge(id);
+                            }
+                        }
                     }
                     Err(e) => v.info_error = Some(e),
                 }
@@ -222,6 +229,23 @@ impl App {
                 Ok(p) => self.view(id).rebase_plan = Some((base, p)),
                 Err(e) => self.toast_err(e),
             },
+            Job::Forge(id, data) => {
+                let v = self.view(id);
+                v.forge_loading = false;
+                v.forge = Some(*data);
+            }
+            Job::ForgeAction(id, r) => {
+                match r {
+                    Ok(msg) => {
+                        self.toasts
+                            .success(tf("forge.done", &[&msg.lines().last().unwrap_or("")]));
+                    }
+                    Err(e) => self.toast_err(tf("forge.failed", &[&e])),
+                }
+                self.refresh(id, Priority::P1, true);
+                self.reload_graph(id);
+                self.load_forge(id);
+            }
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;

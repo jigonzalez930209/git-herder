@@ -91,6 +91,12 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// Read pull requests and CI status from the forge CLI (gh / glab / tea).
+    LoadForge(ProjectId),
+    /// Ask a title, then open a pull request from the branch.
+    CreatePrPrompt(ProjectId, String),
+    CheckoutPr(ProjectId, u64),
+    OpenUrl(String),
     /// An informational toast.
     Toast(String),
     /// Highlight one branch's history in the graph (`None` ends the focus).

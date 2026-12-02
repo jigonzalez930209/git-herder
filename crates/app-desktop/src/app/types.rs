@@ -18,6 +18,8 @@ pub enum PromptKind {
     RenameFile(ProjectId, String),
     BulkCheckout(BulkScope),
     SaveView,
+    /// Title of a new pull request from this branch.
+    CreatePr(ProjectId, String),
 }
 
 pub struct NamePromptState {

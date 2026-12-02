@@ -114,7 +114,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .zip(v.layout.rows())
         .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
             Some(c) if !c.refs.is_empty() => {
-                let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                let badges = rows::ref_badges(c, hide_tags, hide_remotes, v.forge.as_ref());
                 rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
             }
             _ => (Vec::new(), 0.0),
@@ -275,7 +275,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     };
                     let (per_line, block_w) = &lines[row];
                     if !per_line.is_empty() {
-                        let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                        let badges = rows::ref_badges(c, hide_tags, hide_remotes, v.forge.as_ref());
                         let mut it = badges.iter();
                         for (i, count) in per_line.iter().enumerate() {
                             let y = top + i as f32 * rows::LINE_H;
@@ -292,7 +292,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
                             for b in it.by_ref().take(*count) {
                                 let r =
-                                    crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
+                                    crate::ui::style::badge(&mut bu, Some(b.icon), &b.text, b.color, b.kind);
                                 probe("badge", &oid, r.rect);
                             }
                         }

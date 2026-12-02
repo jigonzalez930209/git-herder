@@ -16,20 +16,28 @@ const MIN_SUMMARY: f32 = 120.0;
 
 pub(super) struct RefBadge<'a> {
     pub icon: &'static str,
-    pub text: &'a str,
+    pub text: std::borrow::Cow<'a, str>,
     pub color: Color32,
     pub kind: BadgeKind,
 }
 
-/// Ref badges of a commit: icon + name, colour never the only signal.
-pub(super) fn ref_badges(c: &Commit, hide_tags: bool, hide_remotes: bool) -> Vec<RefBadge<'_>> {
-    let b = |icon, text, color, kind| RefBadge {
+/// Ref badges of a commit: icon + name, colour never the only signal. With forge data,
+/// a branch with a pull request gets a `#N ✓` badge (CI state) and a commit with a CI
+/// run its state.
+pub(super) fn ref_badges<'a>(
+    c: &'a Commit,
+    hide_tags: bool,
+    hide_remotes: bool,
+    forge: Option<&crate::forge::ForgeData>,
+) -> Vec<RefBadge<'a>> {
+    let b = |icon, text: &'a str, color, kind| RefBadge {
         icon,
-        text,
+        text: text.into(),
         color,
         kind,
     };
-    c.refs
+    let mut out: Vec<RefBadge<'a>> = c
+        .refs
         .iter()
         .filter_map(|r| match r {
             RefLabel::HeadBranch(n) => Some(b(
@@ -70,7 +78,39 @@ pub(super) fn ref_badges(c: &Commit, hide_tags: bool, hide_remotes: bool) -> Vec
             )),
             _ => None,
         })
-        .collect()
+        .collect();
+    let Some(f) = forge else { return out };
+    let ci_color = |s: Option<crate::forge::CiState>| match s {
+        Some(crate::forge::CiState::Success) => Color32::from_rgb(46, 160, 67),
+        Some(crate::forge::CiState::Failure) => Color32::from_rgb(207, 34, 46),
+        Some(crate::forge::CiState::Running) => Color32::from_rgb(191, 135, 0),
+        None => Color32::from_rgb(110, 119, 129),
+    };
+    let mut with_pr = false;
+    for r in &c.refs {
+        if let RefLabel::Local(n) | RefLabel::HeadBranch(n) = r
+            && let Some(p) = f.pr_for(n)
+        {
+            let ci = f.ci_for_branch(n);
+            let sym = ci.map(|s| format!(" {}", s.symbol())).unwrap_or_default();
+            out.push(RefBadge {
+                icon: "git-pull-request",
+                text: format!("#{}{sym}", p.number).into(),
+                color: ci_color(ci),
+                kind: BadgeKind::Outline,
+            });
+            with_pr = true;
+        }
+    }
+    if !with_pr && let Some(ci) = f.ci_for_commit(&c.oid) {
+        out.push(RefBadge {
+            icon: "circle-check",
+            text: format!("CI {}", ci.symbol()).into(),
+            color: ci_color(Some(ci)),
+            kind: BadgeKind::Outline,
+        });
+    }
+    out
 }
 
 /// Splits badges of the given widths into lines no wider than `budget` (a badge wider
@@ -109,7 +149,7 @@ pub(super) fn row_height(lines: usize) -> f32 {
 pub(super) fn widths(ui: &Ui, badges: &[RefBadge<'_>]) -> Vec<f32> {
     badges
         .iter()
-        .map(|b| crate::ui::style::badge_width(ui, true, b.text))
+        .map(|b| crate::ui::style::badge_width(ui, true, &b.text))
         .collect()
 }
 

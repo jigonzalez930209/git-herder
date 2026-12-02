@@ -83,6 +83,16 @@ fn set_hermetic_env() {
     }
 }
 
+/// Sets an environment variable for the test process (e.g. a stand-in CLI path). Call
+/// before the app starts its worker threads.
+pub fn set_env(key: &str, value: &std::ffi::OsStr) {
+    #[allow(unsafe_code)]
+    // SAFETY: tests call this before spawning the threads that read the environment.
+    unsafe {
+        std::env::set_var(key, value)
+    };
+}
+
 /// A repository in a temporary directory, deleted on drop.
 pub struct TestRepo {
     pub dir: TempDir,

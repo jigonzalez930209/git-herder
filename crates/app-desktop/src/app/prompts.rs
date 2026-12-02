@@ -61,6 +61,16 @@ impl App {
                     self.store.create_group(&value);
                 }
             }
+            PromptKind::CreatePr(id, branch) => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("forge.need_title").to_owned()));
+                } else if let (Some(path), Some(forge)) = (
+                    self.path_of(*id),
+                    self.view(*id).forge.as_ref().and_then(|f| f.forge),
+                ) {
+                    self.engine.forge_create(*id, &path, forge, branch.clone(), value);
+                }
+            }
             PromptKind::SaveView => {
                 if value.is_empty() {
                     self.prompt = Some(invalid(t("views.need_name").to_owned()));
