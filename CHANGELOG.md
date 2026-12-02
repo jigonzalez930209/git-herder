@@ -5,7 +5,7 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
-## [1.2.0-rc.0] — 2026-12-02
+## [1.2.0-rc.1] — 2026-12-02
 
 Development line `1.2.0` (branch `release/1.2.0`): the post-1.0 backlog of the roadmap.
 
