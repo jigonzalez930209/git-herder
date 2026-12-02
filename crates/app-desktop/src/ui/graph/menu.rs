@@ -3,6 +3,15 @@ use super::*;
 
 pub(crate) fn context_menu(ui: &mut Ui, id: ProjectId, v: &RepoView, c: &Commit, cmds: &mut Vec<Cmd>) {
     let oid = c.oid.clone();
+    // Focus a branch at this commit: its history highlighted, the rest dimmed.
+    for r in &c.refs {
+        if let RefLabel::Local(b) | RefLabel::HeadBranch(b) | RefLabel::Remote(b) = r
+            && ui.button(tf("graph.focus_branch", &[b])).clicked()
+        {
+            cmds.push(Cmd::FocusBranch(id, Some(b.clone())));
+            ui.close();
+        }
+    }
     let mut item = |ui: &mut Ui, key: &str, cmd: Cmd| {
         if ui.button(t(key)).clicked() {
             cmds.push(cmd);

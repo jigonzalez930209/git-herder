@@ -186,6 +186,10 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::Toast(msg) => {
+                self.toasts.info(msg);
+            }
+            Cmd::FocusBranch(id, b) => self.view(id).prefs.focus_branch = b,
             Cmd::SaveViewPrompt => {
                 self.prompt = Some(NamePromptState {
                     kind: PromptKind::SaveView,

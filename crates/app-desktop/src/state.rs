@@ -156,6 +156,10 @@ pub struct RepoView {
     pub graph_focused: bool,
     /// The selected commit's details are unfolded under its row (Git Graph style).
     pub inline_open: bool,
+    /// Commits of the focused branch: (branch, loaded commits, set).
+    pub focus_cache: Option<(String, usize, HashSet<String>)>,
+    /// Text of the graph's "Go to" field.
+    pub goto: String,
     // inspector
     pub tab: InspectorTab,
     pub tree_view: bool,
@@ -221,6 +225,7 @@ impl RepoView {
             revisions: Vec::new(),
             since: None,
             pickaxe: None,
+            collapse_merged: self.prefs.collapse_merged,
         };
         if let Some(b) = &self.branch_filter {
             q.revisions.push(b.clone());

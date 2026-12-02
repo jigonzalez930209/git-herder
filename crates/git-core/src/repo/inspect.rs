@@ -130,7 +130,29 @@ impl Repo {
         for r in &query.revisions {
             validate_revision(r).map_err(inv)?;
         }
-        let o = self.git.run_unchecked(&self.read().args(query.args()), cancel)?;
+        let mut q = query.clone();
+        if q.collapse_merged && q.revisions.is_empty() && !q.current_branch_only {
+            // HEAD plus every branch not merged into it; merged ones fold into their merge.
+            let refs = if q.hide_remotes {
+                "refs/heads"
+            } else {
+                "refs/heads refs/remotes"
+            };
+            let mut args = vec!["for-each-ref", "--no-merged=HEAD", "--format=%(refname)"];
+            args.extend(refs.split(' '));
+            let o = self.git.run_unchecked(&self.read().args(args), cancel)?;
+            q.revisions = std::iter::once("HEAD".to_owned())
+                .chain(
+                    o.stdout_str()
+                        .lines()
+                        .map(str::trim)
+                        .filter(|r| !r.is_empty() && !r.ends_with("/HEAD"))
+                        .map(str::to_owned),
+                )
+                .collect();
+            q.first_parent = true;
+        }
+        let o = self.git.run_unchecked(&self.read().args(q.args()), cancel)?;
         if o.code != 0 {
             // Empty repository: no commits is not an error.
             if o.stderr.contains("does not have any commits") || o.stderr.contains("bad default revision") {

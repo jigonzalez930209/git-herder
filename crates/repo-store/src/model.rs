@@ -190,6 +190,8 @@ pub struct GraphPrefs {
     pub compact: bool,
     /// Clicking a commit does not open its details under the row.
     pub no_inline_details: bool,
+    /// Merged branches folded into their merge commit (only HEAD and unmerged branches).
+    pub collapse_merged: bool,
     /// Order of the hash / author / date columns (0 = hash, 1 = author, 2 = date);
     /// empty = default order.
     pub col_order: Vec<u8>,

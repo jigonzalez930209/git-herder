@@ -1,8 +1,5 @@
-//! End-to-end tests of the commit table without screenshots: the app runs on a real
-//! repository, is driven through its accessibility tree (clicks, keys) and the layout
-//! probe (`ui::probe`) reports what was drawn where. The tests check layout rules —
-//! nothing overlaps, text starts after its row's lanes, the details unfold under their
-//! row — so they hold on every OS, font and renderer.
+//! End-to-end tests of the commit table without screenshots: driven through the
+//! accessibility tree, checked with layout rules on what the layout probe recorded.
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 

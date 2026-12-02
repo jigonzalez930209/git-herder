@@ -133,6 +133,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     // Solid bars (not floating): the sideways scroll must be visible without hovering.
     let scroll_style = std::mem::replace(&mut ui.spacing_mut().scroll, egui::style::ScrollStyle::solid());
+    // Branch focus: the focused branch's commits stay, the rest is dimmed.
+    navigate::focus_set(v);
+    let focus = v.prefs.focus_branch.as_ref().and(v.focus_cache.take());
     let out = area.show_viewport(ui, |ui, vp| {
         ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
@@ -161,6 +164,15 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             let resp = ui.interact(rect, ui.scope_id().with(("graph-row", row)), Sense::click());
             let selected = v.selected.as_deref() == Some(oid.as_str());
             let c = commit.and_then(|i| v.commits.get(i)).cloned();
+            let dim = match &focus {
+                Some((_, _, set)) if !set.contains(&oid) => 0.25,
+                _ => 1.0,
+            };
+            probe(
+                "dim",
+                &oid,
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(dim, dim)),
+            );
             // Painted rows are invisible to screen readers: describe the commit.
             let a11y = match &c {
                 Some(c) => {
@@ -204,7 +216,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     &lanes,
                     a,
                     Pos2::new(lane_x(left, e.to), mid),
-                    lane_color(e.color, dark),
+                    lane_color(e.color, dark).gamma_multiply(dim),
                 );
             }
             for e in &layout.bottom {
@@ -213,7 +225,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     &lanes,
                     a,
                     Pos2::new(lane_x(left, e.to), bot),
-                    lane_color(e.color, dark),
+                    lane_color(e.color, dark).gamma_multiply(dim),
                 );
             }
             let center = Pos2::new(lane_x(left, layout.lane), mid);
@@ -228,7 +240,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 &oid,
                 egui::Rect::from_center_size(center, egui::vec2(2.0 * DOT_R, 2.0 * DOT_R)),
             );
-            let nc = lane_color(layout.color, dark);
+            let nc = lane_color(layout.color, dark).gamma_multiply(dim);
             if c.is_none() {
                 lanes.circle_stroke(center, DOT_R, Stroke::new(2.0, nc));
             } else if layout.is_merge {
@@ -244,7 +256,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 egui::pos2(left + gw + 4.0, top),
                 egui::pos2(cols_left - 8.0, top + ROW_H),
             );
-            let alpha = if v.matches(row) { 1.0 } else { 0.35 };
+            let alpha = if v.matches(row) { 1.0 } else { 0.35 } * dim;
             // Badge lines below the first are outside the first line's clip: clip to the row.
             let row_clip = rect.intersect(ui.clip_rect());
             ui.scope_builder(
@@ -405,6 +417,18 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         last
     });
     ui.spacing_mut().scroll = scroll_style;
+    app.view(id).focus_cache = focus;
+    // Markers on the vertical scroll bar (HEAD, tags, selection, search matches).
+    let bar = egui::Rect::from_min_max(
+        egui::pos2(out.inner_rect.right(), out.inner_rect.top()),
+        egui::pos2(out.inner_rect.right() + bar_w, out.inner_rect.bottom()),
+    );
+    let v = app.view(id);
+    let searching = !v.search.trim().is_empty();
+    if let Some(r) = navigate::markers(ui, bar, v, &offsets, offsets[n], searching) {
+        cmds.push(Cmd::SelectCommit(id, v.rows[r].id.clone()));
+        v.scroll_to_row = Some(r);
+    }
     if let Some(hr) = header_rect {
         // The columns sit at the right end of the (possibly scrolled) content.
         let cols_left = hr.left() - out.state.clamped_offset().x + content_w - cols_w;

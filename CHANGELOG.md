@@ -22,6 +22,17 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Search in changes** (`git log -S`) and a **path** filter in the search across
   repositories.
 - **Saved views** of the sidebar filter, applied from the sidebar or the command palette.
+- Graph **column header**: drag a column's edge to resize it, right-click to move it or
+  reset; widths and order are kept per repository.
+- **Focus a branch** (right-click a commit → *Focus …*): its history stays bright, the
+  rest is dimmed; the toolbar button ends it.
+- **Go to** field in the graph toolbar: a tag, branch, hash prefix or date
+  (`YYYY-MM-DD`).
+- **Collapse merged**: only HEAD and the branches not merged into it, merged ones
+  folded into their merge commit.
+- **Scroll-bar markers** for HEAD, tags, the selection and search matches; click one to
+  jump there.
+- The details unfolded under a commit **preview the selected file's changes**.
 ### Fixed
 - The last graph column (date) sat past the visible edge with a needless sideways
   scroll: the table counted the always-visible vertical scroll bar as its own width.

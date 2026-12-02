@@ -91,6 +91,10 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// An informational toast.
+    Toast(String),
+    /// Highlight one branch's history in the graph (`None` ends the focus).
+    FocusBranch(ProjectId, Option<String>),
     /// Saved sidebar views: ask a name for the current filter / apply / delete / clear.
     SaveViewPrompt,
     ApplyView(usize),

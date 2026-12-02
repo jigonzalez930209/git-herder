@@ -661,9 +661,9 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Sideways scroll with always-visible bars; per-column toggles; Compact mode
 - [x] Inline details under the clicked commit (click / `Esc` / `Enter`)
 - [x] Live settings (no "Done" step)
-- [ ] Resizable + reorderable columns persisted
-- [ ] Inline file diff preview in the unfolded panel
-- [ ] Collapse merged branches, branch focus mode, minimap, jump to date/tag
+- [x] Resizable + reorderable columns persisted *(1.1.0: header, drag to resize, right-click to move/reset — `e2e_graph::columns_resize_and_reorder_from_the_header`)*
+- [x] Inline file diff preview in the unfolded panel *(1.1.0)*
+- [x] Collapse merged branches, branch focus mode, minimap, jump to date/tag *(1.1.0: minimap = markers on the scroll bar for HEAD, tags, selection and search matches; `tests/e2e_graph_nav.rs`)*
 - [x] ✅ Gate: end-to-end layout tests (wide / narrow / compact / inline) + `egui_kittest` interactions, no screenshot comparison *(`tests/e2e_graph.rs`, `tests/e2e_settings.rs`)*
 
 ### Phase 9 — `1.1.0-rc.1` Workspace Superpowers

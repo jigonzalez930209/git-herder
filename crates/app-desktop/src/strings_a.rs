@@ -336,6 +336,8 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("graph.col_reset", "Reset columns", "Restablecer columnas"),
     ("graph.col_resize", "Drag to resize", "Arrastra para cambiar el ancho"),
     ("graph.col_right", "Move right", "Mover a la derecha"),
+    ("graph.collapse_merged", "Collapse merged", "Plegar fusionadas"),
+    ("graph.collapse_merged_hint", "Fold merged branches into their merge commit: only HEAD and the branches not merged yet", "Pliega las ramas fusionadas en su commit de merge: solo HEAD y las ramas aún sin fusionar"),
     ("graph.columns", "Columns", "Columnas"),
     ("graph.compact", "Compact", "Compacto"),
     ("graph.compare_base", "Compare from here", "Comparar desde aquí"),

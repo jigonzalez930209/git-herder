@@ -4,6 +4,7 @@
 mod header;
 mod inline;
 mod menu;
+pub mod navigate;
 mod rows;
 mod sync;
 mod table;
@@ -109,6 +110,14 @@ pub(super) fn toolbar(
             show(ui, &mut v.prefs.no_inline_details, "graph.inline_details");
         });
         ui.toggle_value(&mut v.prefs.compact, t("graph.compact"));
+        // Merged branches folded into their merge commit (first-parent history).
+        if ui
+            .toggle_value(&mut v.prefs.collapse_merged, t("graph.collapse_merged"))
+            .on_hover_text(t("graph.collapse_merged_hint"))
+            .changed()
+        {
+            reload = true;
+        }
         let branches: Vec<String> = v
             .info
             .as_ref()
@@ -150,6 +159,29 @@ pub(super) fn toolbar(
             cmds.push(Cmd::Refresh(id));
         }
         sync::sync_buttons(ui, v, id, pull, cmds);
+        let go = ui.add(
+            egui::TextEdit::singleline(&mut v.goto)
+                .hint_text(t("graph.goto"))
+                .desired_width(110.0),
+        );
+        crate::ui::style::a11y_name(ui.ctx(), go.id, t("graph.goto"));
+        if go.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            match navigate::find(v, &v.goto) {
+                Some(r) => {
+                    cmds.push(Cmd::SelectCommit(id, v.rows[r].id.clone()));
+                    v.scroll_to_row = Some(r);
+                }
+                None => cmds.push(Cmd::Toast(tf("graph.goto_missing", &[&v.goto]))),
+            }
+        }
+        if let Some(b) = v.prefs.focus_branch.clone()
+            && ui
+                .button(tf("graph.focus_on", &[&b]))
+                .on_hover_text(t("graph.focus_clear"))
+                .clicked()
+        {
+            cmds.push(Cmd::FocusBranch(id, None));
+        }
         if let Some(cmp) = &v.compare {
             ui.label(RichText::new(tf("graph.comparing", &[&&cmp[..cmp.len().min(7)]])).small());
         }

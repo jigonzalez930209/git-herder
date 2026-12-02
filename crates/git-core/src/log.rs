@@ -24,6 +24,9 @@ pub struct LogQuery {
     pub since: Option<i64>,
     /// Pickaxe: commits that add or remove this text in their changes (`-S`).
     pub pickaxe: Option<String>,
+    /// Collapse merged branches: only HEAD and the branches not merged into it, along
+    /// their first parents (resolved by [`crate::repo::Repo::log`]).
+    pub collapse_merged: bool,
 }
 
 impl LogQuery {
