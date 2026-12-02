@@ -87,9 +87,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let cols_w: f32 = cols.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>();
     let full_graph_w = v.layout.max_width().max(1) as f32 * LANE_W + crate::ui::style::PANEL_X as f32 + 6.0;
     // Never squeeze: past this width the table scrolls sideways instead of overlapping.
-    let content_w = ui
-        .available_width()
-        .max(full_graph_w + SUMMARY_MIN + cols_w + 8.0);
+    // The vertical bar is solid (always shown) and takes its width from the viewport.
+    let bar_w = egui::style::ScrollStyle::solid().allocated_width();
+    let content_w = (ui.available_width() - bar_w).max(full_graph_w + SUMMARY_MIN + cols_w + 8.0);
 
     let open = (v.inline_open && !v.prefs.no_inline_details)
         .then_some(sel_row)

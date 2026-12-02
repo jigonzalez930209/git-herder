@@ -5,6 +5,10 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The last graph column (date) sat past the visible edge with a needless sideways
+  scroll: the table counted the always-visible vertical scroll bar as its own width.
+
 ## [1.0.0-rc.6] — 2026-12-01
 
 ### Added

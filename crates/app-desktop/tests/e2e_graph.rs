@@ -382,3 +382,25 @@ fn compact_button_hides_the_columns() {
     assert!(!Frame::take(&h).all.iter().any(|s| s.kind.starts_with("col-")));
     h.state_mut().shutdown();
 }
+
+#[test]
+fn a_table_that_fits_has_no_sideways_scroll_and_every_column_visible() {
+    let _s = serial();
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let repo = busy_repo();
+    let (mut h, _id) = open([2200.0, 900.0], &repo);
+    h.run_steps(3);
+    let f = Frame::take(&h);
+    let view = f.one("graph-view").unwrap();
+    assert!(
+        f.one("graph-content").unwrap().width() <= view.width() + EPS,
+        "no sideways scroll needed"
+    );
+    let (oid, _) = f.rows()[1].clone();
+    assert!(
+        f.of("col-date", &oid)[0].right() <= view.right() + EPS,
+        "date column visible"
+    );
+    h.state_mut().shutdown();
+}
