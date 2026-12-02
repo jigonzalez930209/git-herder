@@ -195,8 +195,13 @@ fn conflicts_are_predicted_and_stale_sandboxes_cleaned() {
     // A sandbox left by a crash: removed when older than the limit.
     let stale = std::env::temp_dir().join("gh-sandbox-crashed-test");
     std::fs::create_dir_all(&stale).unwrap();
+    // This process's own sandboxes (maybe in use by another test) are never touched.
+    let mine = std::env::temp_dir().join(format!("gh-sandbox-{}-live", std::process::id()));
+    std::fs::create_dir_all(&mine).unwrap();
     assert!(cleanup_stale(Duration::ZERO) >= 1);
     assert!(!stale.exists());
+    assert!(mine.exists(), "a live sandbox of this process is kept");
+    std::fs::remove_dir_all(&mine).unwrap();
     h.state_mut().shutdown();
 }
 

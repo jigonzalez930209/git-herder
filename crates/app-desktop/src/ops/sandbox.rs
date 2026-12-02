@@ -105,18 +105,22 @@ fn unique() -> u128 {
         .map_or(0, |d| d.as_nanos())
 }
 
-/// Removes sandboxes older than `age` (left behind by a crash).
+/// Removes sandboxes older than `age` left behind by a crash — never one of this
+/// process (its name carries the process id), which may be in use right now.
 pub fn cleanup_stale(age: Duration) -> usize {
     let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else {
         return 0;
     };
+    let mine = format!("{PREFIX}{}-", std::process::id());
     let mut n = 0;
     for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
         let old = e
             .metadata()
             .and_then(|m| m.modified())
             .is_ok_and(|t| t.elapsed().unwrap_or_default() > age);
-        if e.file_name().to_string_lossy().starts_with(PREFIX)
+        if name.starts_with(PREFIX)
+            && !name.starts_with(&mine)
             && old
             && std::fs::remove_dir_all(e.path()).is_ok()
         {
