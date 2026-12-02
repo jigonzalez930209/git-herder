@@ -20,7 +20,11 @@ mod resources;
 #[allow(unused_imports)]
 pub use resources::*;
 mod pulls;
+mod reflog;
+pub(crate) use reflog::*;
+mod tree;
 pub(crate) use pulls::*;
+pub(crate) use tree::*;
 mod tools;
 use std::collections::BTreeSet;
 #[allow(unused_imports)]

@@ -92,6 +92,17 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
             } else {
                 ui.spinner();
             }
+            if tree_panel(ui, v, id, cmds) {
+                return;
+            }
+            if let Some(sel) = v.selected.clone()
+                && ui
+                    .button(t("tree.browse"))
+                    .on_hover_text(t("tree.browse_hint"))
+                    .clicked()
+            {
+                cmds.push(Cmd::BrowseTree(id, sel, String::new()));
+            }
             let files = v.details_files.clone();
             ui.label(RichText::new(crate::i18n::tn("commit.files", files.len(), &[&files.len()])).strong());
             for f in &files {

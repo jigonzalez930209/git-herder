@@ -2,6 +2,8 @@
 //! application is submitted here as a task with a priority and a coalescing key.
 mod background;
 pub mod forge;
+mod history;
+pub use history::REFLOG_LIMIT;
 mod images;
 pub use images::{ImagePair, is_image};
 use std::path::{Path, PathBuf};
@@ -74,6 +76,16 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    /// Directory listing at a commit: (rev, dir, entries).
+    Tree(
+        ProjectId,
+        String,
+        String,
+        Result<Vec<git_core::repo::TreeEntry>, String>,
+    ),
+    /// A file written from a commit (and whether to open it).
+    Exported(Result<PathBuf, String>, bool),
     /// Pull requests and CI of a repository.
     Forge(ProjectId, Box<crate::forge::ForgeData>),
     /// Result of creating / checking out a pull request (message or error).

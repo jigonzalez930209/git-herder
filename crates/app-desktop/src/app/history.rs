@@ -1,0 +1,88 @@
+//! Reflog, tree at a commit and file export: commands and results.
+use super::*;
+use crate::state::TreeBrowse;
+
+impl App {
+    pub(crate) fn history_cmd(&mut self, ctx: &egui::Context, cmd: Cmd) {
+        match cmd {
+            Cmd::LoadReflog(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.view(id).reflog_loading = true;
+                    self.engine.load_reflog(id, &path);
+                }
+            }
+            Cmd::BrowseTree(id, rev, dir) => {
+                let Some(path) = self.path_of(id) else { return };
+                let v = self.view(id);
+                v.tree = Some(TreeBrowse {
+                    rev: rev.clone(),
+                    dir: dir.clone(),
+                    entries: Vec::new(),
+                    loading: true,
+                    error: None,
+                });
+                self.engine.load_tree(id, &path, rev, dir);
+            }
+            Cmd::CloseTree(id) => self.view(id).tree = None,
+            Cmd::OpenFileAt(id, rev, file) => {
+                let Some(path) = self.path_of(id) else { return };
+                // A read-only copy in the app's temp folder, named after the commit.
+                let name = file.rsplit('/').next().unwrap_or(&file).to_owned();
+                let dest = std::env::temp_dir()
+                    .join("git-herder-files")
+                    .join(&rev[..rev.len().min(10)])
+                    .join(name);
+                self.engine.export_file(id, &path, rev, file, dest, true);
+            }
+            Cmd::SaveFileAt(id, rev, file) => {
+                self.pending_save = Some((id, rev, file));
+                self.picker.request(ctx, PickFor::SaveFileAt);
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn history_job(&mut self, job: Job) {
+        match job {
+            Job::Reflog(id, r) => {
+                let v = self.view(id);
+                v.reflog_loading = false;
+                match r {
+                    Ok(e) => v.reflog = Some(e),
+                    Err(e) => self.toast_err(e),
+                }
+            }
+            Job::Tree(id, rev, dir, r) => {
+                let v = self.view(id);
+                if let Some(t) = v.tree.as_mut().filter(|t| t.rev == rev && t.dir == dir) {
+                    t.loading = false;
+                    match r {
+                        Ok(e) => t.entries = e,
+                        Err(e) => t.error = Some(e),
+                    }
+                }
+            }
+            Job::Exported(r, open) => match r {
+                Ok(p) if open => {
+                    if let Err(e) = crate::app::open::open_file(&p) {
+                        self.toast_err(e.to_string());
+                    }
+                }
+                Ok(p) => {
+                    self.toasts.success(tf("tree.saved", &[&p.display()]));
+                }
+                Err(e) => self.toast_err(e),
+            },
+            _ => {}
+        }
+    }
+
+    /// The save dialog answered for [`Cmd::SaveFileAt`].
+    pub(crate) fn save_file_picked(&mut self, dest: PathBuf) {
+        if let Some((id, rev, file)) = self.pending_save.take()
+            && let Some(path) = self.path_of(id)
+        {
+            self.engine.export_file(id, &path, rev, file, dest, false);
+        }
+    }
+}

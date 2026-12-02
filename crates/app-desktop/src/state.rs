@@ -95,6 +95,16 @@ impl InspectorTab {
     }
 }
 
+/// The directory of a commit being browsed.
+#[derive(Clone, Debug, Default)]
+pub struct TreeBrowse {
+    pub rev: String,
+    pub dir: String,
+    pub entries: Vec<git_core::repo::TreeEntry>,
+    pub loading: bool,
+    pub error: Option<String>,
+}
+
 /// A row of the graph: a real commit or the virtual "uncommitted changes" node.
 #[derive(Clone, Debug)]
 pub struct GraphRow {
@@ -161,6 +171,11 @@ pub struct RepoView {
     pub graph_focused: bool,
     /// The selected commit's details are unfolded under its row (Git Graph style).
     pub inline_open: bool,
+    /// HEAD's reflog (Tools view), newest first.
+    pub reflog: Option<Vec<git_core::repo::ReflogEntry>>,
+    pub reflog_loading: bool,
+    /// Browsing the files of a commit (Commit view).
+    pub tree: Option<TreeBrowse>,
     /// Pull requests and CI from the forge CLI (`None` until read).
     pub forge: Option<crate::forge::ForgeData>,
     pub forge_loading: bool,

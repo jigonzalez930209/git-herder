@@ -2,6 +2,8 @@
 use super::*;
 
 pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
+    reflog_section(ui, v, id, cmds);
+    ui.separator();
     // Interactive rebase plan editor.
     if let Some((base, plan)) = &mut v.rebase_plan {
         ui.label(RichText::new(tf("rebase.title", &[&&base[..base.len().min(7)]])).strong());

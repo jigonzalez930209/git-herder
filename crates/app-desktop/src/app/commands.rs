@@ -187,6 +187,11 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            c @ (Cmd::LoadReflog(_)
+            | Cmd::BrowseTree(..)
+            | Cmd::CloseTree(_)
+            | Cmd::OpenFileAt(..)
+            | Cmd::SaveFileAt(..)) => self.history_cmd(ctx, c),
             Cmd::LoadForge(id) => self.load_forge(id),
             Cmd::CreatePrPrompt(id, branch) => {
                 self.prompt = Some(NamePromptState {
@@ -282,6 +287,7 @@ impl App {
     pub(super) fn picked(&mut self, ctx: &egui::Context, purpose: PickFor, path: PathBuf) {
         match purpose {
             PickFor::AddRepository => self.handle(ctx, Cmd::AddPath(path)),
+            PickFor::SaveFileAt => self.save_file_picked(path),
             PickFor::ScanFolder => {
                 self.engine.scan_root(path);
                 self.toasts.info(t("toast.scanning"));

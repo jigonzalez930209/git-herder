@@ -5,6 +5,7 @@ mod bulk;
 pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus, PendingBulk};
 mod commands;
 mod commands_repo;
+mod history;
 mod jobs;
 pub mod keys;
 mod notify;
@@ -91,6 +92,13 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    LoadReflog(ProjectId),
+    /// Browse the tree of a commit: (rev, directory; "" = root).
+    BrowseTree(ProjectId, String, String),
+    CloseTree(ProjectId),
+    /// Open / save a file as it was at a commit: (rev, path).
+    OpenFileAt(ProjectId, String, String),
+    SaveFileAt(ProjectId, String, String),
     /// Read pull requests and CI status from the forge CLI (gh / glab / tea).
     LoadForge(ProjectId),
     /// Ask a title, then open a pull request from the branch.
@@ -211,6 +219,8 @@ pub struct App {
     pub bulk_report: Option<BulkState>,
     pub bulk_report_open: bool,
     pub bulk_confirm: Option<PendingBulk>,
+    /// File waiting for the save dialog: (repository, rev, path).
+    pub pending_save: Option<(ProjectId, String, String)>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -408,6 +418,7 @@ impl App {
             bulk_report: None,
             bulk_report_open: false,
             bulk_confirm: None,
+            pending_save: None,
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,
