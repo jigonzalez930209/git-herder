@@ -61,6 +61,10 @@ impl App {
                     self.store.create_group(&value);
                 }
             }
+            PromptKind::BulkCheckout(scope) => match git_core::validate_branch_name(&value) {
+                Ok(()) => self.start_bulk(BulkOp::Checkout(value), *scope, None),
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
             PromptKind::RenameGroup(g) => {
                 let _ = self.store.rename_group(*g, &value);
             }

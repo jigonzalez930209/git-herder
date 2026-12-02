@@ -113,6 +113,7 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("prompt.add_remote", "Add remote", "Añadir remoto"),
     ("prompt.add_worktree", "Add worktree", "Añadir worktree"),
     ("prompt.branch_name", "Branch name", "Nombre de la rama"),
+    ("prompt.bulk_checkout", "Checkout a branch in every repository", "Checkout de una rama en todos los repositorios"),
     ("prompt.group_name", "Group name", "Nombre del grupo"),
     ("prompt.new_branch", "New branch", "Nueva rama"),
     ("prompt.new_group", "New group", "Nuevo grupo"),

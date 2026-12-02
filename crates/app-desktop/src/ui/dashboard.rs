@@ -38,6 +38,10 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             if ui.button(t("cmd.refresh-all")).clicked() {
                 cmds.push(Cmd::RefreshAll);
             }
+            let has_report = app.bulk_report.is_some();
+            ui.menu_button(t("bulk.menu_all"), |ui| {
+                crate::ui::dialogs::bulk_menu(ui, crate::app::BulkScope::All, has_report, &mut cmds);
+            });
         });
     });
 

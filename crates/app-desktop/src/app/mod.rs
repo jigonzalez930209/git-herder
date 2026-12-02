@@ -1,5 +1,7 @@
 //! The application: state, command handling and the workbench layout.
 mod actions;
+mod bulk;
+pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus};
 mod commands;
 mod commands_repo;
 mod jobs;
@@ -81,6 +83,12 @@ pub enum Cmd {
     FetchAll,
     PullAllFf,
     CancelBulk,
+    /// A bulk action on all repositories or one group.
+    Bulk(BulkOp, BulkScope),
+    /// Ask for a branch name, then check it out in every repository of the scope.
+    BulkCheckoutPrompt(BulkScope),
+    BulkRetry,
+    ShowBulkReport(bool),
     /// Cancel one scheduled or running Git task (kills the process).
     CancelTask(u64),
     Git(ProjectId, GitOp),
@@ -151,6 +159,7 @@ pub enum PromptKind {
     Worktree(ProjectId, Option<String>),
     /// Rename a tracked file: the current repository-relative path.
     RenameFile(ProjectId, String),
+    BulkCheckout(BulkScope),
 }
 
 pub struct NamePromptState {
@@ -197,15 +206,6 @@ pub struct Banner {
     pub text: String,
 }
 
-#[derive(Default)]
-pub struct BulkState {
-    pub label: String,
-    pub total: usize,
-    pub done: usize,
-    pub failed: Vec<String>,
-    pub tasks: Vec<u64>,
-}
-
 pub struct App {
     pub store: Store,
     pub engine: Engine,
@@ -234,6 +234,9 @@ pub struct App {
     pub output_filter: ui::console::OutputFilter,
     pub banners: Vec<Banner>,
     pub bulk: Option<BulkState>,
+    /// The last finished bulk action, and whether its report window is open.
+    pub bulk_report: Option<BulkState>,
+    pub bulk_report_open: bool,
     pub global_search: ui::dashboard::SearchState,
     pub update_available: Option<String>,
     pub config_dir: PathBuf,
@@ -427,6 +430,8 @@ impl App {
             output_filter: Default::default(),
             banners,
             bulk: None,
+            bulk_report: None,
+            bulk_report_open: false,
             global_search: Default::default(),
             update_available: None,
             config_dir: dir,

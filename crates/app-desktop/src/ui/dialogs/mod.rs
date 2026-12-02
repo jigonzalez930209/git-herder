@@ -1,6 +1,8 @@
 //! Modal overlays: command palette / quick open, confirmations, name prompts, clone,
 //! settings, shortcuts reference, about, maintenance previews, bulk progress and the
 //! safe-close prompt.
+mod bulk;
+pub use bulk::bulk_menu;
 mod forms;
 #[allow(unused_imports)]
 pub use forms::*;
@@ -284,6 +286,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     shortcuts(app, &ctx);
     about(app, &ctx);
     previews(app, &ctx, &mut cmds);
+    bulk::bulk_report(app, &ctx, &mut cmds);
 
     if let Some(b) = &app.bulk {
         let progress = if b.total == 0 {
@@ -291,7 +294,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         } else {
             b.done as f32 / b.total as f32
         };
-        let detail = tf("bulk.progress", &[&b.done, &b.total, &b.failed.len()]);
+        let detail = tf("bulk.progress", &[&b.done, &b.total, &b.failed()]);
         if show_progress(&ctx, &b.label, &detail, progress, t("common.cancel")) {
             cmds.push(Cmd::CancelBulk);
         }

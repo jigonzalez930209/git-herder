@@ -182,24 +182,31 @@ impl App {
                     self.refresh(id, Priority::P2, true);
                 }
             }
-            Cmd::FetchAll => self.bulk(
-                GitOp::Fetch {
-                    remote: None,
-                    prune: false,
-                },
-                t("bulk.fetch"),
-            ),
-            Cmd::PullAllFf => self.bulk(GitOp::Pull(PullStrategy::FastForwardOnly), t("bulk.pull")),
+            Cmd::FetchAll => self.start_bulk(BulkOp::Fetch, BulkScope::All, None),
+            Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
+            Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
+            Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::ShowBulkReport(open) => self.bulk_report_open = open && self.bulk_report.is_some(),
+            Cmd::BulkCheckoutPrompt(scope) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::BulkCheckout(scope),
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
             Cmd::CancelTask(task) => {
                 self.engine.sched.cancel(task);
             }
             Cmd::CancelBulk => {
-                if let Some(b) = self.bulk.take() {
-                    for id in b.tasks {
-                        self.engine.sched.cancel(id);
+                if let Some(b) = &mut self.bulk {
+                    for (task, _) in std::mem::take(&mut b.tasks) {
+                        self.engine.sched.cancel(task);
                     }
+                    b.done = b.total;
                     self.toasts.info(t("toast.bulk_cancelled"));
                 }
+                self.bulk_finish_check();
             }
             other => self.handle_repo(ctx, other),
         }

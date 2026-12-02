@@ -86,26 +86,6 @@ impl App {
         }
     }
 
-    pub(crate) fn bulk(&mut self, op: GitOp, label: &str) {
-        let ids = self.store.data.sorted_ids();
-        let mut b = BulkState {
-            label: label.to_owned(),
-            ..Default::default()
-        };
-        for id in ids {
-            if let Some(path) = self.path_of(id)
-                && path.exists()
-                && let Some(task) = self.engine.run_background(id, &path, op.clone())
-            {
-                b.tasks.push(task);
-                b.total += 1;
-            }
-        }
-        if b.total > 0 {
-            self.bulk = Some(b);
-        }
-    }
-
     pub fn apply_settings(&mut self, ctx: &egui::Context, s: Settings) {
         crate::i18n::set_language(&s.language);
         self.theme.set_follow_system(ctx, s.follow_system_theme);

@@ -3,7 +3,7 @@
 use crisol::egui::{self, Color32, RichText, Sense, Ui};
 use repo_store::{GroupId, Project, ProjectId};
 
-use crate::app::{App, Cmd};
+use crate::app::{App, BulkScope, Cmd};
 use crate::i18n::{t, tf};
 use crate::state::RepoView;
 
@@ -324,6 +324,7 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
 
 fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
+    let has_report = app.bulk_report.is_some();
     // Buttons first (right to left), then the title truncated to the space left, so a
     // narrow sidebar never pushes the buttons out or overlaps them.
     ui.horizontal(|ui| {
@@ -435,6 +436,10 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                             cmds.push(Cmd::DeleteGroup(g.id));
                             ui.close();
                         }
+                        ui.separator();
+                        ui.menu_button(t("bulk.menu_group"), |ui| {
+                            crate::ui::dialogs::bulk_menu(ui, BulkScope::Group(g.id), has_report, &mut cmds);
+                        });
                     });
                     if g.collapsed {
                         continue;

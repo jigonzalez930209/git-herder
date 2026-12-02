@@ -6,14 +6,7 @@ impl App {
 
     pub(crate) fn process_jobs(&mut self) {
         for c in self.engine.poll() {
-            if let Some(b) = &mut self.bulk
-                && b.tasks.contains(&c.id)
-            {
-                b.done += 1;
-                if c.cancelled {
-                    b.failed.push(format!("{}: {}", c.label, t("status.cancelled")));
-                }
-            }
+            self.bulk_task_done(c.id, c.cancelled);
             let Some(job) = c.output else {
                 if c.repo.is_some_and(|r| self.views.contains_key(&r))
                     && c.label.starts_with("analytics")
@@ -25,24 +18,7 @@ impl App {
             };
             self.apply_job(job);
         }
-        if self.bulk.as_ref().is_some_and(|b| b.done >= b.total) {
-            let b = self.bulk.take().expect("checked");
-            if b.failed.is_empty() {
-                self.toasts.success(tf("toast.bulk_done", &[&b.label, &b.total]));
-                self.os_notify(&b.label, &tf("toast.bulk_done", &[&b.label, &b.total]));
-            } else {
-                self.toasts
-                    .error(tf("toast.bulk_failed", &[&b.label, &b.failed.len(), &b.total]));
-                self.os_notify(
-                    &b.label,
-                    &tf("toast.bulk_failed", &[&b.label, &b.failed.len(), &b.total]),
-                );
-                self.banners.push(Banner {
-                    warn: true,
-                    text: format!("{}:\n{}", b.label, b.failed.join("\n")),
-                });
-            }
-        }
+        self.bulk_finish_check();
     }
 
     pub(crate) fn apply_job(&mut self, job: Job) {
@@ -301,6 +277,8 @@ impl App {
     pub(crate) fn op_done(&mut self, id: ProjectId, o: crate::ops::OpOutcome) {
         // Automatic fetches stay silent; failures go to the log and the status bar.
         let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
+        // Bulk actions report per repository in their own table, not in toasts.
+        let in_bulk = self.bulk_record(id, &o);
         let v = self.view(id);
         if quiet {
             if !o.ok {
@@ -326,7 +304,7 @@ impl App {
             } else {
                 format!("{}: {}", o.label, o.message.lines().next().unwrap_or(""))
             };
-            if self.bulk.is_none() {
+            if !in_bulk {
                 if o.label.starts_with("Fetch") || o.label.starts_with("Pull") || o.label.starts_with("Push")
                 {
                     self.os_notify("Git Herder", &msg);
@@ -336,7 +314,9 @@ impl App {
         } else {
             v.running_ops = v.running_ops.saturating_sub(1);
             v.last_failure = Some(o.clone());
-            self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
+            if !in_bulk {
+                self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
+            }
             let text = match o.kind {
                 Some(FailureKind::AuthRequired) => tf("error.auth", &[&o.label]),
                 Some(FailureKind::IndexLocked) => tf("error.locked", &[&o.label]),
@@ -347,11 +327,7 @@ impl App {
                 Some(FailureKind::HookFailed) => tf("error.hook", &[&o.label]),
                 _ => format!("{}: {}", o.label, o.message.lines().next().unwrap_or("")),
             };
-            if let Some(b) = &mut self.bulk {
-                let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
-                b.failed
-                    .push(format!("{name}: {}", o.message.lines().next().unwrap_or("")));
-            } else {
+            if !in_bulk {
                 self.toasts.error(text);
             }
         }
