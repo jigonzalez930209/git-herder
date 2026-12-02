@@ -127,6 +127,12 @@ pub enum GitOp {
         message: Option<String>,
     },
     DeleteTag(String),
+    /// Add or replace the note of a commit.
+    SetNote {
+        rev: String,
+        text: String,
+    },
+    RemoveNote(String),
     StashPush {
         message: Option<String>,
         include_untracked: bool,
@@ -243,6 +249,8 @@ impl GitOp {
             GitOp::ResolveWith { path, .. } | GitOp::MarkResolved(path) => format!("Resolve {path}"),
             GitOp::CreateTag { name, .. } => format!("Tag {name}"),
             GitOp::DeleteTag(n) => format!("Delete tag {n}"),
+            GitOp::SetNote { rev, .. } => format!("Note on {}", short(rev)),
+            GitOp::RemoveNote(r) => format!("Note removed from {}", short(r)),
             GitOp::StashPush { .. } => "Stash changes".into(),
             GitOp::StashApply { index, pop: true } => format!("Pop stash@{{{index}}}"),
             GitOp::StashApply { index, .. } => format!("Apply stash@{{{index}}}"),

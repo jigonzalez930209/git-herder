@@ -55,6 +55,8 @@ impl App {
             }
             Cmd::OpenTab(id) => self.activate(id),
             Cmd::CloseTab(id) => self.close_tab(id),
+            Cmd::DetachTab(id) => self.detach_tab(id),
+            Cmd::AttachTab(id) => self.attach_tab(id),
             Cmd::CloseActiveTab => {
                 if let Some(a) = self.active() {
                     self.close_tab(a);
@@ -231,6 +233,7 @@ impl App {
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
             c @ (Cmd::LoadReflog(_)
+            | Cmd::LoadRangeDiff(..)
             | Cmd::LoadLfs(_)
             | Cmd::LoadRadar(_)
             | Cmd::LoadSymbols(..)

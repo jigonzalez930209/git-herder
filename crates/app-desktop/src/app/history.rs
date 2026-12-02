@@ -11,6 +11,12 @@ impl App {
                     self.engine.load_reflog(id, &path);
                 }
             }
+            Cmd::LoadRangeDiff(id, ranges) => {
+                if let Some(path) = self.path_of(id) {
+                    self.view(id).range_diff_loading = true;
+                    self.engine.load_range_diff(id, &path, ranges);
+                }
+            }
             Cmd::BrowseTree(id, rev, dir) => {
                 let Some(path) = self.path_of(id) else { return };
                 let v = self.view(id);
@@ -82,6 +88,11 @@ impl App {
 
     pub(crate) fn history_job(&mut self, job: Job) {
         match job {
+            Job::RangeDiff(id, r) => {
+                let v = self.view(id);
+                v.range_diff_loading = false;
+                v.range_diff = Some(r);
+            }
             Job::Reflog(id, r) => {
                 let v = self.view(id);
                 v.reflog_loading = false;
@@ -161,6 +172,16 @@ impl App {
     pub(crate) fn handle_lfs_load(&mut self, id: ProjectId) {
         if let Some(path) = self.path_of(id) {
             self.engine.load_lfs(id, &path);
+        }
+    }
+
+    /// Reads the selected commit's details again (its note changed).
+    pub(crate) fn reload_details(&mut self, id: ProjectId) {
+        let Some(path) = self.path_of(id) else { return };
+        let v = self.view(id);
+        v.note_edit = None;
+        if let Some(sel) = v.selected.clone().filter(|s| s != WORKTREE_ROW) {
+            self.engine.load_details(id, &path, sel);
         }
     }
 

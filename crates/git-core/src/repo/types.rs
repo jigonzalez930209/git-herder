@@ -98,4 +98,7 @@ pub struct CommitDetails {
     pub signer: Option<String>,
     pub message: String,
     pub contained_in: Vec<String>,
+    /// The commit's note (`refs/notes/commits`), if any.
+    #[serde(default)]
+    pub note: Option<String>,
 }

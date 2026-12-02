@@ -87,7 +87,13 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // Detached windows first, their commands last: a repository moving between
+        // windows is never drawn twice in one frame.
+        let detached = ui::detached::show(self, &ctx);
         for cmd in show_workbench(ui, self) {
+            self.handle(&ctx, cmd);
+        }
+        for cmd in detached {
             self.handle(&ctx, cmd);
         }
         if let Some(()) = ui::dialogs::prompt_submitted(self, &ctx) {

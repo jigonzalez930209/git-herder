@@ -109,6 +109,7 @@ pub enum Job {
         Result<(String, Option<String>), String>,
     ),
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    RangeDiff(ProjectId, Result<Vec<git_core::repo::RangeDiffEntry>, String>),
     Hooks(ProjectId, Result<HooksInfo, String>),
     /// Secret scan before a commit / push: the operation and what was found.
     Preflight(

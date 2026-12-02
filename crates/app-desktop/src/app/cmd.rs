@@ -19,6 +19,9 @@ pub enum Cmd {
     NewGroup,
     OpenTab(ProjectId),
     CloseTab(ProjectId),
+    /// Move a repository tab into its own window / back into the main window.
+    DetachTab(ProjectId),
+    AttachTab(ProjectId),
     CloseActiveTab,
     NextTab,
     PrevTab,
@@ -49,6 +52,8 @@ pub enum Cmd {
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
     LoadReflog(ProjectId),
+    /// `git range-diff` of one (`a...b`) or two ranges.
+    LoadRangeDiff(ProjectId, Vec<String>),
     /// Run a commit / push the secret scan stopped (the user chose to continue).
     GitSkipScan(ProjectId, GitOp),
     /// Close the secret scan findings without running the operation.

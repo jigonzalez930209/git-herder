@@ -74,6 +74,11 @@ impl App {
 
     /// Focus or open a project's tab.
     pub fn activate(&mut self, id: ProjectId) {
+        if self.detached.contains(&id) {
+            // Already in its own window: bring that window forward.
+            self.focus_detached = Some(id);
+            return;
+        }
         let s = &mut self.store.data.session;
         if !s.open_tabs.contains(&id) {
             s.open_tabs.push(id);
@@ -113,6 +118,36 @@ impl App {
         let Some(path) = self.path_of(id) else { return };
         self.view(id).analytics_loading = true;
         self.engine.analytics(id, &path, force, true, now_secs());
+    }
+
+    /// Moves a repository tab into its own window; the main window shows the next tab.
+    pub(crate) fn detach_tab(&mut self, id: ProjectId) {
+        if id == DASHBOARD || self.detached.contains(&id) || self.store.project(id).is_none() {
+            return;
+        }
+        // Loaded as a tab first (graph, status), then taken out of the strip.
+        self.activate(id);
+        let s = &mut self.store.data.session;
+        if let Some(pos) = s.open_tabs.iter().position(|t| *t == id) {
+            s.open_tabs.remove(pos);
+            s.active_tab = s
+                .open_tabs
+                .get(pos.min(s.open_tabs.len().saturating_sub(1)))
+                .copied();
+        }
+        self.detached.push(id);
+        self.store.mark_dirty();
+        if let Some(a) = self.store.data.session.active_tab {
+            self.activate(a);
+        }
+    }
+
+    /// Puts a detached repository back as a tab of the main window (its window closes).
+    pub(crate) fn attach_tab(&mut self, id: ProjectId) {
+        self.detached.retain(|d| *d != id);
+        if self.store.project(id).is_some() {
+            self.activate(id);
+        }
     }
 
     pub(crate) fn close_tab(&mut self, id: ProjectId) {

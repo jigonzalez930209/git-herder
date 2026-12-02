@@ -28,6 +28,8 @@ mod radar;
 pub mod semantic;
 pub(crate) use radar::*;
 pub(crate) use semantic::{conflict_assist, semantic_summary, symbols_panel};
+mod notes;
+pub(crate) use notes::*;
 mod reflog;
 pub(crate) use reflog::*;
 mod tree;
