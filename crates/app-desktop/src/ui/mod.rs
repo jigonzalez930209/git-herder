@@ -17,6 +17,7 @@ pub mod sidebar_views;
 pub mod style;
 pub mod timeline;
 pub mod title_bar;
+pub mod workspace_panel;
 
 use crisol::egui::{self, Color32, RichText, Ui};
 

@@ -76,6 +76,13 @@ impl App {
                     self.handle(ctx, Cmd::Git(*id, GitOp::LfsLock(value)));
                 }
             }
+            PromptKind::Snapshot => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("views.need_name").to_owned()));
+                } else {
+                    self.handle(ctx, Cmd::WsSnapshot(value));
+                }
+            }
             PromptKind::SaveView => {
                 if value.is_empty() {
                     self.prompt = Some(invalid(t("views.need_name").to_owned()));

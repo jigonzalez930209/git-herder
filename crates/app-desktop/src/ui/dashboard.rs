@@ -197,6 +197,9 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     }
     ui.separator();
 
+    crate::ui::workspace_panel::show(app, ui, &mut cmds);
+    let views = &app.views;
+    let projects = &app.store.data.projects;
     // Repository table.
     egui::ScrollArea::vertical()
         .id_salt("dash-table")

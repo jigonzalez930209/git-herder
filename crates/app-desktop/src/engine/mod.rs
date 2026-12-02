@@ -7,6 +7,7 @@ mod history;
 pub mod radar;
 mod safety;
 pub mod semantic;
+pub mod workspace;
 pub use history::REFLOG_LIMIT;
 pub use safety::HooksInfo;
 mod images;
@@ -81,6 +82,13 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    Deps(Vec<crate::workspace::deps::Edge>),
+    Snapshot(repo_store::WorkspaceSnapshot),
+    SnapshotDiff(String, String, Vec<crate::workspace::snapshot::RepoDiff>),
+    AtDate(i64, workspace::AtDate),
+    ReleasePlan(String, workspace::ReleasePlan),
+    /// A multi-repository action finished: (label, per-repository result).
+    Multi(String, workspace::MultiResult),
     /// Semantic summary of a commit.
     Semantic(ProjectId, String, Result<Vec<git_semantic::FileChanges>, String>),
     Symbols(ProjectId, Result<semantic::FileSymbols, String>),

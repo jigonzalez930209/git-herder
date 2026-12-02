@@ -150,6 +150,29 @@ impl Repo {
         Ok(parse_file_log(&o))
     }
 
+    /// Commits only in `a` and only in `b`.
+    pub fn ahead_behind(&self, a: &str, b: &str, cancel: &CancelToken) -> Result<(usize, usize), GitError> {
+        validate_revision(a).map_err(inv)?;
+        validate_revision(b).map_err(inv)?;
+        let o = self.out(
+            self.read()
+                .args(["rev-list", "--left-right", "--count", &format!("{a}...{b}")]),
+            cancel,
+        )?;
+        let mut n = o.split_whitespace().map(|x| x.parse().unwrap_or(0));
+        Ok((n.next().unwrap_or(0), n.next().unwrap_or(0)))
+    }
+
+    /// The most recent tag reachable from HEAD (`None` when there is none).
+    pub fn last_tag(&self, cancel: &CancelToken) -> Result<Option<String>, GitError> {
+        let o = self
+            .git
+            .run_unchecked(&self.read().args(["describe", "--tags", "--abbrev=0"]), cancel)?;
+        Ok((o.code == 0)
+            .then(|| o.stdout_str().trim().to_owned())
+            .filter(|t| !t.is_empty()))
+    }
+
     /// Paths a commit changed (compared with its first parent; renames as two paths).
     pub fn commit_paths(&self, oid: &str, cancel: &CancelToken) -> Result<Vec<String>, GitError> {
         validate_revision(oid).map_err(inv)?;

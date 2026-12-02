@@ -279,6 +279,7 @@ impl RepoView {
             path: opt(&self.search_path),
             revisions: Vec::new(),
             since: None,
+            until: None,
             pickaxe: None,
             collapse_merged: self.prefs.collapse_merged,
         };

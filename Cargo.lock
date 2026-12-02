@@ -1864,6 +1864,7 @@ dependencies = [
  "tempfile",
  "term-pty",
  "test-fixtures",
+ "toml",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

@@ -56,6 +56,22 @@ pub enum Cmd {
     LoadLfs(ProjectId),
     /// Run the Conflict Radar for a repository.
     LoadRadar(ProjectId),
+    /// Workspace: dependency map, snapshots, the workspace at N days ago, release train,
+    /// change sets and undoing the last multi-repository action.
+    WsDeps,
+    WsSnapshot(String),
+    WsSnapshotPrompt,
+    WsDeleteSnapshot(usize),
+    WsRestore(usize),
+    /// Compare snapshot `a` with snapshot `b` (`None` = now).
+    WsDiff(usize, Option<usize>),
+    WsAt(i64),
+    WsReleasePlan,
+    WsRelease,
+    WsSaveChangeSet,
+    WsDeleteChangeSet(usize),
+    WsChangeSet(usize, CsStep),
+    WsUndoLast,
     /// Symbols of a file with their history (File view).
     LoadSymbols(ProjectId, String),
     /// Rehearse rebasing the current branch onto a target.

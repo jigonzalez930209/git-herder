@@ -22,6 +22,8 @@ pub struct LogQuery {
     pub revisions: Vec<String>,
     /// Only commits from this Unix time on (`--since`).
     pub since: Option<i64>,
+    /// Only commits up to this Unix time (`--until`).
+    pub until: Option<i64>,
     /// Pickaxe: commits that add or remove this text in their changes (`-S`).
     pub pickaxe: Option<String>,
     /// Collapse merged branches: only HEAD and the branches not merged into it, along
@@ -64,6 +66,9 @@ impl LogQuery {
         }
         if let Some(since) = self.since {
             a.push(format!("--since=@{since}"));
+        }
+        if let Some(until) = self.until {
+            a.push(format!("--until=@{until}"));
         }
         if let Some(text) = &self.pickaxe {
             a.push(format!("-S{text}"));

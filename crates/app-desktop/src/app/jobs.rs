@@ -269,6 +269,12 @@ impl App {
             | Job::Preflight(..)
             | Job::Hooks(..)) => self.history_job(j),
             Job::Ai(id, task, r) => self.ai_answer(id, task, r),
+            j @ (Job::Deps(_)
+            | Job::Snapshot(_)
+            | Job::SnapshotDiff(..)
+            | Job::AtDate(..)
+            | Job::ReleasePlan(..)
+            | Job::Multi(..)) => self.workspace_job(j),
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;

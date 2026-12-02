@@ -21,6 +21,7 @@ pub enum PromptKind {
     /// Title of a new pull request from this branch.
     CreatePr(ProjectId, String),
     LfsLock(ProjectId),
+    Snapshot,
 }
 
 pub struct NamePromptState {

@@ -11,6 +11,7 @@ pub mod state;
 pub mod ui;
 pub mod update;
 pub mod watcher;
+pub mod workspace;
 
 /// Source repository (release tags are read from here by the opt-in update check).
 pub const REPOSITORY_URL: &str = env!("CARGO_PKG_REPOSITORY");

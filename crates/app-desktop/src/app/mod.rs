@@ -1,7 +1,9 @@
 //! The application: state, command handling and the workbench layout.
 mod actions;
 mod ai;
+mod workspace;
 pub use ai::AiState;
+pub use workspace::{CsStep, WorkspaceState};
 pub mod attention;
 mod bulk;
 pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus, PendingBulk};
@@ -107,6 +109,7 @@ pub struct App {
     /// Repository whose settings window is open.
     pub repo_settings: Option<ProjectId>,
     pub ai: AiState,
+    pub ws: WorkspaceState,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -309,6 +312,7 @@ impl App {
             scan_bypass: None,
             repo_settings: None,
             ai: AiState::default(),
+            ws: WorkspaceState::default(),
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,

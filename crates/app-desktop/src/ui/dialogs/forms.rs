@@ -11,6 +11,7 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
         PromptKind::RenameGroup(_) => (t("prompt.rename_group"), t("prompt.group_name")),
         PromptKind::CreatePr(..) => (t("forge.create_title"), t("forge.pr_title")),
         PromptKind::LfsLock(_) => (t("lfs.lock_title"), t("prompt.new_path")),
+        PromptKind::Snapshot => (t("ws.snapshot_title"), t("views.name")),
         PromptKind::SaveView => (t("views.save_title"), t("views.name")),
         PromptKind::BulkCheckout(_) => (t("prompt.bulk_checkout"), t("prompt.branch_name")),
         PromptKind::RenameProject(_) => (t("prompt.rename_project"), t("prompt.project_name")),

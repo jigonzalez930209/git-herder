@@ -330,6 +330,36 @@ pub struct SavedView {
     pub group: Option<GroupId>,
 }
 
+/// One repository in a workspace snapshot.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepoState {
+    pub project: ProjectId,
+    /// Checked-out branch (`None` = detached).
+    pub branch: Option<String>,
+    pub head: String,
+    pub dirty: bool,
+}
+
+/// The state of every repository at one moment, under a name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSnapshot {
+    pub name: String,
+    pub time: i64,
+    pub repos: Vec<RepoState>,
+}
+
+/// A change spanning several repositories: one branch name, one message.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChangeSet {
+    pub name: String,
+    pub branch: String,
+    pub message: String,
+    pub repos: Vec<ProjectId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StoreData {
@@ -340,6 +370,8 @@ pub struct StoreData {
     pub settings: Settings,
     pub session: Session,
     pub saved_views: Vec<SavedView>,
+    pub snapshots: Vec<WorkspaceSnapshot>,
+    pub change_sets: Vec<ChangeSet>,
 }
 
 impl Default for StoreData {
@@ -352,6 +384,8 @@ impl Default for StoreData {
             settings: Settings::default(),
             session: Session::default(),
             saved_views: Vec::new(),
+            snapshots: Vec::new(),
+            change_sets: Vec::new(),
         }
     }
 }

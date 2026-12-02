@@ -195,6 +195,26 @@ impl App {
             Cmd::DismissFindings => self.findings = None,
             Cmd::RepoSettings(id) => self.repo_settings = id,
             Cmd::Ai(id, task) => self.ai_request(id, task),
+            Cmd::WsSnapshotPrompt => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::Snapshot,
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            c @ (Cmd::WsDeps
+            | Cmd::WsSnapshot(_)
+            | Cmd::WsDeleteSnapshot(_)
+            | Cmd::WsRestore(_)
+            | Cmd::WsDiff(..)
+            | Cmd::WsAt(_)
+            | Cmd::WsReleasePlan
+            | Cmd::WsRelease
+            | Cmd::WsSaveChangeSet
+            | Cmd::WsDeleteChangeSet(_)
+            | Cmd::WsChangeSet(..)
+            | Cmd::WsUndoLast) => self.workspace_cmd(c),
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
             c @ (Cmd::LoadReflog(_)

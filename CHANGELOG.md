@@ -53,6 +53,15 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
   strategy, trust, and rules for its protected branches — no force push, signed
   commits only, Conventional Commits only.
+- **Workspace time machine** (dashboard): the **dependencies** between your
+  repositories read from Cargo, npm, Go, Python, submodules and compose files (and
+  what a change in one ripples to); **snapshots** of every repository's branch and
+  commit — restore one (uncommitted work is stashed first), compare it with another or
+  with now; the workspace **N days ago**; **change sets** that create the same branch,
+  commit (with a `Change-Set:` trailer), push and open pull requests in several
+  repositories as one unit, failures reported and resumable; a **release train** that
+  tags repositories in dependency order with the changes since their last tag; and
+  **Undo as one step** for the last multi-repository action.
 - **Semantic Git** (tree-sitter; Rust, Python, JavaScript, TypeScript, Go, Java, C#):
   the Commit view summarises a commit by function and type (*parse moved to
   lexer.rs*, *run: signature changed*, *fmt: formatting only*, renames); the File view's

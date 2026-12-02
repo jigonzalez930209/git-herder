@@ -715,13 +715,13 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback *(`git-semantic/tests/corpus.rs`, `e2e_semantic` on a real history; unsupported languages keep the line diff)*
 
 ### Phase 15 — `1.1.0-rc.7` 🚀 Workspace Time Machine
-- [ ] Cross-repo dependency map
-- [ ] Change sets (branch, commit, push, PRs as one unit)
-- [ ] Workspace snapshots (save / restore / diff)
-- [ ] Time scrubber
-- [ ] Cross-repo undo
-- [ ] Release train in dependency order
-- [ ] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures
+- [x] Cross-repo dependency map *(Cargo, npm, Go, Python, submodules, compose; ripple on hover)*
+- [x] Change sets (branch, commit, push, PRs as one unit) *(`Change-Set:` trailer; per-repository status; secret scan per repository)*
+- [x] Workspace snapshots (save / restore / diff) *(restore stashes uncommitted work first; diff against another snapshot or now)*
+- [x] Time scrubber *(the workspace N days ago)*
+- [x] Cross-repo undo *("Undo as one step" for the last multi-repository action, through each repository's journal)*
+- [x] Release train in dependency order *(notes since each repository's last tag; annotated tags)*
+- [x] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures *(`tests/e2e_workspace.rs`; dependency fixtures per ecosystem in `workspace/deps.rs`)*
 
 ### Phase 16 — `1.1.0-rc.8` 🚀 Simulate Before You Act
 - [ ] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops

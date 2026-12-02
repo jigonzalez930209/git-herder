@@ -35,6 +35,7 @@ export default defineConfig({
           { text: 'Repositories, groups and the sidebar', link: '/workspace/sidebar' },
           { text: 'Tabs', link: '/workspace/tabs' },
           { text: 'Workspace dashboard', link: '/workspace/dashboard' },
+          { text: 'Workspace time machine', link: '/workspace/time-machine' },
           { text: 'Command palette', link: '/workspace/palette' },
         ],
       },
