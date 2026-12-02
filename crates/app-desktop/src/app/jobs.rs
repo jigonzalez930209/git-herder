@@ -271,7 +271,10 @@ impl App {
             Job::Ai(id, task, r) => self.ai_answer(id, task, r),
             Job::Simulation(id, op, r) => match r {
                 Ok(report) => self.simulation = Some((id, *op, report)),
-                Err(e) => self.toast_err(tf("sim.failed", &[&e])),
+                Err(e) => {
+                    self.toast_err(tf("sim.failed", &[&e]));
+                    self.sim_error = Some(e);
+                }
             },
             j @ (Job::Deps(_)
             | Job::Snapshot(_)

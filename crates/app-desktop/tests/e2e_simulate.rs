@@ -113,7 +113,7 @@ fn previews_are_exact_and_harmless() {
             .state()
             .simulation
             .clone()
-            .unwrap_or_else(|| panic!("{what}: previewed"));
+            .unwrap_or_else(|| panic!("{what}: previewed ({:?})", h.state().sim_error));
         assert_eq!(
             fingerprint(&r),
             before,

@@ -114,6 +114,8 @@ pub struct App {
     pub simulation: Option<(ProjectId, GitOp, crate::ops::sandbox::SimReport)>,
     /// The next risky operation of this repository runs without a preview (just shown).
     pub preview_bypass: Option<ProjectId>,
+    /// Why the last preview could not be made.
+    pub sim_error: Option<String>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -321,6 +323,7 @@ impl App {
             ws: WorkspaceState::default(),
             simulation: None,
             preview_bypass: None,
+            sim_error: None,
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,
