@@ -22,6 +22,9 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Search in changes** (`git log -S`) and a **path** filter in the search across
   repositories.
 - **Saved views** of the sidebar filter, applied from the sidebar or the command palette.
+### Fixed
+- The last graph column (date) sat past the visible edge with a needless sideways
+  scroll: the table counted the always-visible vertical scroll bar as its own width.
 
 ## [1.0.0-rc.6] — 2026-12-01
 
