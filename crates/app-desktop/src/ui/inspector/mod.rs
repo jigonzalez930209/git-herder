@@ -77,7 +77,10 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             ui.separator();
             tools_tab(ui, app.view(id), id, &mut cmds)
         }
-        InspectorTab::PullRequests => pulls_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::PullRequests => {
+            let ai = app.store.data.settings.ai.enabled;
+            pulls_tab(ui, app.view(id), id, ai, &mut cmds)
+        }
     }
     cmds
 }

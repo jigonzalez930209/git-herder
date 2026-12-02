@@ -194,6 +194,9 @@ impl App {
             }
             Cmd::DismissFindings => self.findings = None,
             Cmd::RepoSettings(id) => self.repo_settings = id,
+            Cmd::Ai(id, task) => self.ai_request(id, task),
+            Cmd::AiConsent(allow) => self.ai_consent(allow),
+            Cmd::CloseExplanation => self.ai.explanation = None,
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadLfs(_)
             | Cmd::LoadHooks(_)

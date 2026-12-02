@@ -1,4 +1,5 @@
 //! Git Herder desktop application: workbench, engine bridge and UI.
+pub mod ai;
 pub mod app;
 pub mod diagnostics;
 pub mod engine;

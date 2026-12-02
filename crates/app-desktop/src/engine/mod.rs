@@ -1,5 +1,6 @@
 //! Bridges the UI and the sequential Git scheduler. Every Git call made by the
 //! application is submitted here as a task with a priority and a coalescing key.
+mod ai;
 mod background;
 pub mod forge;
 mod history;
@@ -78,6 +79,12 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    /// An AI assistant answer (and a note on what was not sent).
+    Ai(
+        ProjectId,
+        crate::ai::AiTask,
+        Result<(String, Option<String>), String>,
+    ),
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
     Hooks(ProjectId, Result<HooksInfo, String>),
     /// Secret scan before a commit / push: the operation and what was found.

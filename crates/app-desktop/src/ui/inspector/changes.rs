@@ -7,6 +7,7 @@ pub(crate) fn commit_box(
     id: ProjectId,
     conventional: bool,
     signoff_default: bool,
+    ai: bool,
     cmds: &mut Vec<Cmd>,
 ) {
     let staged = v.status.as_ref().map(|s| s.staged()).unwrap_or(0);
@@ -32,6 +33,15 @@ pub(crate) fn commit_box(
             .desired_width(f32::INFINITY)
             .font(egui::TextStyle::Monospace),
     );
+    if ai
+        && staged > 0
+        && ui
+            .small_button(t("ai.draft_commit"))
+            .on_hover_text(t("ai.draft_commit_hint"))
+            .clicked()
+    {
+        cmds.push(Cmd::Ai(id, crate::ai::AiTask::CommitMessage));
+    }
     let (subj, body) = message_metrics(&cb.message);
     ui.horizontal_wrapped(|ui| {
         let sc = if subj > 72 {
@@ -237,6 +247,7 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
 pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let conventional = app.store.data.settings.conventional_commits;
     let signoff = app.store.data.settings.signoff;
+    let ai = app.store.data.settings.ai.enabled;
     let pull = app.pull_strategy(id);
     let root = app.store.project(id).map(|p| p.path.clone()).unwrap_or_default();
     let v = app.view(id);
@@ -364,7 +375,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
                     }
                 });
             let top = ui.cursor().top();
-            commit_box(ui, v, id, conventional, signoff, cmds);
+            commit_box(ui, v, id, conventional, signoff, ai, cmds);
             let h = ui.cursor().top() - top;
             ui.data_mut(|d| d.insert_temp(box_id, h));
         },

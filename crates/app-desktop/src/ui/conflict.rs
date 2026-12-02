@@ -143,10 +143,19 @@ fn code_lines(ui: &mut Ui, lines: &[String], color: Color32) {
 /// The conflict panel shown inside the inspector when a conflicted file is selected.
 pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let mut cmds = Vec::new();
+    let ai = app.store.data.settings.ai.enabled;
     let v = app.view(id);
     let Some((path, sides)) = v.conflict.clone() else {
         return cmds;
     };
+    if ai
+        && ui
+            .small_button(t("ai.explain_conflict"))
+            .on_hover_text(t("ai.sends_hint"))
+            .clicked()
+    {
+        cmds.push(Cmd::Ai(id, crate::ai::AiTask::ExplainConflict(path.clone())));
+    }
     let base = sides[0].clone().unwrap_or_default();
     let (Some(ours), Some(theirs)) = (sides[1].clone(), sides[2].clone()) else {
         // Deleted on one side: only whole-file choices make sense.

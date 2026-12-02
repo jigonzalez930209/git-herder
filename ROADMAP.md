@@ -691,11 +691,11 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept *(12 true / 15 false positives; hooks disabled by rename, never deleted; untrusted repositories list and run no hooks — `tests/e2e_safety.rs`)*
 
 ### Phase 12 — `1.1.0-rc.4` Local-First AI
-- [ ] Commit message + PR description drafts
-- [ ] Explain commit / diff / conflict
-- [ ] Natural-language history queries (visible, editable search)
-- [ ] Local + cloud provider abstraction with per-repo consent
-- [ ] ✅ Gate: zero network when disabled, fake provider for UI tests
+- [x] Commit message + PR description drafts *(commit message from the staged changes; pull-request title)*
+- [x] Explain commit / diff / conflict
+- [x] Natural-language history queries (visible, editable search) *(the answer fills the search fields; the user runs it)*
+- [x] Local + cloud provider abstraction with per-repo consent *(Ollama, OpenAI-compatible servers, Claude API; key read from an environment variable, never saved; trusted repositories only; files with possible secrets and .env files never sent)*
+- [x] ✅ Gate: zero network when disabled, fake provider for UI tests *(`tests/e2e_ai.rs` counts requests; deterministic `Fake` provider)*
 
 ### Phase 13 — `1.1.0-rc.5` 🚀 Conflict Radar
 - [ ] Background `merge-tree` simulation vs upstream, default and overlapping remote branches

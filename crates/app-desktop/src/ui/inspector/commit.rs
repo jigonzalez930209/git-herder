@@ -5,6 +5,7 @@ use super::*;
 
 pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let now = crate::app::now_secs();
+    let ai = app.store.data.settings.ai.enabled;
     let v = app.view(id);
     if v.selected.as_deref().is_none_or(|s| s == WORKTREE_ROW) {
         ui.label(crate::ui::muted(ui, t("commit.select_hint")));
@@ -94,6 +95,15 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
             }
             if tree_panel(ui, v, id, cmds) {
                 return;
+            }
+            if ai
+                && let Some(sel) = v.selected.clone()
+                && ui
+                    .button(t("ai.explain_commit"))
+                    .on_hover_text(t("ai.sends_hint"))
+                    .clicked()
+            {
+                cmds.push(Cmd::Ai(id, crate::ai::AiTask::ExplainCommit(sel)));
             }
             if let Some(sel) = v.selected.clone()
                 && ui

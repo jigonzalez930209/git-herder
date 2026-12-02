@@ -108,6 +108,27 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     crate::ui::timeline::section(app, ui, &mut cmds);
     ui.add_space(6.0);
 
+    // Ask the history (AI): the answer fills the search fields below, to check and run.
+    if app.store.data.settings.ai.enabled {
+        let q = &mut app.ai.question;
+        ui.horizontal(|ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(q)
+                    .hint_text(t("ai.ask_hint"))
+                    .desired_width(420.0),
+            );
+            let go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button(t("ai.ask")).clicked() || go) && !q.trim().is_empty() {
+                cmds.push(Cmd::Ai(
+                    crate::app::DASHBOARD,
+                    crate::ai::AiTask::AskHistory(q.trim().to_owned()),
+                ));
+            }
+            if app.ai.running {
+                ui.spinner();
+            }
+        });
+    }
     // Global search.
     let s = &mut app.global_search;
     ui.horizontal(|ui| {

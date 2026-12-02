@@ -53,6 +53,12 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
   strategy, trust, and rules for its protected branches — no force push, signed
   commits only, Conventional Commits only.
+- **AI assistant (opt-in, off by default)** with a local model (Ollama, any
+  OpenAI-compatible server such as llama.cpp or LM Studio) or the Claude API: draft a
+  commit message or pull-request title, explain a commit or a conflict, ask the history
+  in plain words (the answer fills the search fields for you to check and run). Each
+  repository asks before anything is sent; untrusted repositories, files with possible
+  secrets and `.env` files are never sent; the API key stays in an environment variable.
 - **Git LFS** section (Worktrees view): files downloaded or still pointers, locks with
   their owner, lock / unlock / force unlock, *LFS pull*; diffs of LFS pointers say so.
 ### Fixed

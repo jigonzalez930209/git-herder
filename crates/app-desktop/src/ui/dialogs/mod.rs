@@ -1,6 +1,9 @@
 //! Modal overlays: command palette / quick open, confirmations, name prompts, clone,
 //! settings, shortcuts reference, about, maintenance previews, bulk progress and the
 //! safe-close prompt.
+mod ai;
+mod ai_settings;
+pub use ai_settings::ai_settings;
 mod bulk;
 mod repo_settings;
 mod secrets;
@@ -298,6 +301,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     bulk::bulk_report(app, &ctx, &mut cmds);
     bulk::bulk_confirm(app, &ctx, &mut cmds);
     secrets::findings(app, &ctx, &mut cmds);
+    ai::ai_windows(app, &ctx, &mut cmds);
     repo_settings::repo_settings(app, &ctx, &mut cmds);
 
     if let Some(b) = &app.bulk {

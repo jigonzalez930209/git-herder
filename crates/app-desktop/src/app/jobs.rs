@@ -257,6 +257,7 @@ impl App {
             | Job::Lfs(..)
             | Job::Preflight(..)
             | Job::Hooks(..)) => self.history_job(j),
+            Job::Ai(id, task, r) => self.ai_answer(id, task, r),
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;

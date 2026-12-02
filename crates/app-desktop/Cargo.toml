@@ -45,6 +45,8 @@ arboard = { version = "3", default-features = false }
 notify-rust = "4"
 # Image diff preview (decoded on the Git worker thread).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+# Private temporary files (AI request config with the API key, read by curl -K).
+tempfile.workspace = true
 
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["snapshot", "eframe", "wgpu"] }

@@ -192,6 +192,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                         extra.push(Cmd::ImportSettings);
                     }
                 });
+                crate::ui::dialogs::ai_settings(ui, &mut s.ai);
             }
             _ => {
                 ui.label(crate::ui::muted(ui, t("settings.keys_hint")));

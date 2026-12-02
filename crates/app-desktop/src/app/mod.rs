@@ -1,10 +1,14 @@
 //! The application: state, command handling and the workbench layout.
 mod actions;
+mod ai;
+pub use ai::AiState;
 pub mod attention;
 mod bulk;
 pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus, PendingBulk};
+mod cmd;
 mod commands;
 mod commands_repo;
+pub use cmd::Cmd;
 mod history;
 mod jobs;
 pub mod keys;
@@ -45,144 +49,6 @@ use crate::watcher::{Change, RepoWatcher};
 
 /// Pseudo project id of the cross-repository dashboard tab.
 pub const DASHBOARD: ProjectId = u64::MAX;
-
-/// Every action, from menus, palette, shortcuts, buttons and context menus.
-#[derive(Clone, Debug)]
-pub enum Cmd {
-    Quit,
-    ToggleSidebar,
-    ToggleConsole,
-    OpenPalette,
-    QuickOpen,
-    OpenSettings,
-    ShowShortcuts,
-    About,
-    AddRepository,
-    AddPath(PathBuf),
-    ScanFolder,
-    CloneDialog,
-    NewGroup,
-    OpenTab(ProjectId),
-    CloseTab(ProjectId),
-    CloseActiveTab,
-    NextTab,
-    PrevTab,
-    OpenDashboard,
-    RemoveProject(ProjectId),
-    LocateProject(ProjectId),
-    Reveal(PathBuf),
-    OpenInEditor(PathBuf),
-    CopyText(String),
-    ToggleFavorite(ProjectId),
-    SetColor(ProjectId, [u8; 3]),
-    MoveToGroup(ProjectId, Option<GroupId>),
-    Reorder(ProjectId, usize),
-    RenameGroup(GroupId),
-    DeleteGroup(GroupId),
-    ToggleGroup(GroupId),
-    TrustRepo(ProjectId),
-    RenameFilePrompt(ProjectId, String),
-    RenameProject(ProjectId),
-    Refresh(ProjectId),
-    RefreshAll,
-    FetchAll,
-    PullAllFf,
-    CancelBulk,
-    /// A bulk action on all repositories or one group.
-    Bulk(BulkOp, BulkScope),
-    /// Ask for a branch name, then check it out in every repository of the scope.
-    BulkCheckoutPrompt(BulkScope),
-    BulkRetry,
-    LoadReflog(ProjectId),
-    /// Run a commit / push the secret scan stopped (the user chose to continue).
-    GitSkipScan(ProjectId, GitOp),
-    /// Close the secret scan findings without running the operation.
-    DismissFindings,
-    LoadLfs(ProjectId),
-    /// Open / close the per-repository settings window.
-    RepoSettings(Option<ProjectId>),
-    LoadHooks(ProjectId),
-    /// Enable (`true`) or disable a hook.
-    ToggleHook(ProjectId, git_core::repo::Hook, bool),
-    /// Ask a path, then lock it in LFS.
-    LfsLockPrompt(ProjectId),
-    /// Browse the tree of a commit: (rev, directory; "" = root).
-    BrowseTree(ProjectId, String, String),
-    CloseTree(ProjectId),
-    /// Open / save a file as it was at a commit: (rev, path).
-    OpenFileAt(ProjectId, String, String),
-    SaveFileAt(ProjectId, String, String),
-    /// Read pull requests and CI status from the forge CLI (gh / glab / tea).
-    LoadForge(ProjectId),
-    /// Ask a title, then open a pull request from the branch.
-    CreatePrPrompt(ProjectId, String),
-    CheckoutPr(ProjectId, u64),
-    OpenUrl(String),
-    /// An informational toast.
-    Toast(String),
-    /// Highlight one branch's history in the graph (`None` ends the focus).
-    FocusBranch(ProjectId, Option<String>),
-    /// Saved sidebar views: ask a name for the current filter / apply / delete / clear.
-    SaveViewPrompt,
-    ApplyView(usize),
-    DeleteView(usize),
-    ClearSidebarFilter,
-    /// Run the bulk push waiting for confirmation (protected branches); `false` drops it.
-    BulkConfirm(bool),
-    /// Show one view of a repository's activity bar (Changes, Branches, Stashes…).
-    ShowView(ProjectId, InspectorTab),
-    ShowBulkReport(bool),
-    /// Cancel one scheduled or running Git task (kills the process).
-    CancelTask(u64),
-    Git(ProjectId, GitOp),
-    GitConfirmed(ProjectId, GitOp),
-    UndoLast(ProjectId),
-    RunInTerminal(ProjectId, String),
-    NewTerminal(ProjectId),
-    RestartTerminal(ProjectId),
-    SplitTerminal(ProjectId),
-    ZoomIn,
-    ZoomOut,
-    ZoomReset,
-    SetTheme(ThemeId),
-    SetLanguage(String),
-    ToggleHighContrast,
-    ExportDiagnostics,
-    ExportSettings,
-    ImportSettings,
-    CheckUpdates,
-    JumpToHead,
-    FocusSearch,
-    GlobalSearch(crate::engine::SearchSpec),
-    /// Load the user's own commits of the last N days (activity timeline).
-    LoadActivity(i64),
-    SelectCommit(ProjectId, String),
-    /// Select a commit and scroll the graph to it (palette, search results).
-    GoToCommit(ProjectId, String),
-    /// Open a changed file in the Changes tab with its diff.
-    ShowFile(ProjectId, DiffKey, String),
-    /// Set (or clear) the base commit for commit ↔ commit compare.
-    SetCompare(ProjectId, Option<String>),
-    Analytics(ProjectId, bool),
-    LoadMore(ProjectId),
-    ReloadGraph(ProjectId),
-    Preview(ProjectId, &'static str),
-    BranchPrompt(ProjectId, Option<String>),
-    TagPrompt(ProjectId, String),
-    RenameBranchPrompt(ProjectId, String),
-    RemotePrompt(ProjectId),
-    WorktreePrompt(ProjectId, Option<String>),
-    OpenWorktree(PathBuf),
-    OpenSubmodule(ProjectId, String),
-    StartRebasePlan(ProjectId, String),
-    LoadConflict(ProjectId, String),
-    LoadDiff(ProjectId, DiffKey),
-    /// Load both sides of an image file for the visual diff.
-    LoadImages(ProjectId, DiffKey, String),
-    LoadBlame(ProjectId, String),
-    LoadHistory(ProjectId, String),
-    DismissBanner(usize),
-}
 
 /// A destructive operation waiting for confirmation.
 pub struct PendingConfirm {
@@ -240,6 +106,7 @@ pub struct App {
     pub scan_bypass: Option<ProjectId>,
     /// Repository whose settings window is open.
     pub repo_settings: Option<ProjectId>,
+    pub ai: AiState,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -441,6 +308,7 @@ impl App {
             findings: None,
             scan_bypass: None,
             repo_settings: None,
+            ai: AiState::default(),
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,

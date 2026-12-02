@@ -12,7 +12,7 @@ pub(crate) fn ci_color(ui: &Ui, s: CiState) -> Color32 {
     }
 }
 
-pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
+pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, ai: bool, cmds: &mut Vec<Cmd>) {
     let branch = v.status.as_ref().and_then(|s| s.branch.clone());
     let Some(f) = v.forge.clone() else {
         if v.forge_loading {
@@ -58,9 +58,19 @@ pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
                 ui.label(tf("forge.current_has", &[b, &p.number]));
             }
             None => {
-                if ui.button(tf("forge.create_for", &[b])).clicked() {
-                    cmds.push(Cmd::CreatePrPrompt(id, b.clone()));
-                }
+                ui.horizontal(|ui| {
+                    if ui.button(tf("forge.create_for", &[b])).clicked() {
+                        cmds.push(Cmd::CreatePrPrompt(id, b.clone()));
+                    }
+                    if ai
+                        && ui
+                            .button(t("ai.draft_pr"))
+                            .on_hover_text(t("ai.sends_hint"))
+                            .clicked()
+                    {
+                        cmds.push(Cmd::Ai(id, crate::ai::AiTask::PrTitle));
+                    }
+                });
             }
         }
     }

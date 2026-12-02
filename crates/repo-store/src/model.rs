@@ -50,6 +50,49 @@ pub struct RepoOverrides {
     pub trusted: bool,
     /// Rules enforced on the protected branches of this repository.
     pub policy: BranchPolicy,
+    /// The user allowed sending this repository's diffs and history to the AI provider.
+    pub ai_consent: bool,
+}
+
+/// Which model answers the AI assistant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AiProvider {
+    /// A local Ollama server (`http://localhost:11434`).
+    #[default]
+    Ollama,
+    /// Any server with an OpenAI-compatible chat API (llama.cpp, LM Studio, vLLM…).
+    OpenAiCompatible,
+    /// Anthropic's Claude API.
+    Claude,
+    /// Deterministic answers, no network (tests).
+    Fake,
+}
+
+/// The opt-in AI assistant. Nothing is sent while `enabled` is false, and only for
+/// repositories that consented ([`RepoOverrides::ai_consent`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    pub enabled: bool,
+    pub provider: AiProvider,
+    /// Server URL; empty = the provider's default.
+    pub base_url: String,
+    /// Model name; empty = the provider's default.
+    pub model: String,
+    /// Name of the environment variable holding the API key (never the key itself).
+    pub api_key_env: String,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider: AiProvider::Ollama,
+            base_url: String::new(),
+            model: String::new(),
+            api_key_env: "ANTHROPIC_API_KEY".into(),
+        }
+    }
 }
 
 /// Per-repository rules for protected branches (Settings → Git → Protected branches).
@@ -103,6 +146,8 @@ pub struct Settings {
     pub reduced_motion: bool,
     /// Scan commits and pushes for secrets (private keys, tokens, .env files) and stop.
     pub secret_scan: bool,
+    /// Opt-in AI assistant (off by default).
+    pub ai: AiSettings,
     /// Graph text starts right after each row's own lanes (off: one aligned column after
     /// the widest lane, as before 1.0.0-rc.6).
     pub graph_follow_lanes: bool,
@@ -150,6 +195,7 @@ impl Default for Settings {
             ui_scale: 1.0,
             reduced_motion: false,
             secret_scan: true,
+            ai: AiSettings::default(),
             graph_follow_lanes: true,
             max_in_flight: 1,
             command_timeout_secs: 120,

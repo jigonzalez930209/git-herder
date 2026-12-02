@@ -82,6 +82,7 @@ export default defineConfig({
           { text: 'Integrated console', link: '/app/console' },
           { text: 'Git queue and status bar', link: '/app/queue' },
           { text: 'Settings', link: '/app/settings' },
+          { text: 'AI assistant', link: '/app/ai' },
           { text: 'Keyboard shortcuts', link: '/app/shortcuts' },
           { text: 'Appearance and accessibility', link: '/app/appearance' },
           { text: 'Command line', link: '/app/cli' },
