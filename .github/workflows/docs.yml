@@ -11,6 +11,7 @@ on:
       - "CONTRIBUTING.md"
       - ".github/workflows/docs.yml"
   pull_request:
+    branches: [main]
     paths:
       - "docs/site/**"
       - "CHANGELOG.md"
@@ -32,6 +33,7 @@ jobs:
   build:
     name: Build site
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: docs/site
@@ -59,6 +61,7 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
