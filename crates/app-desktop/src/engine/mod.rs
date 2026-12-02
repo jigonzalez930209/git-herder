@@ -3,6 +3,7 @@
 mod background;
 pub mod forge;
 mod history;
+mod safety;
 pub use history::REFLOG_LIMIT;
 mod images;
 pub use images::{ImagePair, is_image};
@@ -77,6 +78,12 @@ pub enum DiffKey {
 #[derive(Debug)]
 pub enum Job {
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    /// Secret scan before a commit / push: the operation and what was found.
+    Preflight(
+        ProjectId,
+        Box<GitOp>,
+        Result<Vec<crate::ops::secrets::Finding>, String>,
+    ),
     Lfs(ProjectId, Box<crate::state::LfsState>),
     /// Directory listing at a commit: (rev, dir, entries).
     Tree(

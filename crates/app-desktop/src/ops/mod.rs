@@ -3,6 +3,7 @@
 mod run;
 #[allow(unused_imports)]
 pub use run::*;
+pub mod secrets;
 mod warnings;
 use std::collections::BTreeSet;
 use std::path::PathBuf;

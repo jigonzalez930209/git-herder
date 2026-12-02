@@ -93,6 +93,10 @@ pub enum Cmd {
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
     LoadReflog(ProjectId),
+    /// Run a commit / push the secret scan stopped (the user chose to continue).
+    GitSkipScan(ProjectId, GitOp),
+    /// Close the secret scan findings without running the operation.
+    DismissFindings,
     LoadLfs(ProjectId),
     /// Ask a path, then lock it in LFS.
     LfsLockPrompt(ProjectId),
@@ -224,6 +228,10 @@ pub struct App {
     pub bulk_confirm: Option<PendingBulk>,
     /// File waiting for the save dialog: (repository, rev, path).
     pub pending_save: Option<(ProjectId, String, String)>,
+    /// Secret scan findings stopping an operation: (repository, operation, findings).
+    pub findings: Option<(ProjectId, GitOp, Vec<crate::ops::secrets::Finding>)>,
+    /// The next commit / push of this repository skips the scan (user continued).
+    pub scan_bypass: Option<ProjectId>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -422,6 +430,8 @@ impl App {
             bulk_report_open: false,
             bulk_confirm: None,
             pending_save: None,
+            findings: None,
+            scan_bypass: None,
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,

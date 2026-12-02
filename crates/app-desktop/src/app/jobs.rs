@@ -251,7 +251,9 @@ impl App {
                 self.reload_graph(id);
                 self.load_forge(id);
             }
-            j @ (Job::Reflog(..) | Job::Tree(..) | Job::Exported(..) | Job::Lfs(..)) => self.history_job(j),
+            j @ (Job::Reflog(..) | Job::Tree(..) | Job::Exported(..) | Job::Lfs(..) | Job::Preflight(..)) => {
+                self.history_job(j)
+            }
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;

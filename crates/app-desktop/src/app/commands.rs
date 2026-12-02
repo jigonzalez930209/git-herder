@@ -187,6 +187,12 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::GitSkipScan(id, op) => {
+                self.findings = None;
+                self.scan_bypass = Some(id);
+                self.run_op(id, op);
+            }
+            Cmd::DismissFindings => self.findings = None,
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadLfs(_)
             | Cmd::LfsLockPrompt(_)

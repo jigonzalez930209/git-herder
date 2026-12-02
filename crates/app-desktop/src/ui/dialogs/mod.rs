@@ -2,6 +2,7 @@
 //! settings, shortcuts reference, about, maintenance previews, bulk progress and the
 //! safe-close prompt.
 mod bulk;
+mod secrets;
 pub use bulk::bulk_menu;
 mod forms;
 #[allow(unused_imports)]
@@ -295,6 +296,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     previews(app, &ctx, &mut cmds);
     bulk::bulk_report(app, &ctx, &mut cmds);
     bulk::bulk_confirm(app, &ctx, &mut cmds);
+    secrets::findings(app, &ctx, &mut cmds);
 
     if let Some(b) = &app.bulk {
         let progress = if b.total == 0 {

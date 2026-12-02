@@ -78,6 +78,17 @@ impl App {
 
     pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {
         let Some(path) = self.path_of(id) else { return };
+        // Commits and pushes are scanned for secrets first (unless the user continued).
+        let scanned = matches!(op, GitOp::Commit { .. } | GitOp::Push { .. });
+        if scanned && self.store.data.settings.secret_scan && self.scan_bypass.take() != Some(id) {
+            let upstream = self
+                .views
+                .get(&id)
+                .and_then(|v| v.status.as_ref())
+                .and_then(|s| s.upstream.clone());
+            self.engine.preflight(id, &path, op, upstream);
+            return;
+        }
         if matches!(op, GitOp::Commit { .. }) {
             self.view(id).commit_box.warnings.clear();
         }

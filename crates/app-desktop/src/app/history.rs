@@ -76,6 +76,14 @@ impl App {
                 }
             }
             Job::Lfs(id, state) => self.view(id).lfs = Some(*state),
+            Job::Preflight(id, op, r) => match r {
+                Ok(f) if f.is_empty() => {
+                    self.scan_bypass = Some(id);
+                    self.run_op(id, *op);
+                }
+                Ok(f) => self.findings = Some((id, *op, f)),
+                Err(e) => self.toast_err(tf("secrets.scan_failed", &[&e])),
+            },
             Job::Exported(r, open) => match r {
                 Ok(p) if open => {
                     if let Err(e) = crate::app::open::open_file(&p) {

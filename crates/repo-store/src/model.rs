@@ -87,6 +87,8 @@ pub struct Settings {
     pub language: String,
     pub ui_scale: f32,
     pub reduced_motion: bool,
+    /// Scan commits and pushes for secrets (private keys, tokens, .env files) and stop.
+    pub secret_scan: bool,
     /// Graph text starts right after each row's own lanes (off: one aligned column after
     /// the widest lane, as before 1.0.0-rc.6).
     pub graph_follow_lanes: bool,
@@ -133,6 +135,7 @@ impl Default for Settings {
             language: "en".into(),
             ui_scale: 1.0,
             reduced_motion: false,
+            secret_scan: true,
             graph_follow_lanes: true,
             max_in_flight: 1,
             command_timeout_secs: 120,

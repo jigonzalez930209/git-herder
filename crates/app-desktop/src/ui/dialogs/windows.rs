@@ -145,6 +145,12 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                 settings_section(ui, t("settings.commits"), "");
                 settings_switch(ui, t("settings.conventional"), "", &mut s.conventional_commits);
                 settings_switch(ui, t("settings.signoff"), "", &mut s.signoff);
+                settings_switch(
+                    ui,
+                    t("settings.secret_scan"),
+                    t("settings.secret_scan_hint"),
+                    &mut s.secret_scan,
+                );
                 settings_row(ui, t("settings.large_file"), "", |ui| {
                     ui.add(
                         egui::DragValue::new(&mut s.large_file_warning_mb)
