@@ -210,9 +210,19 @@ fn the_commit_being_written_shows_as_a_ghost_in_the_graph() {
     r.write("b.txt", "b\n");
     r.git(&["add", "b.txt"]);
     let dir = tempfile::tempdir().expect("tempdir").keep();
-    let mut h = Harness::builder().with_size([1600.0, 1000.0]).build_eframe(move |cc| {
-        App::new(&cc.egui_ctx, Options { config_dir: dir, open: None, remote_rx: None, ephemeral: true })
-    });
+    let mut h = Harness::builder()
+        .with_size([1600.0, 1000.0])
+        .build_eframe(move |cc| {
+            App::new(
+                &cc.egui_ctx,
+                Options {
+                    config_dir: dir,
+                    open: None,
+                    remote_rx: None,
+                    ephemeral: true,
+                },
+            )
+        });
     send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
     settle(&mut h);
     let id = h.state().store.data.projects[0].id;

@@ -168,22 +168,22 @@ impl SimReport {
     }
 }
 
-fn history(repo: &Repo, c: &CancelToken) -> Vec<SimCommit> {
-    repo.raw(
-        &["log", &format!("-n{DEPTH}"), "--format=%H%x1f%s%x1f%T", "HEAD"],
-        c,
-    )
-    .unwrap_or_default()
-    .lines()
-    .filter_map(|l| {
-        let f: Vec<&str> = l.split('\x1f').collect();
-        (f.len() == 3).then(|| SimCommit {
-            oid: f[0].into(),
-            summary: f[1].into(),
-            tree: f[2].into(),
+fn history(repo: &Repo, c: &CancelToken) -> Result<Vec<SimCommit>, String> {
+    Ok(repo
+        .raw(
+            &["log", &format!("-n{DEPTH}"), "--format=%H%x1f%s%x1f%T", "HEAD"],
+            c,
+        )?
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.trim_end_matches('\r').split('\x1f').collect();
+            (f.len() == 3).then(|| SimCommit {
+                oid: f[0].into(),
+                summary: f[1].into(),
+                tree: f[2].into(),
+            })
         })
-    })
-    .collect()
+        .collect())
 }
 
 /// Marks of before / after: kept (same oid), rewritten (same subject, new oid), dropped,
@@ -229,7 +229,7 @@ pub fn simulate(
     c: &CancelToken,
 ) -> Result<SimReport, String> {
     let sb = Sandbox::new(git, real, c)?;
-    let before = history(real, c);
+    let before = history(real, c).map_err(|e| format!("log: {e}"))?;
     let journal = Mutex::new(git_ops_journal::Journal::in_memory());
     let o = run_op(&sb.repo, op, &journal, c);
     let conflicts: Vec<String> = sb
@@ -243,7 +243,7 @@ pub fn simulate(
                 .collect()
         })
         .unwrap_or_default();
-    let after = history(&sb.repo, c);
+    let after = history(&sb.repo, c).map_err(|e| format!("sandbox log: {e}"))?;
     let (b, a) = compare(before, after);
     let pushed_affected = match upstream {
         Some(u) => b
