@@ -6,6 +6,7 @@ pub mod forge;
 mod history;
 pub mod radar;
 mod safety;
+pub mod semantic;
 pub use history::REFLOG_LIMIT;
 pub use safety::HooksInfo;
 mod images;
@@ -80,6 +81,9 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    /// Semantic summary of a commit.
+    Semantic(ProjectId, String, Result<Vec<git_semantic::FileChanges>, String>),
+    Symbols(ProjectId, Result<semantic::FileSymbols, String>),
     Radar(ProjectId, Result<radar::RadarReport, String>),
     /// A rehearsed rebase onto a target: (steps, the step that would stop).
     Rehearsal(ProjectId, String, radar::Rehearsal),
@@ -151,6 +155,8 @@ pub struct Engine {
     /// Repositories the user trusts: their own config (filters, hooks, textconv, …) may
     /// run programs. Every other repository runs Git with that config neutralised.
     pub trusted: std::collections::HashSet<PathBuf>,
+    /// Parsed symbols by blob id (Semantic Git).
+    pub symbols: semantic::SymbolCache,
     /// Empty folder used as `core.hooksPath` for untrusted repositories.
     pub no_hooks_dir: PathBuf,
 }
@@ -179,6 +185,7 @@ impl Engine {
             analytics_max_commits: 50_000,
             timeout: Duration::from_secs(120),
             trusted: Default::default(),
+            symbols: Default::default(),
             no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
         }
     }

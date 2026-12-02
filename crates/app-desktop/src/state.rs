@@ -191,6 +191,13 @@ pub struct RepoView {
     pub radar: Option<Result<crate::engine::radar::RadarReport, String>>,
     pub radar_loading: bool,
     pub rehearsal: Option<(String, crate::engine::radar::Rehearsal)>,
+    /// Semantic summary of the selected commit: (commit, per-file changes).
+    pub semantic: Option<(String, Result<Vec<git_semantic::FileChanges>, String>)>,
+    /// Symbols of the file in the File view, and the one whose timeline is shown.
+    pub symbols: Option<Result<crate::engine::semantic::FileSymbols, String>>,
+    pub symbol_open: Option<String>,
+    /// Refactor-aware help for the open conflict, computed once per file.
+    pub assists: Option<(String, Vec<crate::ui::inspector::semantic::Assist>)>,
     /// Hooks folder, hooks and whether pre-commit is configured (Tools view).
     pub hooks: Option<Result<crate::engine::HooksInfo, String>>,
     /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.

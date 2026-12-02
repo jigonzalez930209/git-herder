@@ -45,6 +45,7 @@ impl App {
                 .load_diff(id, &path, DiffKey::Compare(cmp, Some(oid.clone())), false);
         } else {
             self.engine.load_details(id, &path, oid.clone());
+            self.engine.semantic_commit(id, &path, oid.clone());
             self.engine.load_diff(id, &path, DiffKey::Commit(oid), false);
         }
     }

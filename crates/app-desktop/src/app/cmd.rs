@@ -56,6 +56,8 @@ pub enum Cmd {
     LoadLfs(ProjectId),
     /// Run the Conflict Radar for a repository.
     LoadRadar(ProjectId),
+    /// Symbols of a file with their history (File view).
+    LoadSymbols(ProjectId, String),
     /// Rehearse rebasing the current branch onto a target.
     Rehearse(ProjectId, String),
     /// Ask the AI assistant (checks: enabled, trusted, consented).

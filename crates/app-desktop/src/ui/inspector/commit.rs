@@ -90,6 +90,7 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
                 ui.separator();
                 ui.label(RichText::new(&d.message).monospace());
                 ui.separator();
+                semantic_summary(ui, v);
             } else {
                 ui.spinner();
             }

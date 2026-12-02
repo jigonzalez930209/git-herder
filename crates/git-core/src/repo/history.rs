@@ -84,7 +84,83 @@ pub fn parse_ls_tree(bytes: &[u8]) -> Vec<TreeEntry> {
     out
 }
 
+/// One commit of a file's history (`--follow`): the file's path in that commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileRevision {
+    pub oid: String,
+    pub author: String,
+    pub time: i64,
+    pub summary: String,
+    pub path: String,
+}
+
+/// `git log --follow --format=%x1e%H%x1f%an%x1f%at%x1f%s --name-only`
+pub fn parse_file_log(out: &str) -> Vec<FileRevision> {
+    out.split('\x1e')
+        .filter_map(|rec| {
+            let mut lines = rec.lines().filter(|l| !l.trim().is_empty());
+            let f: Vec<&str> = lines.next()?.split('\x1f').collect();
+            let path = lines.next()?.trim().to_owned();
+            (f.len() == 4).then(|| FileRevision {
+                oid: f[0].to_owned(),
+                author: f[1].to_owned(),
+                time: f[2].parse().unwrap_or(0),
+                summary: f[3].to_owned(),
+                path,
+            })
+        })
+        .collect()
+}
+
 impl Repo {
+    /// Blob id of `path` at `rev` (`None` when absent there).
+    pub fn blob_oid(&self, rev: &str, path: &str, cancel: &CancelToken) -> Result<Option<String>, GitError> {
+        validate_revision(rev).map_err(inv)?;
+        let o = self.git.run_unchecked(
+            &self
+                .read()
+                .args(["rev-parse", "--verify", "-q", &format!("{rev}:{path}")]),
+            cancel,
+        )?;
+        Ok((o.code == 0).then(|| o.stdout_str().trim().to_owned()))
+    }
+
+    /// The commits that touched `path`, newest first, following renames.
+    pub fn file_log(
+        &self,
+        path: &str,
+        limit: usize,
+        cancel: &CancelToken,
+    ) -> Result<Vec<FileRevision>, GitError> {
+        if path.is_empty() || path.starts_with('-') {
+            return Err(inv(format!("invalid path: {path:?}")));
+        }
+        let o = self.out(
+            self.read().args([
+                "log".to_owned(),
+                "--follow".into(),
+                format!("-n{limit}"),
+                "--format=%x1e%H%x1f%an%x1f%at%x1f%s".into(),
+                "--name-only".into(),
+                "--".into(),
+                path.into(),
+            ]),
+            cancel,
+        )?;
+        Ok(parse_file_log(&o))
+    }
+
+    /// Paths a commit changed (compared with its first parent; renames as two paths).
+    pub fn commit_paths(&self, oid: &str, cancel: &CancelToken) -> Result<Vec<String>, GitError> {
+        validate_revision(oid).map_err(inv)?;
+        let o = self.out(
+            self.read()
+                .args(["show", "--no-renames", "--name-only", "--format=", oid]),
+            cancel,
+        )?;
+        Ok(o.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect())
+    }
+
     /// The last `limit` moves of HEAD, newest first, each marked lost when no ref reaches it.
     pub fn head_reflog(&self, limit: usize, cancel: &CancelToken) -> Result<Vec<ReflogEntry>, GitError> {
         let o = self.git.run_unchecked(
@@ -151,6 +227,18 @@ impl Repo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_log_records() {
+        let out =
+            "\x1eaaa\x1fAna\x1f100\x1fmove parser\n\nsrc/new.rs\n\x1ebbb\x1fBo\x1f50\x1fadd\n\nsrc/old.rs\n";
+        let r = parse_file_log(out);
+        assert_eq!(r.len(), 2);
+        assert_eq!(
+            (r[0].oid.as_str(), r[0].path.as_str(), r[1].path.as_str()),
+            ("aaa", "src/new.rs", "src/old.rs")
+        );
+    }
 
     #[test]
     fn reflog_lines() {

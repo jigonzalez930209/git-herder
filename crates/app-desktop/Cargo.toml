@@ -25,6 +25,7 @@ egui = { version = "0.37", default-features = false, features = ["monochrome_emo
 git-core.workspace = true
 git-scheduler.workspace = true
 git-graph.workspace = true
+git-semantic.workspace = true
 git-analytics.workspace = true
 git-ops-journal.workspace = true
 repo-store.workspace = true

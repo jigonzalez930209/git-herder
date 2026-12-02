@@ -30,6 +30,14 @@ impl App {
                 }
             }
             Cmd::LoadRadar(id) => self.load_radar(id),
+            Cmd::LoadSymbols(id, file) => {
+                if let Some(path) = self.path_of(id) {
+                    let v = self.view(id);
+                    v.symbols = None;
+                    v.symbol_open = None;
+                    self.engine.file_symbols(id, &path, file);
+                }
+            }
             Cmd::Rehearse(id, onto) => {
                 if let Some(path) = self.path_of(id) {
                     self.view(id).rehearsal = None;
@@ -107,6 +115,14 @@ impl App {
                 v.radar = Some(r);
             }
             Job::Rehearsal(id, onto, r) => self.view(id).rehearsal = Some((onto, r)),
+            Job::Semantic(id, oid, r) => {
+                let v = self.view(id);
+                if v.selected.as_deref() == Some(oid.as_str()) {
+                    v.semantic = Some((oid, r));
+                }
+            }
+            Job::Symbols(_, Err(e)) if e == "cancelled" => {}
+            Job::Symbols(id, r) => self.view(id).symbols = Some(r),
             Job::Preflight(id, op, r) => match r {
                 Ok(f) if f.is_empty() => {
                     self.scan_bypass = Some(id);

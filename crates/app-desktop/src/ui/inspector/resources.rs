@@ -375,13 +375,22 @@ pub(crate) fn file_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
             cmds.push(Cmd::LoadHistory(id, q.clone()));
         }
         if ui.button(t("changes.blame")).clicked() && !q.is_empty() {
-            cmds.push(Cmd::LoadBlame(id, q));
+            cmds.push(Cmd::LoadBlame(id, q.clone()));
+        }
+        if git_semantic::Lang::from_path(&q).is_some()
+            && ui
+                .button(t("sem.symbols"))
+                .on_hover_text(t("sem.symbols_hint"))
+                .clicked()
+        {
+            cmds.push(Cmd::LoadSymbols(id, q));
         }
     });
     egui::ScrollArea::both()
         .id_salt(("file", id))
         .auto_shrink(false)
         .show(ui, |ui| {
+            symbols_panel(ui, v, id, cmds);
             if let Some((f, h)) = &v.history {
                 ui.label(RichText::new(tf("file.history_of", &[f])).strong());
                 for c in h {

@@ -182,6 +182,16 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         });
         return cmds;
     };
+    // Refactor-aware help: one side moved / renamed what the other side edited.
+    if v.assists.as_ref().is_none_or(|(p, _)| *p != path) {
+        v.assists = Some((
+            path.clone(),
+            crate::ui::inspector::semantic::assists(&path, &base, &ours, &theirs),
+        ));
+    }
+    if let Some((_, help)) = &v.assists {
+        crate::ui::inspector::conflict_assist(ui, help, &mut cmds);
+    }
     let hs = hunks(&base, &ours, &theirs);
     let n = hs.iter().filter(|h| matches!(h, Hunk::Conflict { .. })).count();
     if v.conflict_choice.len() != n {

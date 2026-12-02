@@ -53,6 +53,12 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
   strategy, trust, and rules for its protected branches — no force push, signed
   commits only, Conventional Commits only.
+- **Semantic Git** (tree-sitter; Rust, Python, JavaScript, TypeScript, Go, Java, C#):
+  the Commit view summarises a commit by function and type (*parse moved to
+  lexer.rs*, *run: signature changed*, *fmt: formatting only*, renames); the File view's
+  **Symbols** lists a file's functions by how often their logic changed, who changed it
+  last (semantic blame, reformats ignored) and each one's timeline across renames and
+  moves; the conflict view helps when one side moved or renamed what the other edited.
 - **Conflict radar** (new view, Git 2.38+): your branch's merges with its upstream, the
   default branch and every remote branch touching the same files are simulated in the
   background (nothing is changed) and re-checked after each fetch — *would conflict

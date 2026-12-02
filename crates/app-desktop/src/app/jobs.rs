@@ -264,6 +264,8 @@ impl App {
             | Job::Lfs(..)
             | Job::Radar(..)
             | Job::Rehearsal(..)
+            | Job::Semantic(..)
+            | Job::Symbols(..)
             | Job::Preflight(..)
             | Job::Hooks(..)) => self.history_job(j),
             Job::Ai(id, task, r) => self.ai_answer(id, task, r),

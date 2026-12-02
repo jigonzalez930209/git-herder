@@ -200,6 +200,7 @@ impl App {
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadLfs(_)
             | Cmd::LoadRadar(_)
+            | Cmd::LoadSymbols(..)
             | Cmd::Rehearse(..)
             | Cmd::LoadHooks(_)
             | Cmd::ToggleHook(..)

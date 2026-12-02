@@ -706,13 +706,13 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair *(`git-core/tests/radar.rs`: conflicting / same-file-other-lines / other-file topologies, refs + index + status compared, rehearsal step, 20k-commit pair; `e2e_radar` with a teammate's pushed branch)*
 
 ### Phase 14 — `1.1.0-rc.6` 🚀 Semantic Git
-- [ ] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#)
-- [ ] Semantic diff (moves, signature changes, format-only collapse)
-- [ ] Symbol timeline across renames and file moves
-- [ ] Semantic blame
-- [ ] Refactor-aware merge assist
-- [ ] Per-symbol churn/ownership heatmaps
-- [ ] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback
+- [x] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#) *(new crate `git-semantic`)*
+- [x] Semantic diff (moves, signature changes, format-only collapse) *(also renames; Commit view summary)*
+- [x] Symbol timeline across renames and file moves *(git log --follow + move detection in the commit's other files)*
+- [x] Semantic blame *(last commit that changed the logic — reformats and moves don't count)*
+- [x] Refactor-aware merge assist *(conflict view: "ours renamed / moved X; theirs changed it", copy the changed version)*
+- [x] Per-symbol churn/ownership heatmaps *(File view → Symbols: riskiest first, churn bar, who changed the logic last)*
+- [x] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback *(`git-semantic/tests/corpus.rs`, `e2e_semantic` on a real history; unsupported languages keep the line diff)*
 
 ### Phase 15 — `1.1.0-rc.7` 🚀 Workspace Time Machine
 - [ ] Cross-repo dependency map
