@@ -146,6 +146,9 @@ pub struct Settings {
     pub reduced_motion: bool,
     /// Scan commits and pushes for secrets (private keys, tokens, .env files) and stop.
     pub secret_scan: bool,
+    /// Show the exact result of merges, rebases, cherry-picks, reverts and resets before
+    /// running them (simulated in a throw-away copy).
+    pub preview_risky: bool,
     /// Opt-in AI assistant (off by default).
     pub ai: AiSettings,
     /// Graph text starts right after each row's own lanes (off: one aligned column after
@@ -195,6 +198,7 @@ impl Default for Settings {
             ui_scale: 1.0,
             reduced_motion: false,
             secret_scan: true,
+            preview_risky: true,
             ai: AiSettings::default(),
             graph_follow_lanes: true,
             max_in_flight: 1,

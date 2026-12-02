@@ -205,21 +205,10 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(dim, dim)),
             );
             // Painted rows are invisible to screen readers: describe the commit.
-            let a11y = match &c {
-                Some(c) => {
-                    let refs: Vec<&str> = c.refs.iter().map(|r| r.name()).collect();
-                    let refs = if refs.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" [{}]", refs.join(", "))
-                    };
-                    format!("{}{refs}, {}, {}", c.summary, c.short(), c.author_name)
-                }
-                None => tf(
-                    "graph.uncommitted",
-                    &[&v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0)],
-                ),
-            };
+            let a11y = rows::a11y(
+                c.as_ref(),
+                v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0),
+            );
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &a11y));
             let painter = ui.painter();
             if selected {
@@ -302,6 +291,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     let Some(c) = &c else {
                         let n = v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0);
                         ui.label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
+                        rows::ghost(ui, v);
                         return;
                     };
                     let (per_line, block_w) = &lines[row];

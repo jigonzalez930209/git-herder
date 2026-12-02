@@ -7,6 +7,7 @@ mod history;
 pub mod radar;
 mod safety;
 pub mod semantic;
+mod simulate;
 pub mod workspace;
 pub use history::REFLOG_LIMIT;
 pub use safety::HooksInfo;
@@ -82,6 +83,12 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    /// A risky operation simulated in a sandbox: its exact result.
+    Simulation(
+        ProjectId,
+        Box<GitOp>,
+        Result<crate::ops::sandbox::SimReport, String>,
+    ),
     Deps(Vec<crate::workspace::deps::Edge>),
     Snapshot(repo_store::WorkspaceSnapshot),
     SnapshotDiff(String, String, Vec<crate::workspace::snapshot::RepoDiff>),

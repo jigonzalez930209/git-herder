@@ -7,6 +7,36 @@ use crate::ui::style::{BADGE_H, BadgeKind};
 
 use super::ROW_H;
 
+/// What a screen reader says for a row: summary, refs, short hash, author (or the
+/// uncommitted changes).
+pub(super) fn a11y(c: Option<&Commit>, uncommitted: usize) -> String {
+    match c {
+        Some(c) => {
+            let refs: Vec<&str> = c.refs.iter().map(|r| r.name()).collect();
+            let refs = if refs.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", refs.join(", "))
+            };
+            format!("{}{refs}, {}, {}", c.summary, c.short(), c.author_name)
+        }
+        None => crate::i18n::tf("graph.uncommitted", &[&uncommitted]),
+    }
+}
+
+/// Ghost commit on the uncommitted-changes row: the commit being written.
+pub(super) fn ghost(ui: &mut Ui, v: &crate::state::RepoView) {
+    let staged = v.status.as_ref().map(|s| s.staged()).unwrap_or(0);
+    let subject = v.commit_box.message.lines().next().unwrap_or("").trim();
+    if staged > 0 && !subject.is_empty() {
+        ui.label(
+            crisol::egui::RichText::new(crate::i18n::tf("graph.ghost", &[&subject, &staged]))
+                .italics()
+                .weak(),
+        );
+    }
+}
+
 /// Height of each extra badge line.
 pub(super) const LINE_H: f32 = BADGE_H + 4.0;
 /// Gap between badges on a line.

@@ -269,6 +269,10 @@ impl App {
             | Job::Preflight(..)
             | Job::Hooks(..)) => self.history_job(j),
             Job::Ai(id, task, r) => self.ai_answer(id, task, r),
+            Job::Simulation(id, op, r) => match r {
+                Ok(report) => self.simulation = Some((id, *op, report)),
+                Err(e) => self.toast_err(tf("sim.failed", &[&e])),
+            },
             j @ (Job::Deps(_)
             | Job::Snapshot(_)
             | Job::SnapshotDiff(..)

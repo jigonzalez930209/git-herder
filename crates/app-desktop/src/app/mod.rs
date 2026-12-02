@@ -110,6 +110,10 @@ pub struct App {
     pub repo_settings: Option<ProjectId>,
     pub ai: AiState,
     pub ws: WorkspaceState,
+    /// A simulated risky operation waiting for the user: (repository, operation, result).
+    pub simulation: Option<(ProjectId, GitOp, crate::ops::sandbox::SimReport)>,
+    /// The next risky operation of this repository runs without a preview (just shown).
+    pub preview_bypass: Option<ProjectId>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -227,6 +231,8 @@ impl App {
             LoadOutcome::Migrated { from } => tracing::info!("workspace migrated from schema {from}"),
             _ => {}
         }
+        // Sandboxes a crash left behind (simulated operations) are removed.
+        crate::ops::sandbox::cleanup_stale(Duration::from_secs(3600));
         let crashed = store.data.session.running;
         if crashed {
             banners.push(Banner {
@@ -313,6 +319,8 @@ impl App {
             repo_settings: None,
             ai: AiState::default(),
             ws: WorkspaceState::default(),
+            simulation: None,
+            preview_bypass: None,
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,

@@ -75,6 +75,7 @@ export default defineConfig({
           { text: 'Undo and recovery', link: '/safety/undo' },
           { text: 'Confirmations and protected branches', link: '/safety/confirmations' },
           { text: 'Secret scan', link: '/safety/secrets' },
+          { text: 'Simulate before you act', link: '/safety/simulate' },
           { text: 'Trusted repositories', link: '/safety/trust' },
           { text: 'Authentication', link: '/safety/authentication' },
         ],

@@ -7,6 +7,7 @@ pub use ai_settings::ai_settings;
 mod bulk;
 mod repo_settings;
 mod secrets;
+pub mod simulation;
 pub use bulk::bulk_menu;
 mod forms;
 #[allow(unused_imports)]
@@ -301,6 +302,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     bulk::bulk_report(app, &ctx, &mut cmds);
     bulk::bulk_confirm(app, &ctx, &mut cmds);
     secrets::findings(app, &ctx, &mut cmds);
+    simulation::simulation(app, &ctx, &mut cmds);
     ai::ai_windows(app, &ctx, &mut cmds);
     repo_settings::repo_settings(app, &ctx, &mut cmds);
 

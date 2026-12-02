@@ -302,6 +302,22 @@ fn drag_a_branch_onto_another_row_and_merge_it() {
     h.get_by_label("Brings 1 commits of feature/f8 that the current branch does not have");
     h.get_by_label("Merge feature/f8 into main").click();
     settle(&mut h);
+    // The merge is previewed first (simulated in a throw-away copy), then run.
+    let (_, _, report) = h.state().simulation.clone().expect("preview shown");
+    let predicted = report.after[0].0.tree.clone();
+    assert_eq!(
+        r.git(&["rev-parse", "HEAD"]).trim(),
+        report.before[0].0.oid,
+        "nothing changed yet"
+    );
+    h.get_by_label("Run it").click();
+    settle(&mut h);
+    settle(&mut h);
+    assert_eq!(
+        r.git(&["rev-parse", "HEAD^{tree}"]).trim(),
+        predicted,
+        "the preview was exact"
+    );
     let parents = r.git(&["log", "-1", "--format=%P", "main"]);
     assert!(
         parents.split_whitespace().any(|p| p == src),

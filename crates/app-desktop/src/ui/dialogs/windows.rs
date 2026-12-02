@@ -147,6 +147,12 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                 settings_switch(ui, t("settings.signoff"), "", &mut s.signoff);
                 settings_switch(
                     ui,
+                    t("settings.preview_risky"),
+                    t("settings.preview_risky_hint"),
+                    &mut s.preview_risky,
+                );
+                settings_switch(
+                    ui,
                     t("settings.secret_scan"),
                     t("settings.secret_scan_hint"),
                     &mut s.secret_scan,

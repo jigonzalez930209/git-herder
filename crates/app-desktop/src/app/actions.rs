@@ -56,6 +56,20 @@ impl App {
             self.toasts.error(why);
             return;
         }
+        // Risky operations show their exact result first (simulated in a sandbox).
+        let risky = matches!(
+            op,
+            GitOp::Merge { .. }
+                | GitOp::Rebase { .. }
+                | GitOp::RebaseInteractive { .. }
+                | GitOp::CherryPick(_)
+                | GitOp::Revert(_)
+                | GitOp::Reset { .. }
+        );
+        if risky && self.store.data.settings.preview_risky && self.preview_bypass.take() != Some(id) {
+            self.preview(id, op);
+            return;
+        }
         let protected_push = match &op {
             GitOp::Push { branch, .. } => {
                 let b = branch.clone().or_else(|| {
@@ -79,6 +93,17 @@ impl App {
         } else {
             self.run_op(id, op);
         }
+    }
+
+    /// Simulates `op` and shows its result (see `ops::sandbox`).
+    pub(crate) fn preview(&mut self, id: ProjectId, op: GitOp) {
+        let Some(path) = self.path_of(id) else { return };
+        let upstream = self
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .and_then(|s| s.upstream.clone());
+        self.engine.simulate(id, &path, op, upstream);
     }
 
     pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {

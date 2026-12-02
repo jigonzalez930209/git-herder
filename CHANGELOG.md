@@ -53,6 +53,13 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
   strategy, trust, and rules for its protected branches — no force push, signed
   commits only, Conventional Commits only.
+- **Simulate before you act**: merges, rebases (also interactive), cherry-picks,
+  reverts and resets first run in a throw-away copy of the repository and show their
+  exact result — the branch before and after (kept / rewritten / dropped / new), *3
+  commits rewritten, 1 of them already pushed, 2 files would conflict*, and the Git
+  command it will run — before **Run it** changes anything. *Settings → Git → Preview
+  risky operations first* (on by default). The commit being written shows as a ghost
+  on the uncommitted-changes row of the graph.
 - **Workspace time machine** (dashboard): the **dependencies** between your
   repositories read from Cargo, npm, Go, Python, submodules and compose files (and
   what a change in one ripples to); **snapshots** of every repository's branch and

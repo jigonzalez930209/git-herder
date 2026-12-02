@@ -195,6 +195,19 @@ impl App {
             Cmd::DismissFindings => self.findings = None,
             Cmd::RepoSettings(id) => self.repo_settings = id,
             Cmd::Ai(id, task) => self.ai_request(id, task),
+            Cmd::Simulate(id, op) => self.preview(id, op),
+            Cmd::DismissPreview => self.simulation = None,
+            Cmd::RunPreviewed => {
+                // The preview counts as the confirmation: run it as shown.
+                if let Some((id, op, _)) = self.simulation.take() {
+                    self.preview_bypass = Some(id);
+                    if op.is_destructive() {
+                        self.run_op(id, op);
+                    } else {
+                        self.request_op(id, op);
+                    }
+                }
+            }
             Cmd::WsSnapshotPrompt => {
                 self.prompt = Some(NamePromptState {
                     kind: PromptKind::Snapshot,

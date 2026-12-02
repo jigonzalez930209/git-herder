@@ -724,12 +724,12 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures *(`tests/e2e_workspace.rs`; dependency fixtures per ecosystem in `workspace/deps.rs`)*
 
 ### Phase 16 — `1.1.0-rc.8` 🚀 Simulate Before You Act
-- [ ] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops
-- [ ] Before/after graph preview
-- [ ] Plain-language impact summary
-- [ ] Ghost commits while composing
-- [ ] Learning mode (equivalent Git commands)
-- [ ] ✅ Gate: real repo hash-verified untouched; preview == result on corpus; sandbox cleanup on crash
+- [x] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops *(a throw-away `git clone --shared` with the same refs; merge, rebase, interactive rebase, cherry-pick, revert, reset run there with the same code first — `ops/sandbox.rs`; Settings switch, on by default)*
+- [x] Before/after graph preview *(kept / rewritten / dropped / new)*
+- [x] Plain-language impact summary *(rewritten, dropped, new, already pushed, files that would conflict)*
+- [x] Ghost commits while composing *(the commit being written on the uncommitted-changes row; an interactive-rebase plan is previewed before it runs)*
+- [x] Learning mode (equivalent Git commands)
+- [x] ✅ Gate: real repo hash-verified untouched; preview == result on corpus; sandbox cleanup on crash *(`tests/e2e_simulate.rs`: refs + index + status + HEAD compared; trees and subjects equal for rebase / reset / cherry-pick / revert / merge; conflict predicted without a rebase in progress; stale sandboxes removed at start)*
 
 ### Phase 17 — `1.0.0-rc.1` → `1.0.0` Stabilization
 - [x] Feature freeze declared *(from `1.0.0-rc.6`; new features go to `release/1.1.0`)*

@@ -72,6 +72,11 @@ pub enum Cmd {
     WsDeleteChangeSet(usize),
     WsChangeSet(usize, CsStep),
     WsUndoLast,
+    /// Run the previewed operation / close the preview.
+    RunPreviewed,
+    DismissPreview,
+    /// Simulate an operation explicitly (e.g. an interactive-rebase plan).
+    Simulate(ProjectId, GitOp),
     /// Symbols of a file with their history (File view).
     LoadSymbols(ProjectId, String),
     /// Rehearse rebasing the current branch onto a target.

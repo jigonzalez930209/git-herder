@@ -81,6 +81,13 @@ impl Repo {
     fn run(&self, cmd: GitCommand, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         self.git.run(&cmd, cancel)
     }
+    /// Runs a command the app itself builds (never user input) in this repository and
+    /// returns its output, or its error text. Used by the operation sandbox.
+    pub fn raw(&self, args: &[&str], cancel: &CancelToken) -> Result<String, String> {
+        self.out(self.mutating().args(args.iter().copied()), cancel)
+            .map_err(|e| e.to_string())
+    }
+
     fn out(&self, cmd: GitCommand, cancel: &CancelToken) -> Result<String, GitError> {
         Ok(self.run(cmd, cancel)?.stdout_str())
     }
