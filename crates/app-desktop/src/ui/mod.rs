@@ -13,7 +13,9 @@ pub mod inspector;
 pub mod metrics;
 pub mod probe;
 pub mod sidebar;
+pub mod sidebar_views;
 pub mod style;
+pub mod timeline;
 pub mod title_bar;
 
 use crisol::egui::{self, Color32, RichText, Ui};

@@ -23,6 +23,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::ops::{GitOp, OpOutcome, run_op};
 
+/// A search across every repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSpec {
+    pub text: String,
+    /// Search the changes' content (pickaxe, `git log -S`) instead of messages, authors
+    /// and hashes.
+    pub content: bool,
+    /// Only commits touching this path.
+    pub path: Option<String>,
+}
+
 /// Branches, tags, stashes... everything shown in the resource views.
 #[derive(Clone, Debug, Default)]
 pub struct RepoInfo {
@@ -80,7 +91,9 @@ pub enum Job {
     Scan(Vec<PathBuf>),
     Conflict(ProjectId, String, Result<[Option<String>; 3], String>),
     RebasePlan(ProjectId, String, Result<Vec<RebaseTodoItem>, String>),
-    Search(String, Vec<(ProjectId, Commit)>),
+    Search(SearchSpec, Vec<(ProjectId, Commit)>),
+    /// The user's own commits in every repository since a time (activity timeline).
+    Activity(i64, Vec<(ProjectId, Commit)>),
     Preview(ProjectId, String, Result<String, String>),
     Images(ProjectId, Result<Box<ImagePair>, String>),
     Warnings(ProjectId, Vec<crate::ops::CommitWarning>),

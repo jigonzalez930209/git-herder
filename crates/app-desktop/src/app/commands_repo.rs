@@ -103,15 +103,16 @@ impl App {
             }
             Cmd::FocusSearch => self.search_focus = true,
             Cmd::GlobalSearch(q) => {
-                let repos: Vec<(ProjectId, PathBuf)> = self
-                    .store
-                    .data
-                    .projects
-                    .iter()
-                    .map(|p| (p.id, p.path.clone()))
-                    .collect();
+                let repos = self.all_repo_paths();
                 self.global_search.running = true;
                 self.engine.global_search(q, repos);
+            }
+            Cmd::LoadActivity(days) => {
+                let since = crate::app::now_secs() - days * 86_400;
+                let repos = self.all_repo_paths();
+                self.timeline.days = days;
+                self.timeline.running = true;
+                self.engine.activity(since, repos);
             }
             Cmd::SelectCommit(id, oid) => self.select_commit(id, oid),
             Cmd::SetCompare(id, base) => {

@@ -225,7 +225,12 @@ impl App {
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;
-                self.global_search.last_query = q;
+                self.global_search.last_query = q.text;
+            }
+            Job::Activity(since, items) => {
+                self.timeline.running = false;
+                self.timeline.since = Some(since);
+                self.timeline.items = items;
             }
             Job::Warnings(id, w) => self.view(id).commit_box.warnings = w,
             Job::Images(id, r) => {

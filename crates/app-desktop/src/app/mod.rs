@@ -12,6 +12,8 @@ pub mod open;
 mod picker;
 pub use picker::PickFor;
 mod prompts;
+mod types;
+pub use types::*;
 mod shell;
 mod tabs;
 mod tick;
@@ -89,6 +91,11 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// Saved sidebar views: ask a name for the current filter / apply / delete / clear.
+    SaveViewPrompt,
+    ApplyView(usize),
+    DeleteView(usize),
+    ClearSidebarFilter,
     /// Run the bulk push waiting for confirmation (protected branches); `false` drops it.
     BulkConfirm(bool),
     /// Show one view of a repository's activity bar (Changes, Branches, Stashes…).
@@ -115,7 +122,9 @@ pub enum Cmd {
     CheckUpdates,
     JumpToHead,
     FocusSearch,
-    GlobalSearch(String),
+    GlobalSearch(crate::engine::SearchSpec),
+    /// Load the user's own commits of the last N days (activity timeline).
+    LoadActivity(i64),
     SelectCommit(ProjectId, String),
     /// Select a commit and scroll the graph to it (palette, search results).
     GoToCommit(ProjectId, String),
@@ -152,63 +161,12 @@ pub struct PendingConfirm {
     pub message: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PromptKind {
-    NewBranch(ProjectId, Option<String>),
-    RenameBranch(ProjectId, String),
-    NewTag(ProjectId, String),
-    NewGroup,
-    RenameGroup(GroupId),
-    RenameProject(ProjectId),
-    AddRemote(ProjectId),
-    Worktree(ProjectId, Option<String>),
-    /// Rename a tracked file: the current repository-relative path.
-    RenameFile(ProjectId, String),
-    BulkCheckout(BulkScope),
-}
-
-pub struct NamePromptState {
-    pub kind: PromptKind,
-    pub value: String,
-    pub second: String,
-    pub error: Option<String>,
-}
-
-#[derive(Default)]
-pub struct CloneDialog {
-    pub url: String,
-    pub dest: String,
-    pub shallow: bool,
-    pub depth: u32,
-    pub blobless: bool,
-    pub group: Option<GroupId>,
-    pub error: Option<String>,
-    pub running: bool,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BottomTab {
     #[default]
     Terminal,
     Output,
     Operations,
-}
-
-#[derive(Default)]
-pub struct SidebarState {
-    pub filter: String,
-    pub dirty_only: bool,
-    pub ahead_only: bool,
-    pub behind_only: bool,
-    pub group_filter: Option<GroupId>,
-    pub dragging: Option<ProjectId>,
-    pub color_picker: Option<ProjectId>,
-    pub selected: Option<ProjectId>,
-}
-
-pub struct Banner {
-    pub warn: bool,
-    pub text: String,
 }
 
 pub struct App {
@@ -244,6 +202,7 @@ pub struct App {
     pub bulk_report_open: bool,
     pub bulk_confirm: Option<PendingBulk>,
     pub global_search: ui::dashboard::SearchState,
+    pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
     pub config_dir: PathBuf,
     pub high_contrast: bool,
@@ -440,6 +399,7 @@ impl App {
             bulk_report_open: false,
             bulk_confirm: None,
             global_search: Default::default(),
+            timeline: Default::default(),
             update_available: None,
             config_dir: dir,
             high_contrast: false,
@@ -484,16 +444,5 @@ impl App {
             app.view(id).missing = true;
         }
         app
-    }
-}
-
-impl NamePromptState {
-    fn clone_state(&self) -> Self {
-        Self {
-            kind: self.kind.clone(),
-            value: self.value.clone(),
-            second: self.second.clone(),
-            error: None,
-        }
     }
 }

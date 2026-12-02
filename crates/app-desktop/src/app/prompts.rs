@@ -61,6 +61,26 @@ impl App {
                     self.store.create_group(&value);
                 }
             }
+            PromptKind::SaveView => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("views.need_name").to_owned()));
+                } else {
+                    let f = &self.sidebar;
+                    let view = repo_store::SavedView {
+                        name: value.clone(),
+                        filter: f.filter.clone(),
+                        dirty_only: f.dirty_only,
+                        ahead_only: f.ahead_only,
+                        behind_only: f.behind_only,
+                        group: f.group_filter,
+                    };
+                    // Same name: replaced.
+                    let views = &mut self.store.data.saved_views;
+                    views.retain(|v| v.name != value);
+                    views.push(view);
+                    self.store.mark_dirty();
+                }
+            }
             PromptKind::BulkCheckout(scope) => match git_core::validate_branch_name(&value) {
                 Ok(()) => self.start_bulk(BulkOp::Checkout(value), *scope, None),
                 Err(e) => self.prompt = Some(invalid(e)),

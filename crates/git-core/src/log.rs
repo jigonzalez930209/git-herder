@@ -20,6 +20,10 @@ pub struct LogQuery {
     pub path: Option<String>,
     /// Restrict to the history of these revisions instead of all refs.
     pub revisions: Vec<String>,
+    /// Only commits from this Unix time on (`--since`).
+    pub since: Option<i64>,
+    /// Pickaxe: commits that add or remove this text in their changes (`-S`).
+    pub pickaxe: Option<String>,
 }
 
 impl LogQuery {
@@ -54,6 +58,12 @@ impl LogQuery {
         if let Some(author) = &self.author {
             a.push(format!("--author={author}"));
             a.push("-i".into());
+        }
+        if let Some(since) = self.since {
+            a.push(format!("--since=@{since}"));
+        }
+        if let Some(text) = &self.pickaxe {
+            a.push(format!("-S{text}"));
         }
         if let Some(grep) = &self.grep {
             a.push(format!("--grep={grep}"));
@@ -158,6 +168,20 @@ mod tests {
             ]
         );
         assert!(c[1].parents.is_empty() && c[1].refs.is_empty());
+    }
+    #[test]
+    fn since_and_pickaxe_args() {
+        let q = LogQuery {
+            since: Some(1_700_000_000),
+            pickaxe: Some("retry_delay".into()),
+            ..LogQuery::page(0, 10)
+        };
+        let a = q.args();
+        assert!(a.contains(&"--since=@1700000000".to_owned()));
+        assert!(a.contains(&"-Sretry_delay".to_owned()));
+        // Options come before the `--` that ends them.
+        let dash = a.iter().position(|x| x == "--").unwrap();
+        assert!(a.iter().position(|x| x == "-Sretry_delay").unwrap() < dash);
     }
     #[test]
     fn query_args() {

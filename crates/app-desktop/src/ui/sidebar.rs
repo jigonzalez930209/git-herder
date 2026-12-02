@@ -352,6 +352,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             });
         });
     });
+    let views = app.store.data.saved_views.clone();
     let f = &mut app.sidebar;
     ui.add(
         egui::TextEdit::singleline(&mut f.filter)
@@ -362,6 +363,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         ui.toggle_value(&mut f.dirty_only, t("sidebar.f_dirty"));
         ui.toggle_value(&mut f.ahead_only, t("sidebar.f_ahead"));
         ui.toggle_value(&mut f.behind_only, t("sidebar.f_behind"));
+        crate::ui::sidebar_views::menu(ui, &views, &mut cmds);
     });
     ui.separator();
 

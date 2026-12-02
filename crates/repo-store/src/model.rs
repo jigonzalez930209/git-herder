@@ -244,6 +244,19 @@ impl Session {
     }
 }
 
+/// A named sidebar filter (text, state toggles, group), applied from the sidebar or the
+/// command palette.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedView {
+    pub name: String,
+    pub filter: String,
+    pub dirty_only: bool,
+    pub ahead_only: bool,
+    pub behind_only: bool,
+    pub group: Option<GroupId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StoreData {
@@ -253,6 +266,7 @@ pub struct StoreData {
     pub groups: Vec<Group>,
     pub settings: Settings,
     pub session: Session,
+    pub saved_views: Vec<SavedView>,
 }
 
 impl Default for StoreData {
@@ -264,6 +278,7 @@ impl Default for StoreData {
             groups: Vec::new(),
             settings: Settings::default(),
             session: Session::default(),
+            saved_views: Vec::new(),
         }
     }
 }

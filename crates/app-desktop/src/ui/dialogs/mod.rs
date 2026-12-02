@@ -123,6 +123,13 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
             value: Cmd::OpenTab(p.id),
         });
     }
+    for (i, v) in app.store.data.saved_views.iter().enumerate() {
+        items.push(PaletteItem {
+            label: tf("views.palette", &[&v.name]),
+            detail: t("views.palette_detail").to_owned(),
+            value: Cmd::ApplyView(i),
+        });
+    }
     if app.quick_open {
         return items;
     }

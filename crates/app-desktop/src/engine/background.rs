@@ -127,7 +127,7 @@ impl Engine {
     }
 
     /// Cross-repository commit search (sequential, P1).
-    pub fn global_search(&self, query: String, repos: Vec<(ProjectId, PathBuf)>) {
+    pub fn global_search(&self, spec: SearchSpec, repos: Vec<(ProjectId, PathBuf)>) {
         let Some(git) = self.git.clone() else { return };
         let trusted = self.trusted.clone();
         let policy = self.untrusted_policy();
@@ -135,9 +135,10 @@ impl Engine {
             None,
             Priority::P1,
             Some("global-search".into()),
-            format!("search {query}"),
+            format!("search {}", spec.text),
             move |c| {
-                let mut out = Vec::new();
+                let query = spec.text.clone();
+                let mut out: Vec<(ProjectId, Commit)> = Vec::new();
                 for (id, path) in repos {
                     if c.is_cancelled() {
                         break;
@@ -146,8 +147,22 @@ impl Engine {
                     if !trusted.contains(&path) {
                         repo = repo.untrusted(policy.clone());
                     }
+                    let base = LogQuery {
+                        path: spec.path.clone(),
+                        ..LogQuery::page(0, 50)
+                    };
+                    // Content: commits that add or remove the text (pickaxe).
+                    if spec.content {
+                        let q = LogQuery {
+                            pickaxe: Some(query.clone()),
+                            ..base
+                        };
+                        if let Ok(v) = repo.log(&q, c) {
+                            out.extend(v.into_iter().map(|cm| (id, cm)));
+                        }
+                        continue;
+                    }
                     let is_hash = query.len() >= 4 && query.chars().all(|ch| ch.is_ascii_hexdigit());
-                    let mut q = LogQuery::page(0, 50);
                     if is_hash {
                         if let Ok(oid) = repo.rev_parse(&query, c)
                             && let Ok(mut v) = repo.log(
@@ -162,23 +177,67 @@ impl Engine {
                         }
                         continue;
                     }
-                    q.grep = Some(query.clone());
-                    if let Ok(v) = repo.log(&q, c) {
-                        out.extend(v.into_iter().map(|cm| (id, cm)));
-                    }
-                    q.grep = None;
-                    q.author = Some(query.clone());
-                    if let Ok(v) = repo.log(&q, c) {
-                        for cm in v {
-                            if !out.iter().any(|(_, o)| o.oid == cm.oid) {
-                                out.push((id, cm));
+                    for q in [
+                        LogQuery {
+                            grep: Some(query.clone()),
+                            ..base.clone()
+                        },
+                        LogQuery {
+                            author: Some(query.clone()),
+                            ..base.clone()
+                        },
+                    ] {
+                        if let Ok(v) = repo.log(&q, c) {
+                            for cm in v {
+                                if !out.iter().any(|(_, o)| o.oid == cm.oid) {
+                                    out.push((id, cm));
+                                }
                             }
                         }
                     }
                 }
                 out.sort_by_key(|x| std::cmp::Reverse(x.1.committer_time));
                 out.truncate(300);
-                Job::Search(query.clone(), out)
+                Job::Search(spec, out)
+            },
+        );
+    }
+
+    /// The user's own commits (each repository's `user.email`) since `since`, for the
+    /// activity timeline.
+    pub fn activity(&self, since: i64, repos: Vec<(ProjectId, PathBuf)>) {
+        let Some(git) = self.git.clone() else { return };
+        let trusted = self.trusted.clone();
+        let policy = self.untrusted_policy();
+        self.submit(
+            None,
+            Priority::P2,
+            Some("activity".into()),
+            "activity timeline".into(),
+            move |c| {
+                let mut out = Vec::new();
+                for (id, path) in repos {
+                    if c.is_cancelled() {
+                        break;
+                    }
+                    let mut repo = Repo::new(git.clone(), &path);
+                    if !trusted.contains(&path) {
+                        repo = repo.untrusted(policy.clone());
+                    }
+                    let Ok(Some(email)) = repo.config_get("user.email", c) else {
+                        continue;
+                    };
+                    let q = LogQuery {
+                        since: Some(since),
+                        author: Some(email),
+                        ..LogQuery::page(0, 500)
+                    };
+                    if let Ok(v) = repo.log(&q, c) {
+                        out.extend(v.into_iter().map(|cm| (id, cm)));
+                    }
+                }
+                out.sort_by_key(|x| std::cmp::Reverse(x.1.author_time));
+                Job::Activity(since, out)
             },
         );
     }

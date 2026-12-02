@@ -12,6 +12,16 @@ impl App {
         self.store.data.session.active_tab
     }
 
+    /// Every repository that exists on disk, in sidebar order.
+    pub(crate) fn all_repo_paths(&self) -> Vec<(ProjectId, PathBuf)> {
+        self.store
+            .data
+            .sorted_ids()
+            .into_iter()
+            .filter_map(|id| self.path_of(id).filter(|p| p.exists()).map(|p| (id, p)))
+            .collect()
+    }
+
     pub(crate) fn path_of(&self, id: ProjectId) -> Option<PathBuf> {
         self.store.project(id).map(|p| p.path.clone())
     }

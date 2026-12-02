@@ -186,6 +186,38 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::SaveViewPrompt => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::SaveView,
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::ApplyView(i) => {
+                if let Some(v) = self.store.data.saved_views.get(i).cloned() {
+                    let f = &mut self.sidebar;
+                    f.filter = v.filter;
+                    f.dirty_only = v.dirty_only;
+                    f.ahead_only = v.ahead_only;
+                    f.behind_only = v.behind_only;
+                    f.group_filter = v.group;
+                }
+            }
+            Cmd::DeleteView(i) => {
+                if i < self.store.data.saved_views.len() {
+                    self.store.data.saved_views.remove(i);
+                    self.store.mark_dirty();
+                }
+            }
+            Cmd::ClearSidebarFilter => {
+                let f = &mut self.sidebar;
+                f.filter.clear();
+                f.dirty_only = false;
+                f.ahead_only = false;
+                f.behind_only = false;
+                f.group_filter = None;
+            }
             Cmd::BulkConfirm(true) => self.confirm_bulk(),
             Cmd::BulkConfirm(false) => self.bulk_confirm = None,
             Cmd::ShowView(id, tab) => self.view(id).tab = tab,

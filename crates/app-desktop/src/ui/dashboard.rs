@@ -10,6 +10,9 @@ use crate::i18n::{t, tf};
 #[derive(Default)]
 pub struct SearchState {
     pub query: String,
+    /// Search the changes' content (pickaxe) instead of messages / authors / hashes.
+    pub content: bool,
+    pub path: String,
     pub running: bool,
     pub last_query: String,
     pub results: Vec<(ProjectId, Commit)>,
@@ -102,6 +105,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     });
     ui.add_space(6.0);
     crate::ui::attention::section(app, ui, &mut cmds);
+    crate::ui::timeline::section(app, ui, &mut cmds);
     ui.add_space(6.0);
 
     // Global search.
@@ -113,8 +117,20 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 .desired_width(320.0),
         );
         let go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.checkbox(&mut s.content, t("dashboard.search_content"))
+            .on_hover_text(t("dashboard.search_content_hint"));
+        ui.add(
+            egui::TextEdit::singleline(&mut s.path)
+                .hint_text(t("dashboard.search_path"))
+                .desired_width(140.0),
+        );
         if (ui.button(t("dashboard.search")).clicked() || go) && !s.query.trim().is_empty() && !s.running {
-            cmds.push(Cmd::GlobalSearch(s.query.trim().to_owned()));
+            let path = s.path.trim();
+            cmds.push(Cmd::GlobalSearch(crate::engine::SearchSpec {
+                text: s.query.trim().to_owned(),
+                content: s.content,
+                path: (!path.is_empty()).then(|| path.to_owned()),
+            }));
         }
         if s.running {
             ui.spinner();

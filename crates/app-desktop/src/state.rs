@@ -219,6 +219,8 @@ impl RepoView {
             grep: None,
             path: opt(&self.search_path),
             revisions: Vec::new(),
+            since: None,
+            pickaxe: None,
         };
         if let Some(b) = &self.branch_filter {
             q.revisions.push(b.clone());
