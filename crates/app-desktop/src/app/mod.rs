@@ -80,6 +80,10 @@ pub struct App {
     pub close_guard: CloseGuard,
     pub close_prompt: bool,
     pub views: HashMap<ProjectId, RepoView>,
+    /// Repositories shown in their own window, in the order they were detached.
+    pub detached: Vec<ProjectId>,
+    /// A detached window to bring forward on the next frame.
+    pub focus_detached: Option<ProjectId>,
     pub palette: PaletteState,
     pub quick_open: bool,
     pub sidebar: SidebarState,
@@ -297,6 +301,8 @@ impl App {
             close_guard: CloseGuard::new(),
             close_prompt: false,
             views: HashMap::new(),
+            detached: Vec::new(),
+            focus_detached: None,
             palette: PaletteState::default(),
             quick_open: false,
             sidebar: SidebarState::default(),

@@ -14,6 +14,11 @@ Development line `1.2.0` (branch `release/1.2.0`): the post-1.0 backlog of the r
   of commits — before and after a rebase, or the branch against its upstream in one
   click. Each pair is marked same, changed, added or removed; a changed pair unfolds to
   the diff of its two patches.
+- **Multiple windows**: *Open in a new window* (tab strip button, or the repository
+  menu) moves a repository into its own window with its graph, metrics and inspector;
+  the main window goes on with the other tabs. Opening it again brings its window
+  forward; closing it, or *Back to the main window*, puts it back as a tab. Dialogs and
+  the console stay in the main window.
 
 ## [1.1.0-rc.1] — 2026-12-02
 

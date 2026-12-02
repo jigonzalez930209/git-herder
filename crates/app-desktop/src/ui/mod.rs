@@ -6,6 +6,7 @@ pub mod chrome;
 pub mod conflict;
 pub mod console;
 pub mod dashboard;
+pub mod detached;
 pub mod dialogs;
 pub mod graph;
 pub mod highlight;

@@ -19,6 +19,9 @@ pub enum Cmd {
     NewGroup,
     OpenTab(ProjectId),
     CloseTab(ProjectId),
+    /// Move a repository tab into its own window / back into the main window.
+    DetachTab(ProjectId),
+    AttachTab(ProjectId),
     CloseActiveTab,
     NextTab,
     PrevTab,

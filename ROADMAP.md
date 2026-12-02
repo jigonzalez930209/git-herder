@@ -764,7 +764,7 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 ## 8. Post-1.0 Backlog (Out of Scope for rc.1)
 
 Explicitly deferred to protect the rc.1 scope (PR/MR integration, CI badges and AI suggestions moved to Phases 10 and 12):
-* Multi-window support (detach a tab into its own window).
+* ~~Multi-window support (detach a tab into its own window).~~ *(done on `release/1.2.0`)*
 * Plugin/extension API.
 * Partial `gix`-only mode (no system `git` dependency) for read-only use.
 * ~~Git notes and `git range-diff` viewers.~~ *(done on `release/1.2.0`: notes in the Commit view, range diff in the Tools view)*

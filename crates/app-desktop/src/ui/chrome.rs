@@ -95,6 +95,7 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 );
                 item(t("cmd.undo"), Cmd::UndoLast(id));
                 item(t("cmd.refresh"), Cmd::Refresh(id));
+                item(t("window.detach"), Cmd::DetachTab(id));
             }
             let mut item = |label: &str, c: Cmd| {
                 if MenuButton::new(label).show(ui) {
@@ -223,6 +224,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         .iter()
         .map(|id| app.store.project(*id).map(|p| p.color))
         .collect();
+    let active_repo = app.active().filter(|a| *a != DASHBOARD);
     let rect = ui.max_rect();
     if let Some(ev) = show_tab_strip(
         ui,
@@ -230,8 +232,13 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         &items,
         active,
         t("action.close"),
-        72.0,
+        100.0,
         |ui, _| {
+            if let Some(a) = active_repo
+                && crate::ui::style::icon_button(ui, "app-window", t("window.detach"))
+            {
+                cmds.push(Cmd::DetachTab(a));
+            }
             if crate::ui::style::icon_button(ui, "layout-dashboard", t("cmd.dashboard")) {
                 cmds.push(Cmd::OpenDashboard);
             }
@@ -312,7 +319,14 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     if app.store.project(id).is_none() {
         return cmds;
     }
-    cmds.extend(super::banners::repo_banners(app, ui, id));
+    cmds.extend(repo_workspace(app, ui, id));
+    cmds
+}
+
+/// One repository: banners, graph and the right column (metrics / inspector). Drawn in
+/// the main window for the active tab and in each detached window.
+pub fn repo_workspace(app: &mut App, ui: &mut Ui, id: repo_store::ProjectId) -> Vec<Cmd> {
+    let mut cmds = super::banners::repo_banners(app, ui, id);
     let mut left_ratio = 1.0 - app.store.data.session.left_ratio;
     let mut c1 = Vec::new();
     let mut c2 = Vec::new();
