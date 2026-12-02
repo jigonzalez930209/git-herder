@@ -78,8 +78,13 @@ fn attention_board_lists_findings_and_fixes_them() {
     // `main` is protected: the usual confirmation first.
     h.get_by_label("Confirm").click();
     h.run_steps(2);
+    // The push goes secret scan → push: wait for it, not just for one idle queue.
+    let start = std::time::Instant::now();
+    while unpushed.git(&["rev-list", "--count", "@{u}..HEAD"]).trim() != "0" {
+        assert!(start.elapsed() < Duration::from_secs(60), "push did not happen");
+        settle(&mut h);
+    }
     settle(&mut h);
-    assert_eq!(unpushed.git(&["rev-list", "--count", "@{u}..HEAD"]).trim(), "0");
     let board = h.state().attention_board();
     assert_eq!(board.len(), 1, "only the detached HEAD is left: {board:?}");
     h.state_mut().shutdown();

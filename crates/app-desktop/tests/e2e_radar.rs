@@ -95,8 +95,17 @@ fn radar_names_the_branch_that_will_conflict() {
             },
         ),
     );
-    settle(&mut h);
-    settle(&mut h);
+    // The radar re-runs after the fetch (in the background, after interactive work).
+    let start = Instant::now();
+    loop {
+        settle(&mut h);
+        let v = &h.state().views[&id];
+        let fresh = matches!(&v.radar, Some(Ok(r)) if r.unsupported || r.checked > 1 || !r.hits.is_empty());
+        if fresh && !v.radar_loading {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "radar did not re-run");
+    }
     let r = h.state().views[&id]
         .radar
         .clone()
