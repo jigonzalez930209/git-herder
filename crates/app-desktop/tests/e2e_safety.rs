@@ -77,7 +77,7 @@ fn a_token_stops_the_commit_until_the_file_is_unstaged() {
     r.commit_file("a.txt", "a\n", "init");
     r.write(
         "config.yml",
-        "github_token: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n",
+        concat!("github_token: gh", "p_abcdefghijklmnopqrstuvwxyz0123456789\n"),
     );
     r.write("notes.md", "plain notes\n");
     r.git(&["add", "config.yml", "notes.md"]);
