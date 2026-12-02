@@ -18,6 +18,16 @@ Select a commit in the graph to see it in the **Commit** view.
 Click a file in the list to show only its diff; **Show all files** goes back to the
 stacked list. Each file offers **File history** and **Blame**.
 
+## Git notes
+
+A commit's **note** (`refs/notes/commits`) is shown under its message. **Add note…**,
+**Edit note** and **Remove note** change it without rewriting the commit — its hash and
+everything built on it stay the same. Use notes for things learned after the fact:
+*deployed to production on 2026-12-01*, a link to the incident, a review result.
+Equivalent Git: `git notes add -m "…" <hash>`, `git notes remove <hash>`.
+
+Notes are not pushed by default; push them with `git push origin refs/notes/commits`.
+
 ## Comparing
 
 When a comparison base is set (graph → **Compare from here**), selecting another commit

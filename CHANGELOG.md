@@ -5,6 +5,18 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Commit graph drawn like Git Graph**: every branch keeps its lane and color for its
+  whole life. The first parent always continues straight down in the commit's own lane
+  and lines that wait for the same parent converge into it there, instead of one line
+  jumping into the other's lane early — `main` no longer switched lane and color below
+  the point where a feature branch started.
+
+### Documentation
+- Branch diagrams in the Git Graph style (same lanes, colors and badges as the app) in
+  *Commit graph*, *Branches* (merge vs rebase) and *Tools* (range diff).
+- New sections for git notes, range diff and multiple windows; screenshots regenerated.
+
 ## [1.2.0-rc.1] — 2026-12-02
 
 Development line `1.2.0` (branch `release/1.2.0`): the post-1.0 backlog of the roadmap.
