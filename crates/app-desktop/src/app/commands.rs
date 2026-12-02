@@ -205,10 +205,10 @@ impl App {
                 }
             }
             Cmd::OpenUrl(url) => {
-                if url.starts_with("https://") || url.starts_with("http://") {
-                    if let Err(e) = ::open::that_detached(&url) {
-                        self.toast_err(e.to_string());
-                    }
+                if (url.starts_with("https://") || url.starts_with("http://"))
+                    && let Err(e) = ::open::that_detached(&url)
+                {
+                    self.toast_err(e.to_string());
                 }
             }
             Cmd::Toast(msg) => {
