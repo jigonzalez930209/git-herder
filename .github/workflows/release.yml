@@ -31,6 +31,11 @@ on:
 permissions:
   contents: write
 
+# One run per tag; a re-pushed tag replaces the run still going.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   TAG: ${{ inputs.tag || github.ref_name }}
@@ -45,11 +50,22 @@ jobs:
   release:
     name: GitHub release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         if: env.UPLOAD == 'true'
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0
+      # Only commits already merged into `main` are published: tag after the PR is
+      # merged, never on a feature or release branch.
+      - name: The tag is on main
+        if: env.UPLOAD == 'true'
+        run: |
+          if ! git merge-base --is-ancestor "$TAG" origin/main; then
+            echo "::error::$TAG is not on main. Merge the PR first, then tag main."
+            exit 1
+          fi
       - name: Create the release if it does not exist
         if: env.UPLOAD == 'true'
         env:
@@ -81,6 +97,7 @@ jobs:
     # The oldest supported Ubuntu: binaries need the glibc they were linked against
     # (2.35 here), so building on the newest image breaks older and stable distros.
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     env:
       SMOKE_SHOT_DIR: ${{ github.workspace }}/native-shots
     steps:
@@ -193,6 +210,7 @@ jobs:
     needs: release
     name: Windows (.exe, .msi)
     runs-on: windows-latest
+    timeout-minutes: 90
     env:
       # Code signing turns on when the certificate secrets exist (see docs/signing.md).
       SIGN: ${{ secrets.WINDOWS_CERT_PFX != '' && 'true' || '' }}
@@ -332,6 +350,7 @@ jobs:
     needs: release
     name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
+    timeout-minutes: 90
     env:
       # Developer ID signing and notarization turn on when the secrets exist (docs/signing.md).
       SIGN: ${{ secrets.MACOS_CERT_P12 != '' && 'true' || '' }}
@@ -463,6 +482,7 @@ jobs:
     needs: [linux, windows, macos]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

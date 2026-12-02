@@ -59,7 +59,7 @@ scripts/trim-target.sh            # reclaim disk from build artifacts
 CI runs one job per OS (`linux`, `windows`, `macos`) that builds once and runs, in
 sequence, tests (including the end-to-end layout tests), screenshots, the performance gates and the large-repository gate.
 OS-independent checks run in parallel Ubuntu jobs: `lint` (file size, fmt, clippy,
-cargo-deny), `MSRV 1.95` and, on pushes, `benchmarks`. A failing stage does not stop the
+cargo-deny), `MSRV 1.95` and, on manual runs only, `benchmarks`. A failing stage does not stop the
 next ones; each job's summary lists its stages as ok or failed, and the job fails if any
 stage failed.
 
@@ -112,6 +112,21 @@ and a baseline per OS was slow to maintain. Layout is checked by rules instead.
 `packaging/icons/generate.py` (Pillow) generates every icon from one geometry: SVGs,
 PNGs 16–1024 px (a simplified mark at ≤ 32 px), `.ico` and `.icns`. Re-run it after
 changing the design and commit the outputs.
+
+## CI and branch rules
+
+- `main` is protected: changes land only through a pull request with green CI; no
+  direct pushes, force pushes or deletion.
+- **CI** runs only on pull requests into `main` (and *Run workflow* by hand). Pushes to
+  other branches and the merge into `main` start nothing. Every job has a
+  `timeout-minutes`, so a stuck runner is stopped instead of waiting for GitHub's 6 h.
+- **Release** runs only when a `v*` tag is pushed, and publishes only a tag whose commit
+  is already on `main`. Order: open the PR → green CI → merge → update `main` locally →
+  `git tag -a vX.Y.Z[-rc.N]` on `main` → `git push origin vX.Y.Z[-rc.N]`. A tag pushed on
+  a branch starts the workflow immediately (merging later does not start it again) and
+  is rejected by the *The tag is on main* step.
+- `CHANGELOG.md` must have a `## [X.Y.Z[-rc.N]]` section before tagging, or the release
+  stops at its first step.
 
 ## Release process
 
