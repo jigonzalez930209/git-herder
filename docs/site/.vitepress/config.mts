@@ -58,6 +58,7 @@ export default defineConfig({
           { text: 'Commit details', link: '/repository/commit-details' },
           { text: 'Branches', link: '/repository/branches' },
           { text: 'Pull requests and CI', link: '/repository/pull-requests' },
+          { text: 'Conflict radar', link: '/repository/radar' },
           { text: 'Stashes', link: '/repository/stashes' },
           { text: 'Tags', link: '/repository/tags' },
           { text: 'Remotes', link: '/repository/remotes' },

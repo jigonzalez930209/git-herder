@@ -53,6 +53,13 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
   strategy, trust, and rules for its protected branches — no force push, signed
   commits only, Conventional Commits only.
+- **Conflict radar** (new view, Git 2.38+): your branch's merges with its upstream, the
+  default branch and every remote branch touching the same files are simulated in the
+  background (nothing is changed) and re-checked after each fetch — *would conflict
+  with origin/feature-x (last commit by Ana): src/parser.rs lines 120–160*. A
+  **conflict risk** badge marks those branches in the graph; **hot zones** list the
+  files several branches edit at once; a **suggested integration order**; and **Rehearse
+  rebase** says at which step a rebase would stop and why.
 - **AI assistant (opt-in, off by default)** with a local model (Ollama, any
   OpenAI-compatible server such as llama.cpp or LM Studio) or the Claude API: draft a
   commit message or pull-request title, explain a commit or a conflict, ask the history

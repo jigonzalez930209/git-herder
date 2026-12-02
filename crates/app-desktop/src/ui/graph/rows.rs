@@ -29,6 +29,7 @@ pub(super) fn ref_badges<'a>(
     hide_tags: bool,
     hide_remotes: bool,
     forge: Option<&crate::forge::ForgeData>,
+    radar: Option<&crate::engine::radar::RadarReport>,
 ) -> Vec<RefBadge<'a>> {
     let b = |icon, text: &'a str, color, kind| RefBadge {
         icon,
@@ -79,6 +80,21 @@ pub(super) fn ref_badges<'a>(
             _ => None,
         })
         .collect();
+    // Conflict Radar: a branch the current one would conflict with.
+    if let Some(r) = radar {
+        for x in &c.refs {
+            if let RefLabel::Local(n) | RefLabel::Remote(n) = x
+                && r.risky(n)
+            {
+                out.push(RefBadge {
+                    icon: "triangle-alert",
+                    text: crate::i18n::t("radar.badge").into(),
+                    color: Color32::from_rgb(207, 34, 46),
+                    kind: BadgeKind::Soft,
+                });
+            }
+        }
+    }
     let Some(f) = forge else { return out };
     let ci_color = |s: Option<crate::forge::CiState>| match s {
         Some(crate::forge::CiState::Success) => Color32::from_rgb(46, 160, 67),

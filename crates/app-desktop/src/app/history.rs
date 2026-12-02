@@ -29,6 +29,13 @@ impl App {
                     self.engine.load_lfs(id, &path);
                 }
             }
+            Cmd::LoadRadar(id) => self.load_radar(id),
+            Cmd::Rehearse(id, onto) => {
+                if let Some(path) = self.path_of(id) {
+                    self.view(id).rehearsal = None;
+                    self.engine.rehearse(id, &path, onto);
+                }
+            }
             Cmd::LoadHooks(id) => {
                 if let Some(path) = self.path_of(id) {
                     self.engine.load_hooks(id, &path);
@@ -87,6 +94,19 @@ impl App {
             }
             Job::Lfs(id, state) => self.view(id).lfs = Some(*state),
             Job::Hooks(id, r) => self.view(id).hooks = Some(r),
+            // Pre-empted by interactive work (P1 cancels running P3 tasks): run it again
+            // once that is done; a cancelled result never replaces a real one.
+            Job::Radar(id, Err(e)) if e == "cancelled" => {
+                if self.views.get(&id).is_some_and(|v| v.radar_loading) {
+                    self.load_radar(id);
+                }
+            }
+            Job::Radar(id, r) => {
+                let v = self.view(id);
+                v.radar_loading = false;
+                v.radar = Some(r);
+            }
+            Job::Rehearsal(id, onto, r) => self.view(id).rehearsal = Some((onto, r)),
             Job::Preflight(id, op, r) => match r {
                 Ok(f) if f.is_empty() => {
                     self.scan_bypass = Some(id);
@@ -108,6 +128,18 @@ impl App {
             },
             _ => {}
         }
+    }
+
+    /// Runs the Conflict Radar (background, P3) for `id`.
+    pub(crate) fn load_radar(&mut self, id: ProjectId) {
+        let Some(path) = self.path_of(id) else { return };
+        let upstream = self
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .and_then(|s| s.upstream.clone());
+        self.view(id).radar_loading = true;
+        self.engine.radar(id, &path, upstream);
     }
 
     pub(crate) fn handle_lfs_load(&mut self, id: ProjectId) {

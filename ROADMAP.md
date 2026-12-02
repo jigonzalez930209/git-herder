@@ -698,12 +698,12 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: zero network when disabled, fake provider for UI tests *(`tests/e2e_ai.rs` counts requests; deterministic `Fake` provider)*
 
 ### Phase 13 — `1.1.0-rc.5` 🚀 Conflict Radar
-- [ ] Background `merge-tree` simulation vs upstream, default and overlapping remote branches
-- [ ] Radar panel (who, which file, which lines)
-- [ ] Graph risk markers + hot-zone heatmap
-- [ ] Rebase rehearsal
-- [ ] Suggested integration order
-- [ ] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair
+- [x] Background `merge-tree` simulation vs upstream, default and overlapping remote branches *(P3, re-queued when pre-empted, re-run after every fetch; Git 2.38+)*
+- [x] Radar panel (who, which file, which lines) *(Conflict radar view)*
+- [x] Graph risk markers + hot-zone heatmap *("conflict risk" badge; hot zones = files several remote branches edit)*
+- [x] Rebase rehearsal *(in memory with merge-tree + unreferenced commit objects)*
+- [x] Suggested integration order *(clean merges first, smallest first; then by fewest conflicting files)*
+- [x] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair *(`git-core/tests/radar.rs`: conflicting / same-file-other-lines / other-file topologies, refs + index + status compared, rehearsal step, 20k-commit pair; `e2e_radar` with a teammate's pushed branch)*
 
 ### Phase 14 — `1.1.0-rc.6` 🚀 Semantic Git
 - [ ] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#)

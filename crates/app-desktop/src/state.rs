@@ -30,15 +30,17 @@ pub enum InspectorTab {
     File,
     Tools,
     PullRequests,
+    Radar,
 }
 
 impl InspectorTab {
-    pub const ALL: [InspectorTab; 11] = [
+    pub const ALL: [InspectorTab; 12] = [
         InspectorTab::General,
         InspectorTab::Changes,
         InspectorTab::Commit,
         InspectorTab::Branches,
         InspectorTab::PullRequests,
+        InspectorTab::Radar,
         InspectorTab::Stashes,
         InspectorTab::Tags,
         InspectorTab::Remotes,
@@ -60,6 +62,7 @@ impl InspectorTab {
             InspectorTab::File => "history",
             InspectorTab::Tools => "wrench",
             InspectorTab::PullRequests => "git-pull-request",
+            InspectorTab::Radar => "radar",
         }
     }
     pub fn key(self) -> &'static str {
@@ -75,6 +78,7 @@ impl InspectorTab {
             InspectorTab::File => "tab.file",
             InspectorTab::Tools => "tab.tools",
             InspectorTab::PullRequests => "tab.pull_requests",
+            InspectorTab::Radar => "tab.radar",
         }
     }
     /// Short explanation shown on hover in the activity bar.
@@ -91,6 +95,7 @@ impl InspectorTab {
             InspectorTab::File => "tab.hint.file",
             InspectorTab::Tools => "tab.hint.tools",
             InspectorTab::PullRequests => "tab.hint.pull_requests",
+            InspectorTab::Radar => "tab.hint.radar",
         }
     }
 }
@@ -182,6 +187,10 @@ pub struct RepoView {
     pub inline_open: bool,
     /// Git LFS files and locks (Worktrees view).
     pub lfs: Option<LfsState>,
+    /// Conflict Radar: last report, and the last rebase rehearsal (target, result).
+    pub radar: Option<Result<crate::engine::radar::RadarReport, String>>,
+    pub radar_loading: bool,
+    pub rehearsal: Option<(String, crate::engine::radar::Rehearsal)>,
     /// Hooks folder, hooks and whether pre-commit is configured (Tools view).
     pub hooks: Option<Result<crate::engine::HooksInfo, String>>,
     /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.

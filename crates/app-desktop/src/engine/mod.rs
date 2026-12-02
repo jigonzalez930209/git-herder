@@ -4,6 +4,7 @@ mod ai;
 mod background;
 pub mod forge;
 mod history;
+pub mod radar;
 mod safety;
 pub use history::REFLOG_LIMIT;
 pub use safety::HooksInfo;
@@ -79,6 +80,9 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    Radar(ProjectId, Result<radar::RadarReport, String>),
+    /// A rehearsed rebase onto a target: (steps, the step that would stop).
+    Rehearsal(ProjectId, String, radar::Rehearsal),
     /// An AI assistant answer (and a note on what was not sent).
     Ai(
         ProjectId,

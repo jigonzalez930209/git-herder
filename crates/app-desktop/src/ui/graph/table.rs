@@ -114,7 +114,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .zip(v.layout.rows())
         .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
             Some(c) if !c.refs.is_empty() => {
-                let badges = rows::ref_badges(c, hide_tags, hide_remotes, v.forge.as_ref());
+                let badges = rows::ref_badges(
+                    c,
+                    hide_tags,
+                    hide_remotes,
+                    v.forge.as_ref(),
+                    v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                );
                 rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
             }
             _ => (Vec::new(), 0.0),
@@ -300,7 +306,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     };
                     let (per_line, block_w) = &lines[row];
                     if !per_line.is_empty() {
-                        let badges = rows::ref_badges(c, hide_tags, hide_remotes, v.forge.as_ref());
+                        let badges = rows::ref_badges(
+                            c,
+                            hide_tags,
+                            hide_remotes,
+                            v.forge.as_ref(),
+                            v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                        );
                         let mut it = badges.iter();
                         for (i, count) in per_line.iter().enumerate() {
                             let y = top + i as f32 * rows::LINE_H;

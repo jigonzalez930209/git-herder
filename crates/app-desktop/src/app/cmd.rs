@@ -54,6 +54,10 @@ pub enum Cmd {
     /// Close the secret scan findings without running the operation.
     DismissFindings,
     LoadLfs(ProjectId),
+    /// Run the Conflict Radar for a repository.
+    LoadRadar(ProjectId),
+    /// Rehearse rebasing the current branch onto a target.
+    Rehearse(ProjectId, String),
     /// Ask the AI assistant (checks: enabled, trusted, consented).
     Ai(ProjectId, crate::ai::AiTask),
     /// Answer to the AI consent question for the pending request.

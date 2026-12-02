@@ -88,6 +88,13 @@ impl App {
                         if lfs && self.store.data.session.open_tabs.contains(&id) {
                             self.handle_lfs_load(id);
                         }
+                        let first = self
+                            .views
+                            .get(&id)
+                            .is_some_and(|v| v.radar.is_none() && !v.radar_loading);
+                        if first && self.store.data.session.open_tabs.contains(&id) {
+                            self.load_radar(id);
+                        }
                     }
                     Err(e) => v.info_error = Some(e),
                 }
@@ -255,6 +262,8 @@ impl App {
             | Job::Tree(..)
             | Job::Exported(..)
             | Job::Lfs(..)
+            | Job::Radar(..)
+            | Job::Rehearsal(..)
             | Job::Preflight(..)
             | Job::Hooks(..)) => self.history_job(j),
             Job::Ai(id, task, r) => self.ai_answer(id, task, r),
@@ -320,6 +329,10 @@ impl App {
         let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
         // Bulk actions report per repository in their own table, not in toasts.
         let in_bulk = self.bulk_record(id, &o);
+        // New remote state: look for conflicts again (open tabs only).
+        if o.ok && o.label.starts_with("Fetch") && self.store.data.session.open_tabs.contains(&id) {
+            self.load_radar(id);
+        }
         let v = self.view(id);
         if quiet {
             if !o.ok {

@@ -199,6 +199,8 @@ impl App {
             Cmd::CloseExplanation => self.ai.explanation = None,
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadLfs(_)
+            | Cmd::LoadRadar(_)
+            | Cmd::Rehearse(..)
             | Cmd::LoadHooks(_)
             | Cmd::ToggleHook(..)
             | Cmd::LfsLockPrompt(_)
