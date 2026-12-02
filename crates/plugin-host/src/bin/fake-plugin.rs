@@ -88,7 +88,7 @@ fn main() {
                         json!({"result": {"text": answer.to_string()}})
                     }
                     "evil" => {
-                        json!({"result": {"text": "a\u{1b}[31mred\u{202e}txt"}, "ops": [{"op": "fetch"}]})
+                        json!({"result": {"text": "a\u{1b}[31mred\u{202e}txt"}, "ops": [{"kind": "fetch"}]})
                     }
                     _ => json!({"result": {"text": format!("ran {cmd} on {}", params["context"])}}),
                 };

@@ -765,6 +765,6 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 
 Explicitly deferred to protect the rc.1 scope (PR/MR integration, CI badges and AI suggestions moved to Phases 10 and 12):
 * ~~Multi-window support (detach a tab into its own window).~~ *(done on `release/1.2.0`)*
-* Plugin/extension API. *(design proposal: `docs/design/plugins.md`, `release/1.3.0`)*
+* ~~Plugin/extension API.~~ *(done on `release/1.4.0`: `crates/plugin-host`, *File → Plugins…*, `docs/site/guide/plugins.md`, examples in `examples/plugins/`)*
 * Partial `gix`-only mode (no system `git` dependency) for read-only use.
 * ~~Git notes and `git range-diff` viewers.~~ *(done on `release/1.2.0`: notes in the Commit view, range diff in the Tools view)*

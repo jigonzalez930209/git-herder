@@ -30,6 +30,7 @@ git-analytics.workspace = true
 git-ops-journal.workspace = true
 repo-store.workspace = true
 term-pty.workspace = true
+plugin-host.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

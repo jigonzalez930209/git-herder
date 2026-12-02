@@ -187,6 +187,9 @@ pub struct Settings {
     pub os_notifications: bool,
     pub diff_cache_mb: usize,
     pub backup_retention_days: u64,
+    /// Plugins the user turned on: (plugin id, what was consented to — command line and
+    /// permissions). A plugin whose manifest changed is off until confirmed again.
+    pub plugin_consents: Vec<(String, String)>,
 }
 
 impl Default for Settings {
@@ -225,6 +228,7 @@ impl Default for Settings {
             os_notifications: false,
             diff_cache_mb: 64,
             backup_retention_days: 30,
+            plugin_consents: Vec::new(),
         }
     }
 }

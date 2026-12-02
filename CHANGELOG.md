@@ -5,6 +5,19 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Plugins** (*File → Plugins…*): small programs in any language, in their own folder
+  with a `plugin.toml`, talking JSON-RPC over standard input / output. They add commands
+  (palette, commit, branch, file and repository menus), badges in the graph, lines in
+  the Commit view, and reactions to commits, fetches, pulls, pushes, merges and
+  checkouts. A plugin is off until you turn it on (again after its command or
+  permissions change), never runs for untrusted repositories, asks Git Herder for
+  things only with the matching permission (`read-repo`, `write-repo`, `notify`,
+  `open-url`), and can only *propose* operations — you confirm them and they run
+  through the usual confirmations, preview and undo. A plugin that hangs is skipped
+  (badges after 2 s, commands after 30 s) and suspended after three timeouts in a row.
+  Two examples in `examples/plugins/`: *Ticket links* and *Copy as patch*.
+
 ### Changed
 - **Commit graph drawn like Git Graph**: every branch keeps its lane and color for its
   whole life. The first parent always continues straight down in the commit's own lane

@@ -222,6 +222,7 @@ fn project_row(
             cmds.push(Cmd::RepoSettings(Some(p.id)));
             ui.close();
         }
+        crate::ui::plugin_menu(ui, p.id, plugin_host::When::Repo, &Default::default(), cmds);
         ui.separator();
         let fav = if p.favorite {
             t("sidebar.unfavorite")

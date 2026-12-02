@@ -1,6 +1,10 @@
 # Plugin API — design (1.3.0)
 
-Status: **proposal**, to be reviewed before any code. Roadmap §8, "Plugin/extension API".
+Status: **implemented in 1.4.0** (`crates/plugin-host`, user guide: `docs/site/guide/plugins.md`). Roadmap §8, "Plugin/extension API".
+Open questions were settled as proposed below: plugins are enabled globally; nothing runs
+for untrusted repositories; on Windows the command runs directly. Additions found while
+building it: `decorate/commit-lines` (the `commit-line` kind), and the operations a
+plugin may propose are a fixed list (see the guide).
 
 ## 1. Goals and non-goals
 

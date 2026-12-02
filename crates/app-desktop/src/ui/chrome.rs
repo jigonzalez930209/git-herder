@@ -47,6 +47,7 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             item(t("cmd.clone"), Cmd::CloneDialog);
             item(t("cmd.new_group"), Cmd::NewGroup);
             item(t("cmd.settings"), Cmd::OpenSettings);
+            item(t("cmd.plugins"), Cmd::OpenPlugins);
             item(t("cmd.export_diag"), Cmd::ExportDiagnostics);
             item(t("cmd.quit"), Cmd::Quit);
         });

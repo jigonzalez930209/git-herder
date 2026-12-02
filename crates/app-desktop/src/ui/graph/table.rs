@@ -16,7 +16,7 @@ fn row_graph_w(l: &git_graph::Row) -> f32 {
     (max as f32 + 1.0) * LANE_W + crate::ui::style::PANEL_X as f32 + 6.0
 }
 
-pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::PluginUi) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     let focus_search = std::mem::take(&mut app.search_focus);
     let dark = ui.visuals().dark_mode;
@@ -113,13 +113,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .iter()
         .zip(v.layout.rows())
         .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
-            Some(c) if !c.refs.is_empty() => {
+            Some(c) if !c.refs.is_empty() || px.badges.get(&c.oid).is_some_and(|d| !d.is_empty()) => {
                 let badges = rows::ref_badges(
                     c,
                     hide_tags,
                     hide_remotes,
                     v.forge.as_ref(),
                     v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                    px.badges.get(&c.oid).map(Vec::as_slice),
                 );
                 rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
             }
@@ -143,6 +144,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     navigate::focus_set(v);
     let focus = v.prefs.focus_branch.as_ref().and(v.focus_cache.take());
     let (mut drag_stopped, mut drop_target) = (false, None::<String>);
+    let mut visible: Vec<String> = Vec::new();
     let out = area.show_viewport(ui, |ui, vp| {
         ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
@@ -163,6 +165,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         let last = rows::row_at(&offsets, vp.max.y);
         for row in first..=last {
             let GraphRow { id: oid, commit, .. } = v.rows[row].clone();
+            if px.decorates && commit.is_some() {
+                visible.push(oid.clone());
+            }
             let layout = v.layout.rows()[row].clone();
             let rect = egui::Rect::from_min_size(
                 origin + egui::vec2(0.0, offsets[row]),
@@ -302,6 +307,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             hide_remotes,
                             v.forge.as_ref(),
                             v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                            px.badges.get(&c.oid).map(Vec::as_slice),
                         );
                         let mut it = badges.iter();
                         for (i, count) in per_line.iter().enumerate() {
@@ -392,7 +398,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     c.author_email,
                     crate::ui::date(c.author_time)
                 ))
-                .context_menu(|ui| context_menu(ui, id, v, &c, &mut cmds));
+                .context_menu(|ui| context_menu(ui, id, v, &c, &px.commands, &mut cmds));
             } else if oid == WORKTREE_ROW {
                 resp.context_menu(|ui| {
                     if ui.button(t("cmd.stage_all")).clicked() {
@@ -443,6 +449,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
         last
     });
+    if !visible.is_empty() {
+        cmds.push(Cmd::PluginDecorate(id, visible, false));
+    }
     ui.spacing_mut().scroll = scroll_style;
     {
         let v = app.view(id);

@@ -1857,6 +1857,7 @@ dependencies = [
  "notify-rust",
  "open",
  "parking_lot",
+ "plugin-host",
  "repo-store",
  "rfd",
  "serde",

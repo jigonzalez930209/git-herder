@@ -309,3 +309,12 @@ fn events_reach_subscribed_plugins_only() {
         "not subscribed: never started"
     );
 }
+
+#[test]
+fn the_example_plugins_are_valid() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    let (ok, broken) = discover(&dir);
+    assert!(broken.is_empty(), "{broken:?}");
+    let ids: Vec<&str> = ok.iter().map(|i| i.manifest.id.as_str()).collect();
+    assert_eq!(ids, ["copy-as-patch", "ticket-links"]);
+}
