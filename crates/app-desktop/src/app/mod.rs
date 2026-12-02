@@ -1,14 +1,27 @@
 //! The application: state, command handling and the workbench layout.
 mod actions;
+mod ai;
+mod workspace;
+pub use ai::AiState;
+pub use workspace::{CsStep, WorkspaceState};
+pub mod attention;
+mod bulk;
+pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus, PendingBulk};
+mod cmd;
 mod commands;
 mod commands_repo;
+pub use cmd::Cmd;
+mod history;
 mod jobs;
 pub mod keys;
 mod notify;
 pub mod open;
 mod picker;
+mod policy;
 pub use picker::PickFor;
 mod prompts;
+mod types;
+pub use types::*;
 mod shell;
 mod tabs;
 mod tick;
@@ -39,98 +52,6 @@ use crate::watcher::{Change, RepoWatcher};
 /// Pseudo project id of the cross-repository dashboard tab.
 pub const DASHBOARD: ProjectId = u64::MAX;
 
-/// Every action, from menus, palette, shortcuts, buttons and context menus.
-#[derive(Clone, Debug)]
-pub enum Cmd {
-    Quit,
-    ToggleSidebar,
-    ToggleConsole,
-    OpenPalette,
-    QuickOpen,
-    OpenSettings,
-    ShowShortcuts,
-    About,
-    AddRepository,
-    AddPath(PathBuf),
-    ScanFolder,
-    CloneDialog,
-    NewGroup,
-    OpenTab(ProjectId),
-    CloseTab(ProjectId),
-    CloseActiveTab,
-    NextTab,
-    PrevTab,
-    OpenDashboard,
-    RemoveProject(ProjectId),
-    LocateProject(ProjectId),
-    Reveal(PathBuf),
-    OpenInEditor(PathBuf),
-    CopyText(String),
-    ToggleFavorite(ProjectId),
-    SetColor(ProjectId, [u8; 3]),
-    MoveToGroup(ProjectId, Option<GroupId>),
-    Reorder(ProjectId, usize),
-    RenameGroup(GroupId),
-    DeleteGroup(GroupId),
-    ToggleGroup(GroupId),
-    TrustRepo(ProjectId),
-    RenameFilePrompt(ProjectId, String),
-    RenameProject(ProjectId),
-    Refresh(ProjectId),
-    RefreshAll,
-    FetchAll,
-    PullAllFf,
-    CancelBulk,
-    /// Cancel one scheduled or running Git task (kills the process).
-    CancelTask(u64),
-    Git(ProjectId, GitOp),
-    GitConfirmed(ProjectId, GitOp),
-    UndoLast(ProjectId),
-    RunInTerminal(ProjectId, String),
-    NewTerminal(ProjectId),
-    RestartTerminal(ProjectId),
-    SplitTerminal(ProjectId),
-    ZoomIn,
-    ZoomOut,
-    ZoomReset,
-    SetTheme(ThemeId),
-    SetLanguage(String),
-    ToggleHighContrast,
-    ExportDiagnostics,
-    ExportSettings,
-    ImportSettings,
-    CheckUpdates,
-    JumpToHead,
-    FocusSearch,
-    GlobalSearch(String),
-    SelectCommit(ProjectId, String),
-    /// Select a commit and scroll the graph to it (palette, search results).
-    GoToCommit(ProjectId, String),
-    /// Open a changed file in the Changes tab with its diff.
-    ShowFile(ProjectId, DiffKey, String),
-    /// Set (or clear) the base commit for commit ↔ commit compare.
-    SetCompare(ProjectId, Option<String>),
-    Analytics(ProjectId, bool),
-    LoadMore(ProjectId),
-    ReloadGraph(ProjectId),
-    Preview(ProjectId, &'static str),
-    BranchPrompt(ProjectId, Option<String>),
-    TagPrompt(ProjectId, String),
-    RenameBranchPrompt(ProjectId, String),
-    RemotePrompt(ProjectId),
-    WorktreePrompt(ProjectId, Option<String>),
-    OpenWorktree(PathBuf),
-    OpenSubmodule(ProjectId, String),
-    StartRebasePlan(ProjectId, String),
-    LoadConflict(ProjectId, String),
-    LoadDiff(ProjectId, DiffKey),
-    /// Load both sides of an image file for the visual diff.
-    LoadImages(ProjectId, DiffKey, String),
-    LoadBlame(ProjectId, String),
-    LoadHistory(ProjectId, String),
-    DismissBanner(usize),
-}
-
 /// A destructive operation waiting for confirmation.
 pub struct PendingConfirm {
     pub repo: ProjectId,
@@ -139,71 +60,12 @@ pub struct PendingConfirm {
     pub message: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PromptKind {
-    NewBranch(ProjectId, Option<String>),
-    RenameBranch(ProjectId, String),
-    NewTag(ProjectId, String),
-    NewGroup,
-    RenameGroup(GroupId),
-    RenameProject(ProjectId),
-    AddRemote(ProjectId),
-    Worktree(ProjectId, Option<String>),
-    /// Rename a tracked file: the current repository-relative path.
-    RenameFile(ProjectId, String),
-}
-
-pub struct NamePromptState {
-    pub kind: PromptKind,
-    pub value: String,
-    pub second: String,
-    pub error: Option<String>,
-}
-
-#[derive(Default)]
-pub struct CloneDialog {
-    pub url: String,
-    pub dest: String,
-    pub shallow: bool,
-    pub depth: u32,
-    pub blobless: bool,
-    pub group: Option<GroupId>,
-    pub error: Option<String>,
-    pub running: bool,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BottomTab {
     #[default]
     Terminal,
     Output,
     Operations,
-}
-
-#[derive(Default)]
-pub struct SidebarState {
-    pub filter: String,
-    pub dirty_only: bool,
-    pub ahead_only: bool,
-    pub behind_only: bool,
-    pub group_filter: Option<GroupId>,
-    pub dragging: Option<ProjectId>,
-    pub color_picker: Option<ProjectId>,
-    pub selected: Option<ProjectId>,
-}
-
-pub struct Banner {
-    pub warn: bool,
-    pub text: String,
-}
-
-#[derive(Default)]
-pub struct BulkState {
-    pub label: String,
-    pub total: usize,
-    pub done: usize,
-    pub failed: Vec<String>,
-    pub tasks: Vec<u64>,
 }
 
 pub struct App {
@@ -234,7 +96,28 @@ pub struct App {
     pub output_filter: ui::console::OutputFilter,
     pub banners: Vec<Banner>,
     pub bulk: Option<BulkState>,
+    /// The last finished bulk action, and whether its report window is open.
+    pub bulk_report: Option<BulkState>,
+    pub bulk_report_open: bool,
+    pub bulk_confirm: Option<PendingBulk>,
+    /// File waiting for the save dialog: (repository, rev, path).
+    pub pending_save: Option<(ProjectId, String, String)>,
+    /// Secret scan findings stopping an operation: (repository, operation, findings).
+    pub findings: Option<(ProjectId, GitOp, Vec<crate::ops::secrets::Finding>)>,
+    /// The next commit / push of this repository skips the scan (user continued).
+    pub scan_bypass: Option<ProjectId>,
+    /// Repository whose settings window is open.
+    pub repo_settings: Option<ProjectId>,
+    pub ai: AiState,
+    pub ws: WorkspaceState,
+    /// A simulated risky operation waiting for the user: (repository, operation, result).
+    pub simulation: Option<(ProjectId, GitOp, crate::ops::sandbox::SimReport)>,
+    /// The next risky operation of this repository runs without a preview (just shown).
+    pub preview_bypass: Option<ProjectId>,
+    /// Why the last preview could not be made.
+    pub sim_error: Option<String>,
     pub global_search: ui::dashboard::SearchState,
+    pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
     pub config_dir: PathBuf,
     pub high_contrast: bool,
@@ -350,6 +233,8 @@ impl App {
             LoadOutcome::Migrated { from } => tracing::info!("workspace migrated from schema {from}"),
             _ => {}
         }
+        // Sandboxes a crash left behind (simulated operations) are removed.
+        crate::ops::sandbox::cleanup_stale(Duration::from_secs(3600));
         let crashed = store.data.session.running;
         if crashed {
             banners.push(Banner {
@@ -427,7 +312,20 @@ impl App {
             output_filter: Default::default(),
             banners,
             bulk: None,
+            bulk_report: None,
+            bulk_report_open: false,
+            bulk_confirm: None,
+            pending_save: None,
+            findings: None,
+            scan_bypass: None,
+            repo_settings: None,
+            ai: AiState::default(),
+            ws: WorkspaceState::default(),
+            simulation: None,
+            preview_bypass: None,
+            sim_error: None,
             global_search: Default::default(),
+            timeline: Default::default(),
             update_available: None,
             config_dir: dir,
             high_contrast: false,
@@ -472,16 +370,5 @@ impl App {
             app.view(id).missing = true;
         }
         app
-    }
-}
-
-impl NamePromptState {
-    fn clone_state(&self) -> Self {
-        Self {
-            kind: self.kind.clone(),
-            value: self.value.clone(),
-            second: self.second.clone(),
-            error: None,
-        }
     }
 }

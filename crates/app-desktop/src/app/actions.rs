@@ -45,12 +45,31 @@ impl App {
                 .load_diff(id, &path, DiffKey::Compare(cmp, Some(oid.clone())), false);
         } else {
             self.engine.load_details(id, &path, oid.clone());
+            self.engine.semantic_commit(id, &path, oid.clone());
             self.engine.load_diff(id, &path, DiffKey::Commit(oid), false);
         }
     }
 
     /// Ask for confirmation for destructive ops and pushes to protected branches.
     pub(crate) fn request_op(&mut self, id: ProjectId, op: GitOp) {
+        if let Some(why) = self.policy_refusal(id, &op) {
+            self.toasts.error(why);
+            return;
+        }
+        // Risky operations show their exact result first (simulated in a sandbox).
+        let risky = matches!(
+            op,
+            GitOp::Merge { .. }
+                | GitOp::Rebase { .. }
+                | GitOp::RebaseInteractive { .. }
+                | GitOp::CherryPick(_)
+                | GitOp::Revert(_)
+                | GitOp::Reset { .. }
+        );
+        if risky && self.store.data.settings.preview_risky && self.preview_bypass.take() != Some(id) {
+            self.preview(id, op);
+            return;
+        }
         let protected_push = match &op {
             GitOp::Push { branch, .. } => {
                 let b = branch.clone().or_else(|| {
@@ -76,33 +95,35 @@ impl App {
         }
     }
 
+    /// Simulates `op` and shows its result (see `ops::sandbox`).
+    pub(crate) fn preview(&mut self, id: ProjectId, op: GitOp) {
+        let Some(path) = self.path_of(id) else { return };
+        let upstream = self
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .and_then(|s| s.upstream.clone());
+        self.engine.simulate(id, &path, op, upstream);
+    }
+
     pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {
         let Some(path) = self.path_of(id) else { return };
+        // Commits and pushes are scanned for secrets first (unless the user continued).
+        let scanned = matches!(op, GitOp::Commit { .. } | GitOp::Push { .. });
+        if scanned && self.store.data.settings.secret_scan && self.scan_bypass.take() != Some(id) {
+            let upstream = self
+                .views
+                .get(&id)
+                .and_then(|v| v.status.as_ref())
+                .and_then(|s| s.upstream.clone());
+            self.engine.preflight(id, &path, op, upstream);
+            return;
+        }
         if matches!(op, GitOp::Commit { .. }) {
             self.view(id).commit_box.warnings.clear();
         }
         if self.engine.run(id, &path, op).is_some() {
             self.view(id).running_ops += 1;
-        }
-    }
-
-    pub(crate) fn bulk(&mut self, op: GitOp, label: &str) {
-        let ids = self.store.data.sorted_ids();
-        let mut b = BulkState {
-            label: label.to_owned(),
-            ..Default::default()
-        };
-        for id in ids {
-            if let Some(path) = self.path_of(id)
-                && path.exists()
-                && let Some(task) = self.engine.run_background(id, &path, op.clone())
-            {
-                b.tasks.push(task);
-                b.total += 1;
-            }
-        }
-        if b.total > 0 {
-            self.bulk = Some(b);
         }
     }
 

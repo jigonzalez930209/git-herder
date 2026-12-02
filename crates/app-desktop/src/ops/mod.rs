@@ -3,6 +3,8 @@
 mod run;
 #[allow(unused_imports)]
 pub use run::*;
+pub mod sandbox;
+pub mod secrets;
 mod warnings;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -183,8 +185,18 @@ pub enum GitOp {
         init: bool,
     },
     SubmoduleSync,
+    /// Git LFS: lock / unlock a file on the server, download the checked-out content.
+    LfsLock(String),
+    LfsUnlock {
+        path: String,
+        force: bool,
+    },
+    LfsPull,
     GcAuto,
     Maintenance,
+    /// Register / unregister scheduled background maintenance.
+    MaintenanceStart,
+    MaintenanceStop,
     Prune,
     Undo(u64),
 }
@@ -255,8 +267,14 @@ impl GitOp {
             GitOp::WorktreePrune => "Prune worktrees".into(),
             GitOp::SubmoduleUpdate { .. } => "Update submodules".into(),
             GitOp::SubmoduleSync => "Sync submodules".into(),
+            GitOp::LfsLock(p) => format!("LFS lock {p}"),
+            GitOp::LfsUnlock { path, force: true } => format!("LFS force unlock {path}"),
+            GitOp::LfsUnlock { path, .. } => format!("LFS unlock {path}"),
+            GitOp::LfsPull => "LFS pull".into(),
             GitOp::GcAuto => "git gc --auto".into(),
             GitOp::Maintenance => "git maintenance run".into(),
+            GitOp::MaintenanceStart => "git maintenance start".into(),
+            GitOp::MaintenanceStop => "git maintenance unregister".into(),
             GitOp::Prune => "git prune".into(),
             GitOp::Undo(_) => "Undo".into(),
         }
@@ -272,6 +290,9 @@ impl GitOp {
                 | GitOp::DeleteRemoteBranch { .. }
                 | GitOp::RemotePrune(_)
                 | GitOp::SubmoduleUpdate { .. }
+                | GitOp::LfsLock(_)
+                | GitOp::LfsUnlock { .. }
+                | GitOp::LfsPull
         )
     }
 
@@ -296,6 +317,7 @@ impl GitOp {
                 | GitOp::RemoteRemove(_)
                 | GitOp::Prune
                 | GitOp::DeleteTag(_)
+                | GitOp::LfsUnlock { force: true, .. }
         )
     }
 

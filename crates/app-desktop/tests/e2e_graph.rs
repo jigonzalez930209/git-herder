@@ -1,8 +1,5 @@
-//! End-to-end tests of the commit table without screenshots: the app runs on a real
-//! repository, is driven through its accessibility tree (clicks, keys) and the layout
-//! probe (`ui::probe`) reports what was drawn where. The tests check layout rules —
-//! nothing overlaps, text starts after its row's lanes, the details unfold under their
-//! row — so they hold on every OS, font and renderer.
+//! End-to-end tests of the commit table without screenshots: driven through the
+//! accessibility tree, checked with layout rules on what the layout probe recorded.
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -144,6 +141,18 @@ fn check_layout(f: &Frame, ctx: &str) {
         content.width() + EPS >= view.width(),
         "{ctx}: content narrower than the pane"
     );
+    // Whatever is drawn in the content must be reachable: nothing past its right edge,
+    // and no sideways scroll unless the content really needs more than the pane.
+    for sh in &f.all {
+        if sh.kind.starts_with("col-") && sh.kind != "col-header" && sh.kind != "col-handle" {
+            assert!(
+                sh.rect.right() <= content.right() + EPS,
+                "{ctx}: {} past the content",
+                sh.kind
+            );
+        }
+    }
+
     let inline: HashMap<String, Rect> = f
         .all
         .iter()
@@ -380,6 +389,89 @@ fn compact_button_hides_the_columns() {
     h.run_steps(3);
     assert!(h.state().views[&id].prefs.compact);
     assert!(!Frame::take(&h).all.iter().any(|s| s.kind.starts_with("col-")));
+    h.state_mut().shutdown();
+}
+
+fn pointer(h: &mut Harness<'_, App>, pos: egui::Pos2, button: egui::PointerButton, pressed: bool) {
+    h.input_mut().events.push(egui::Event::PointerMoved(pos));
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+}
+
+#[test]
+fn columns_resize_and_reorder_from_the_header() {
+    let _s = serial();
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let repo = busy_repo();
+    let (mut h, id) = open([2200.0, 900.0], &repo);
+    h.run_steps(3);
+    let f = Frame::take(&h);
+    // Wide window: the table fits, no sideways scroll, every column inside the pane.
+    let view = f.one("graph-view").unwrap();
+    assert!(
+        f.one("graph-content").unwrap().width() <= view.width() + EPS,
+        "no sideways scroll needed"
+    );
+    assert!(
+        f.of("col-header", "col-date")[0].right() <= view.right() + EPS,
+        "date column visible"
+    );
+    // The header sits exactly over its column.
+    let head = f.of("col-header", "col-author")[0];
+    let (oid, _) = f.rows()[1].clone();
+    let cell = f.of("col-author", &oid)[0];
+    assert!((head.left() - cell.left()).abs() < EPS && (head.width() - cell.width()).abs() < EPS);
+
+    // Drag the author column's left edge 60 pt to the left: 60 pt wider, saved.
+    let handle = f.of("col-handle", "col-author")[0].center();
+    pointer(&mut h, handle, egui::PointerButton::Primary, true);
+    h.run_steps(1);
+    for dx in [10.0, 30.0, 60.0] {
+        h.input_mut()
+            .events
+            .push(egui::Event::PointerMoved(handle - egui::vec2(dx, 0.0)));
+        h.run_steps(1);
+    }
+    pointer(
+        &mut h,
+        handle - egui::vec2(60.0, 0.0),
+        egui::PointerButton::Primary,
+        false,
+    );
+    h.run_steps(3);
+    let f = Frame::take(&h);
+    let wider = f.of("col-author", &oid)[0];
+    assert!(
+        (wider.width() - (cell.width() + 60.0)).abs() < 2.0,
+        "{} -> {}",
+        cell.width(),
+        wider.width()
+    );
+    assert!(
+        h.state().views[&id]
+            .prefs
+            .col_widths
+            .get(1)
+            .is_some_and(|w| *w > 0)
+    );
+    check_layout(&f, "resized column");
+
+    // Right-click the Date header → Move left: date now before author.
+    h.get_by_label_contains("Date column").hover();
+    h.run_steps(2);
+    h.get_by_label_contains("Date column").click_secondary();
+    h.run_steps(1);
+    h.run_steps(1);
+    h.get_by_label("Move left").click();
+    h.run_steps(3);
+    let f = Frame::take(&h);
+    assert!(f.of("col-date", &oid)[0].left() < f.of("col-author", &oid)[0].left());
+    check_layout(&f, "reordered columns");
     h.state_mut().shutdown();
 }
 

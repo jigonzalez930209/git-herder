@@ -145,6 +145,18 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                 settings_section(ui, t("settings.commits"), "");
                 settings_switch(ui, t("settings.conventional"), "", &mut s.conventional_commits);
                 settings_switch(ui, t("settings.signoff"), "", &mut s.signoff);
+                settings_switch(
+                    ui,
+                    t("settings.preview_risky"),
+                    t("settings.preview_risky_hint"),
+                    &mut s.preview_risky,
+                );
+                settings_switch(
+                    ui,
+                    t("settings.secret_scan"),
+                    t("settings.secret_scan_hint"),
+                    &mut s.secret_scan,
+                );
                 settings_row(ui, t("settings.large_file"), "", |ui| {
                     ui.add(
                         egui::DragValue::new(&mut s.large_file_warning_mb)
@@ -186,6 +198,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                         extra.push(Cmd::ImportSettings);
                     }
                 });
+                crate::ui::dialogs::ai_settings(ui, &mut s.ai);
             }
             _ => {
                 ui.label(crate::ui::muted(ui, t("settings.keys_hint")));
@@ -324,6 +337,8 @@ pub(crate) fn previews(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     "gc" => Some(GitOp::GcAuto),
                     "maintenance" => Some(GitOp::Maintenance),
                     "prune" => Some(GitOp::Prune),
+                    "maintenance-start" => Some(GitOp::MaintenanceStart),
+                    "maintenance-stop" => Some(GitOp::MaintenanceStop),
                     _ => None,
                 };
                 if let Some(op) = op

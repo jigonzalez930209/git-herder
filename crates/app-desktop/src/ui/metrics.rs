@@ -171,6 +171,9 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     ("metrics.prune", "prune"),
                     ("metrics.clean", "clean"),
                     ("metrics.clean_ignored", "clean-ignored"),
+                    ("metrics.large", "large"),
+                    ("metrics.maintenance_start", "maintenance-start"),
+                    ("metrics.maintenance_stop", "maintenance-stop"),
                 ] {
                     if ui.button(t(k)).clicked() {
                         cmds.push(Cmd::Preview(id, what));

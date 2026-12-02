@@ -33,3 +33,17 @@ main, master, release/*
 Git Herder only force-pushes with `--force-with-lease`: the push is refused if the
 remote branch moved since your last fetch, so you cannot silently overwrite a colleague's
 commits. Plain `--force` is never used.
+
+## Rules for protected branches
+
+Each repository can add rules for its protected branches — right-click it in the sidebar
+→ **Repository settings…**:
+
+| Rule | Refuses |
+|---|---|
+| **No force push** | Force pushes (even with lease) to a protected branch. |
+| **Signed commits only** | Commits on a protected branch while commit signing (`commit.gpgsign`) is off. |
+| **Conventional Commits only** | Commit messages on a protected branch that do not follow `type(scope): description`. |
+
+A refused operation does not run; a message says which rule stopped it. The same window
+sets the repository's auto-fetch, metrics, pull strategy and trust.

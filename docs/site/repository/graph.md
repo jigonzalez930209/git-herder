@@ -30,6 +30,31 @@ When the pane is too narrow for the graph, the message and the columns, a **hori
 scroll bar** appears at the bottom instead of squeezing them; hide columns in
 *Filters* or use **Compact** to keep everything in view.
 
+### Columns
+
+Drag the left edge of a column header (*Hash*, *Author*, *Date*) to make it wider or
+narrower. Right-click a header to **Move left**, **Move right** or **Reset columns**.
+Widths and order are kept per repository.
+
+### Focus a branch
+
+Right-click a commit that carries a branch → **Focus *branch***: the commits of that
+branch's history stay bright and every other commit is dimmed. The **Focus: … ×** button
+in the toolbar ends it.
+
+### Drag and drop
+
+Drag a commit (or the branch on it) and drop it on another row: a menu offers **Merge
+*branch* into *current***, **Rebase *current* onto *target*** and **Cherry-pick**, each
+with a preview of how many commits it brings or replays. The usual confirmations and
+the [undo journal](../safety/undo.md) apply.
+
+### Scroll-bar markers
+
+The vertical scroll bar shows where things are in the whole history: **green** =
+`HEAD`, **amber** = tags, **yellow** = search matches, **blue** = the selected commit.
+Click a marker to jump to it.
+
 When a commit carries more branches and tags than fit next to its message, the extra
 badges **wrap onto additional lines** and the row grows taller; the pane never gets
 wider.
@@ -42,7 +67,7 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 
 | Action | How |
 |---|---|
-| Select a commit | Click it. Its details unfold **under the row** (hash, parents, author, branches, message and changed files; click a file to open its diff) and the Commit view shows the same commit. |
+| Select a commit | Click it. Its details unfold **under the row** (hash, parents, author, branches, message and changed files; click a file to preview its changes there and open its full diff in the Commit view) and the Commit view shows the same commit. |
 | Fold the details | Click the commit again, press `Esc` or click **×**. `Enter` folds / unfolds. Turn it off in *Filters → Open details under the commit*. |
 | Move the selection | `↑` / `↓` after clicking in the graph. |
 | Jump to the checked-out commit | `Ctrl+Shift+H` or the **⌖** button in the toolbar. |
@@ -56,6 +81,9 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 | **Search** (`Ctrl+F`) | Highlights commits whose message, hash or author contain the text; the others are dimmed. |
 | **Filters** | Opens the filter panel (below). |
 | **Compact** | Only the graph and the message: hides the hash, author and date columns. |
+| **Collapse merged** | Only `HEAD` and the branches not merged into it yet; merged branches fold into their merge commit. |
+| **Go to…** | Type a tag, branch, hash prefix or date (`YYYY-MM-DD`) and press `Enter`: the commit is selected and scrolled into view (within the loaded history). |
+| **Focus: *branch* ×** | Shown while a branch is focused; click to see every branch again. |
 | **Branch filter** | *All branches*, or only the history reachable from one branch. |
 | **⌖ Jump to HEAD** | Scrolls to and selects `HEAD`. |
 | **⟳ Refresh** | Re-reads status, refs and history. |

@@ -48,6 +48,63 @@ pub struct RepoOverrides {
     pub pull: Option<PullPreference>,
     /// The user explicitly trusts this repository's local config/hooks.
     pub trusted: bool,
+    /// Rules enforced on the protected branches of this repository.
+    pub policy: BranchPolicy,
+    /// The user allowed sending this repository's diffs and history to the AI provider.
+    pub ai_consent: bool,
+}
+
+/// Which model answers the AI assistant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AiProvider {
+    /// A local Ollama server (`http://localhost:11434`).
+    #[default]
+    Ollama,
+    /// Any server with an OpenAI-compatible chat API (llama.cpp, LM Studio, vLLM…).
+    OpenAiCompatible,
+    /// Anthropic's Claude API.
+    Claude,
+    /// Deterministic answers, no network (tests).
+    Fake,
+}
+
+/// The opt-in AI assistant. Nothing is sent while `enabled` is false, and only for
+/// repositories that consented ([`RepoOverrides::ai_consent`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    pub enabled: bool,
+    pub provider: AiProvider,
+    /// Server URL; empty = the provider's default.
+    pub base_url: String,
+    /// Model name; empty = the provider's default.
+    pub model: String,
+    /// Name of the environment variable holding the API key (never the key itself).
+    pub api_key_env: String,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider: AiProvider::Ollama,
+            base_url: String::new(),
+            model: String::new(),
+            api_key_env: "ANTHROPIC_API_KEY".into(),
+        }
+    }
+}
+
+/// Per-repository rules for protected branches (Settings → Git → Protected branches).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BranchPolicy {
+    /// Refuse force pushes (even with lease).
+    pub no_force_push: bool,
+    /// Refuse commits when commit signing is not enabled.
+    pub require_signed: bool,
+    /// Refuse commit messages that are not Conventional Commits.
+    pub require_conventional: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +144,13 @@ pub struct Settings {
     pub language: String,
     pub ui_scale: f32,
     pub reduced_motion: bool,
+    /// Scan commits and pushes for secrets (private keys, tokens, .env files) and stop.
+    pub secret_scan: bool,
+    /// Show the exact result of merges, rebases, cherry-picks, reverts and resets before
+    /// running them (simulated in a throw-away copy).
+    pub preview_risky: bool,
+    /// Opt-in AI assistant (off by default).
+    pub ai: AiSettings,
     /// Graph text starts right after each row's own lanes (off: one aligned column after
     /// the widest lane, as before 1.0.0-rc.6).
     pub graph_follow_lanes: bool,
@@ -133,6 +197,9 @@ impl Default for Settings {
             language: "en".into(),
             ui_scale: 1.0,
             reduced_motion: false,
+            secret_scan: true,
+            preview_risky: true,
+            ai: AiSettings::default(),
             graph_follow_lanes: true,
             max_in_flight: 1,
             command_timeout_secs: 120,
@@ -190,6 +257,16 @@ pub struct GraphPrefs {
     pub compact: bool,
     /// Clicking a commit does not open its details under the row.
     pub no_inline_details: bool,
+    /// Merged branches folded into their merge commit (only HEAD and unmerged branches).
+    pub collapse_merged: bool,
+    /// Order of the hash / author / date columns (0 = hash, 1 = author, 2 = date);
+    /// empty = default order.
+    pub col_order: Vec<u8>,
+    /// Widths of the hash / author / date columns in points; 0 or missing = default.
+    pub col_widths: Vec<u16>,
+    /// Branch whose history is highlighted (the rest dimmed); not saved across sessions.
+    #[serde(skip)]
+    pub focus_branch: Option<String>,
     pub scroll_row: usize,
 }
 
@@ -244,6 +321,49 @@ impl Session {
     }
 }
 
+/// A named sidebar filter (text, state toggles, group), applied from the sidebar or the
+/// command palette.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedView {
+    pub name: String,
+    pub filter: String,
+    pub dirty_only: bool,
+    pub ahead_only: bool,
+    pub behind_only: bool,
+    pub group: Option<GroupId>,
+}
+
+/// One repository in a workspace snapshot.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepoState {
+    pub project: ProjectId,
+    /// Checked-out branch (`None` = detached).
+    pub branch: Option<String>,
+    pub head: String,
+    pub dirty: bool,
+}
+
+/// The state of every repository at one moment, under a name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSnapshot {
+    pub name: String,
+    pub time: i64,
+    pub repos: Vec<RepoState>,
+}
+
+/// A change spanning several repositories: one branch name, one message.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChangeSet {
+    pub name: String,
+    pub branch: String,
+    pub message: String,
+    pub repos: Vec<ProjectId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StoreData {
@@ -253,6 +373,9 @@ pub struct StoreData {
     pub groups: Vec<Group>,
     pub settings: Settings,
     pub session: Session,
+    pub saved_views: Vec<SavedView>,
+    pub snapshots: Vec<WorkspaceSnapshot>,
+    pub change_sets: Vec<ChangeSet>,
 }
 
 impl Default for StoreData {
@@ -264,6 +387,9 @@ impl Default for StoreData {
             groups: Vec::new(),
             settings: Settings::default(),
             session: Session::default(),
+            saved_views: Vec::new(),
+            snapshots: Vec::new(),
+            change_sets: Vec::new(),
         }
     }
 }

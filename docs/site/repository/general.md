@@ -74,3 +74,19 @@ The clean preview also offers **Clean interactively in terminal**, which runs
 *Settings → Analytics → Compute repository metrics* turns the metrics off for all
 repositories (the view then says so). Metrics never run Git while you are doing
 something else: they wait in the low-priority part of the [Git queue](../app/queue.md).
+
+## Largest files in history
+
+*Maintenance → Largest files in history…* lists the 20 biggest files ever committed, on
+any branch — including files deleted since, which every clone still downloads. It
+explains how to remove one from history with
+[git-filter-repo](https://github.com/newren/git-filter-repo) (`git filter-repo
+--invert-paths --path <file>`): that rewrites every commit hash and everyone must
+re-clone, so Git Herder shows the command and never runs it.
+
+## Scheduled background maintenance
+
+*Maintenance → Schedule background maintenance…* runs `git maintenance start`: Git's
+own scheduler (cron, launchd or Task Scheduler) keeps the repository fast (prefetch,
+commit-graph, loose objects). *Stop background maintenance…* unregisters it. Both are
+previewed first.

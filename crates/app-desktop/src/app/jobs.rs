@@ -6,14 +6,7 @@ impl App {
 
     pub(crate) fn process_jobs(&mut self) {
         for c in self.engine.poll() {
-            if let Some(b) = &mut self.bulk
-                && b.tasks.contains(&c.id)
-            {
-                b.done += 1;
-                if c.cancelled {
-                    b.failed.push(format!("{}: {}", c.label, t("status.cancelled")));
-                }
-            }
+            self.bulk_task_done(c.id, c.cancelled);
             let Some(job) = c.output else {
                 if c.repo.is_some_and(|r| self.views.contains_key(&r))
                     && c.label.starts_with("analytics")
@@ -25,24 +18,7 @@ impl App {
             };
             self.apply_job(job);
         }
-        if self.bulk.as_ref().is_some_and(|b| b.done >= b.total) {
-            let b = self.bulk.take().expect("checked");
-            if b.failed.is_empty() {
-                self.toasts.success(tf("toast.bulk_done", &[&b.label, &b.total]));
-                self.os_notify(&b.label, &tf("toast.bulk_done", &[&b.label, &b.total]));
-            } else {
-                self.toasts
-                    .error(tf("toast.bulk_failed", &[&b.label, &b.failed.len(), &b.total]));
-                self.os_notify(
-                    &b.label,
-                    &tf("toast.bulk_failed", &[&b.label, &b.failed.len(), &b.total]),
-                );
-                self.banners.push(Banner {
-                    warn: true,
-                    text: format!("{}:\n{}", b.label, b.failed.join("\n")),
-                });
-            }
-        }
+        self.bulk_finish_check();
     }
 
     pub(crate) fn apply_job(&mut self, job: Job) {
@@ -98,8 +74,27 @@ impl App {
                                 .to_owned();
                             v.commit_box.prefilled_template = true;
                         }
+                        let i_lfs = i.lfs;
                         v.info = Some(*i);
                         v.info_error = None;
+                        let lfs = i_lfs && v.lfs.is_none();
+                        // First look at an open tab: ask its forge for pull requests / CI.
+                        if v.forge.is_none() && !v.forge_loading {
+                            let open = self.store.data.session.open_tabs.contains(&id);
+                            if open {
+                                self.load_forge(id);
+                            }
+                        }
+                        if lfs && self.store.data.session.open_tabs.contains(&id) {
+                            self.handle_lfs_load(id);
+                        }
+                        let first = self
+                            .views
+                            .get(&id)
+                            .is_some_and(|v| v.radar.is_none() && !v.radar_loading);
+                        if first && self.store.data.session.open_tabs.contains(&id) {
+                            self.load_radar(id);
+                        }
                     }
                     Err(e) => v.info_error = Some(e),
                 }
@@ -246,10 +241,56 @@ impl App {
                 Ok(p) => self.view(id).rebase_plan = Some((base, p)),
                 Err(e) => self.toast_err(e),
             },
+            Job::Forge(id, data) => {
+                let v = self.view(id);
+                v.forge_loading = false;
+                v.forge = Some(*data);
+            }
+            Job::ForgeAction(id, r) => {
+                match r {
+                    Ok(msg) => {
+                        self.toasts
+                            .success(tf("forge.done", &[&msg.lines().last().unwrap_or("")]));
+                    }
+                    Err(e) => self.toast_err(tf("forge.failed", &[&e])),
+                }
+                self.refresh(id, Priority::P1, true);
+                self.reload_graph(id);
+                self.load_forge(id);
+            }
+            j @ (Job::Reflog(..)
+            | Job::Tree(..)
+            | Job::Exported(..)
+            | Job::Lfs(..)
+            | Job::Radar(..)
+            | Job::Rehearsal(..)
+            | Job::Semantic(..)
+            | Job::Symbols(..)
+            | Job::Preflight(..)
+            | Job::Hooks(..)) => self.history_job(j),
+            Job::Ai(id, task, r) => self.ai_answer(id, task, r),
+            Job::Simulation(id, op, r) => match r {
+                Ok(report) => self.simulation = Some((id, *op, report)),
+                Err(e) => {
+                    self.toast_err(tf("sim.failed", &[&e]));
+                    self.sim_error = Some(e);
+                }
+            },
+            j @ (Job::Deps(_)
+            | Job::Snapshot(_)
+            | Job::SnapshotDiff(..)
+            | Job::AtDate(..)
+            | Job::ReleasePlan(..)
+            | Job::Multi(..)) => self.workspace_job(j),
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;
-                self.global_search.last_query = q;
+                self.global_search.last_query = q.text;
+            }
+            Job::Activity(since, items) => {
+                self.timeline.running = false;
+                self.timeline.since = Some(since);
+                self.timeline.items = items;
             }
             Job::Warnings(id, w) => self.view(id).commit_box.warnings = w,
             Job::Images(id, r) => {
@@ -301,6 +342,12 @@ impl App {
     pub(crate) fn op_done(&mut self, id: ProjectId, o: crate::ops::OpOutcome) {
         // Automatic fetches stay silent; failures go to the log and the status bar.
         let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
+        // Bulk actions report per repository in their own table, not in toasts.
+        let in_bulk = self.bulk_record(id, &o);
+        // New remote state: look for conflicts again (open tabs only).
+        if o.ok && o.label.starts_with("Fetch") && self.store.data.session.open_tabs.contains(&id) {
+            self.load_radar(id);
+        }
         let v = self.view(id);
         if quiet {
             if !o.ok {
@@ -326,7 +373,7 @@ impl App {
             } else {
                 format!("{}: {}", o.label, o.message.lines().next().unwrap_or(""))
             };
-            if self.bulk.is_none() {
+            if !in_bulk {
                 if o.label.starts_with("Fetch") || o.label.starts_with("Pull") || o.label.starts_with("Push")
                 {
                     self.os_notify("Git Herder", &msg);
@@ -336,7 +383,9 @@ impl App {
         } else {
             v.running_ops = v.running_ops.saturating_sub(1);
             v.last_failure = Some(o.clone());
-            self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
+            if !in_bulk {
+                self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
+            }
             let text = match o.kind {
                 Some(FailureKind::AuthRequired) => tf("error.auth", &[&o.label]),
                 Some(FailureKind::IndexLocked) => tf("error.locked", &[&o.label]),
@@ -347,11 +396,7 @@ impl App {
                 Some(FailureKind::HookFailed) => tf("error.hook", &[&o.label]),
                 _ => format!("{}: {}", o.label, o.message.lines().next().unwrap_or("")),
             };
-            if let Some(b) = &mut self.bulk {
-                let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
-                b.failed
-                    .push(format!("{name}: {}", o.message.lines().next().unwrap_or("")));
-            } else {
+            if !in_bulk {
                 self.toasts.error(text);
             }
         }

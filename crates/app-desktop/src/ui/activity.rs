@@ -17,10 +17,13 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
         .filter(|s| s.is_dirty())
         .map(|s| s.entries.len());
     let accent = ui.visuals().selection.stroke.color;
+    // 40 pt per icon, less when the window is short: every view stays reachable.
+    let step = ((rect.height() - 8.0) / InspectorTab::ALL.len() as f32).clamp(24.0, 40.0);
     let mut y = rect.top() + 4.0;
     for tab in InspectorTab::ALL {
-        let r = egui::Rect::from_min_size(egui::pos2(rect.left(), y), egui::vec2(ACTIVITY_W, 40.0));
-        y += 40.0;
+        let r = egui::Rect::from_min_size(egui::pos2(rect.left(), y), egui::vec2(ACTIVITY_W, step));
+        y += step;
+        crate::ui::probe::record(ui.ctx(), "activity", tab.key(), r);
         let resp = ui.interact(
             r,
             ui.scope_id().with(("activity", tab.key())),
@@ -44,7 +47,7 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
         } else {
             ui.visuals().weak_text_color()
         };
-        crate::ui::style::paint_icon(ui, tab.icon(), r.center(), 20.0, color);
+        crate::ui::style::paint_icon(ui, tab.icon(), r.center(), (step / 2.0).min(20.0), color);
         if tab == InspectorTab::Changes
             && let Some(n) = changes
         {

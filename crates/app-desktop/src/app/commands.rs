@@ -176,30 +176,156 @@ impl App {
             Cmd::Refresh(id) => {
                 self.refresh(id, Priority::P0, true);
                 self.reload_graph(id);
+                self.load_forge(id);
             }
             Cmd::RefreshAll => {
                 for id in self.store.data.sorted_ids() {
                     self.refresh(id, Priority::P2, true);
                 }
             }
-            Cmd::FetchAll => self.bulk(
-                GitOp::Fetch {
-                    remote: None,
-                    prune: false,
-                },
-                t("bulk.fetch"),
-            ),
-            Cmd::PullAllFf => self.bulk(GitOp::Pull(PullStrategy::FastForwardOnly), t("bulk.pull")),
+            Cmd::FetchAll => self.start_bulk(BulkOp::Fetch, BulkScope::All, None),
+            Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
+            Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
+            Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::GitSkipScan(id, op) => {
+                self.findings = None;
+                self.scan_bypass = Some(id);
+                self.run_op(id, op);
+            }
+            Cmd::DismissFindings => self.findings = None,
+            Cmd::RepoSettings(id) => self.repo_settings = id,
+            Cmd::Ai(id, task) => self.ai_request(id, task),
+            Cmd::Simulate(id, op) => self.preview(id, op),
+            Cmd::DismissPreview => self.simulation = None,
+            Cmd::RunPreviewed => {
+                // The preview counts as the confirmation: run it as shown.
+                if let Some((id, op, _)) = self.simulation.take() {
+                    self.preview_bypass = Some(id);
+                    if op.is_destructive() {
+                        self.run_op(id, op);
+                    } else {
+                        self.request_op(id, op);
+                    }
+                }
+            }
+            Cmd::WsSnapshotPrompt => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::Snapshot,
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            c @ (Cmd::WsDeps
+            | Cmd::WsSnapshot(_)
+            | Cmd::WsDeleteSnapshot(_)
+            | Cmd::WsRestore(_)
+            | Cmd::WsDiff(..)
+            | Cmd::WsAt(_)
+            | Cmd::WsReleasePlan
+            | Cmd::WsRelease
+            | Cmd::WsSaveChangeSet
+            | Cmd::WsDeleteChangeSet(_)
+            | Cmd::WsChangeSet(..)
+            | Cmd::WsUndoLast) => self.workspace_cmd(c),
+            Cmd::AiConsent(allow) => self.ai_consent(allow),
+            Cmd::CloseExplanation => self.ai.explanation = None,
+            c @ (Cmd::LoadReflog(_)
+            | Cmd::LoadLfs(_)
+            | Cmd::LoadRadar(_)
+            | Cmd::LoadSymbols(..)
+            | Cmd::Rehearse(..)
+            | Cmd::LoadHooks(_)
+            | Cmd::ToggleHook(..)
+            | Cmd::LfsLockPrompt(_)
+            | Cmd::BrowseTree(..)
+            | Cmd::CloseTree(_)
+            | Cmd::OpenFileAt(..)
+            | Cmd::SaveFileAt(..)) => self.history_cmd(ctx, c),
+            Cmd::LoadForge(id) => self.load_forge(id),
+            Cmd::CreatePrPrompt(id, branch) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::CreatePr(id, branch.clone()),
+                    value: branch.replace(['-', '_', '/'], " "),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::CheckoutPr(id, n) => {
+                if let (Some(path), Some(forge)) = (
+                    self.path_of(id),
+                    self.view(id).forge.as_ref().and_then(|f| f.forge),
+                ) {
+                    self.engine.forge_checkout(id, &path, forge, n);
+                }
+            }
+            Cmd::OpenUrl(url) => {
+                if (url.starts_with("https://") || url.starts_with("http://"))
+                    && let Err(e) = ::open::that_detached(&url)
+                {
+                    self.toast_err(e.to_string());
+                }
+            }
+            Cmd::Toast(msg) => {
+                self.toasts.info(msg);
+            }
+            Cmd::FocusBranch(id, b) => self.view(id).prefs.focus_branch = b,
+            Cmd::SaveViewPrompt => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::SaveView,
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
+            Cmd::ApplyView(i) => {
+                if let Some(v) = self.store.data.saved_views.get(i).cloned() {
+                    let f = &mut self.sidebar;
+                    f.filter = v.filter;
+                    f.dirty_only = v.dirty_only;
+                    f.ahead_only = v.ahead_only;
+                    f.behind_only = v.behind_only;
+                    f.group_filter = v.group;
+                }
+            }
+            Cmd::DeleteView(i) => {
+                if i < self.store.data.saved_views.len() {
+                    self.store.data.saved_views.remove(i);
+                    self.store.mark_dirty();
+                }
+            }
+            Cmd::ClearSidebarFilter => {
+                let f = &mut self.sidebar;
+                f.filter.clear();
+                f.dirty_only = false;
+                f.ahead_only = false;
+                f.behind_only = false;
+                f.group_filter = None;
+            }
+            Cmd::BulkConfirm(true) => self.confirm_bulk(),
+            Cmd::BulkConfirm(false) => self.bulk_confirm = None,
+            Cmd::ShowView(id, tab) => self.view(id).tab = tab,
+            Cmd::ShowBulkReport(open) => self.bulk_report_open = open && self.bulk_report.is_some(),
+            Cmd::BulkCheckoutPrompt(scope) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::BulkCheckout(scope),
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
             Cmd::CancelTask(task) => {
                 self.engine.sched.cancel(task);
             }
             Cmd::CancelBulk => {
-                if let Some(b) = self.bulk.take() {
-                    for id in b.tasks {
-                        self.engine.sched.cancel(id);
+                if let Some(b) = &mut self.bulk {
+                    for (task, _) in std::mem::take(&mut b.tasks) {
+                        self.engine.sched.cancel(task);
                     }
+                    b.done = b.total;
                     self.toasts.info(t("toast.bulk_cancelled"));
                 }
+                self.bulk_finish_check();
             }
             other => self.handle_repo(ctx, other),
         }
@@ -211,6 +337,7 @@ impl App {
     pub(super) fn picked(&mut self, ctx: &egui::Context, purpose: PickFor, path: PathBuf) {
         match purpose {
             PickFor::AddRepository => self.handle(ctx, Cmd::AddPath(path)),
+            PickFor::SaveFileAt => self.save_file_picked(path),
             PickFor::ScanFolder => {
                 self.engine.scan_root(path);
                 self.toasts.info(t("toast.scanning"));

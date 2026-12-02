@@ -12,6 +12,28 @@ impl App {
         self.store.data.session.active_tab
     }
 
+    /// Reads pull requests / CI for `id` when its remote is on a known forge.
+    pub(crate) fn load_forge(&mut self, id: ProjectId) {
+        let Some(path) = self.path_of(id) else { return };
+        let Some(url) = crate::engine::forge::forge_remote(self.view(id).info.as_ref()) else {
+            return;
+        };
+        if crate::forge::Forge::from_url(&url).is_some() {
+            self.view(id).forge_loading = true;
+            self.engine.load_forge(id, &path, &url);
+        }
+    }
+
+    /// Every repository that exists on disk, in sidebar order.
+    pub(crate) fn all_repo_paths(&self) -> Vec<(ProjectId, PathBuf)> {
+        self.store
+            .data
+            .sorted_ids()
+            .into_iter()
+            .filter_map(|id| self.path_of(id).filter(|p| p.exists()).map(|p| (id, p)))
+            .collect()
+    }
+
     pub(crate) fn path_of(&self, id: ProjectId) -> Option<PathBuf> {
         self.store.project(id).map(|p| p.path.clone())
     }

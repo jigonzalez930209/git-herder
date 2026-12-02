@@ -63,3 +63,28 @@ Equivalent Git: `git bisect start; git bisect bad HEAD; git bisect good v1.2.0; 
 Lists the settings in this repository's own configuration that can execute programs
 (filter drivers, `core.fsmonitor`, `textconv`, hooks, `core.sshCommand`…) and whether
 they are currently active. See [Trusted repositories](../safety/trust.md).
+
+## Reflog: recover lost commits
+
+**Reflog** lists where `HEAD` has been (newest first): commits, resets, checkouts,
+rebases. An entry marked **lost** is a commit that no branch, tag or remote reaches any
+more — typically what a `reset --hard`, a rebase or a deleted branch left behind. Git
+keeps it only until the reflog expires (90 days by default).
+
+For any entry: **Create branch here…** keeps it for good, **Checkout (detached)** looks
+at it, **Browse files** shows its files.
+
+**Example:** you ran *Reset → Hard* one commit too far. Open *Tools → Reflog → Load
+reflog*, find the commit marked **lost** and press **Create branch here…**.
+
+## Hooks
+
+**Hooks** lists the repository's Git hooks (from `core.hooksPath` or `.git/hooks`;
+`*.sample` files are not listed). Untick one to disable it — it is renamed to
+`<name>.disabled`, never deleted — and tick it to enable it again. **Run** runs a hook in
+the integrated console. When the repository uses the
+[pre-commit](https://pre-commit.com) framework, **Run on all files** runs
+`pre-commit run --all-files`.
+
+Git Herder never runs the hooks of an [untrusted repository](../safety/trust.md); the
+section offers to trust it.

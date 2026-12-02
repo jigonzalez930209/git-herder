@@ -19,6 +19,20 @@ pub use commit::*;
 mod resources;
 #[allow(unused_imports)]
 pub use resources::*;
+mod hooks;
+pub(crate) use hooks::*;
+mod lfs;
+pub(crate) use lfs::*;
+mod pulls;
+mod radar;
+pub mod semantic;
+pub(crate) use radar::*;
+pub(crate) use semantic::{conflict_assist, semantic_summary, symbols_panel};
+mod reflog;
+pub(crate) use reflog::*;
+mod tree;
+pub(crate) use pulls::*;
+pub(crate) use tree::*;
 mod tools;
 use std::collections::BTreeSet;
 #[allow(unused_imports)]
@@ -61,7 +75,17 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         InspectorTab::Remotes => remotes_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::Worktrees => worktrees_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::File => file_tab(ui, app.view(id), id, &mut cmds),
-        InspectorTab::Tools => tools_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Tools => {
+            let trusted = app.store.project(id).is_some_and(|p| p.overrides.trusted);
+            hooks_section(ui, app.view(id), id, trusted, &mut cmds);
+            ui.separator();
+            tools_tab(ui, app.view(id), id, &mut cmds)
+        }
+        InspectorTab::Radar => radar_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::PullRequests => {
+            let ai = app.store.data.settings.ai.enabled;
+            pulls_tab(ui, app.view(id), id, ai, &mut cmds)
+        }
     }
     cmds
 }

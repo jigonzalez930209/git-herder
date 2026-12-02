@@ -25,6 +25,7 @@ egui = { version = "0.37", default-features = false, features = ["monochrome_emo
 git-core.workspace = true
 git-scheduler.workspace = true
 git-graph.workspace = true
+git-semantic.workspace = true
 git-analytics.workspace = true
 git-ops-journal.workspace = true
 repo-store.workspace = true
@@ -45,6 +46,10 @@ arboard = { version = "3", default-features = false }
 notify-rust = "4"
 # Image diff preview (decoded on the Git worker thread).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+# Private temporary files (AI request config with the API key, read by curl -K).
+tempfile.workspace = true
+# Manifests of the repositories (Cargo.toml, pyproject.toml) for the dependency map.
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["snapshot", "eframe", "wgpu"] }

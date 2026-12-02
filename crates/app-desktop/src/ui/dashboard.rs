@@ -10,6 +10,9 @@ use crate::i18n::{t, tf};
 #[derive(Default)]
 pub struct SearchState {
     pub query: String,
+    /// Search the changes' content (pickaxe) instead of messages / authors / hashes.
+    pub content: bool,
+    pub path: String,
     pub running: bool,
     pub last_query: String,
     pub results: Vec<(ProjectId, Commit)>,
@@ -38,6 +41,10 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             if ui.button(t("cmd.refresh-all")).clicked() {
                 cmds.push(Cmd::RefreshAll);
             }
+            let has_report = app.bulk_report.is_some();
+            ui.menu_button(t("bulk.menu_all"), |ui| {
+                crate::ui::dialogs::bulk_menu(ui, crate::app::BulkScope::All, has_report, &mut cmds);
+            });
         });
     });
 
@@ -97,7 +104,31 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         }
     });
     ui.add_space(6.0);
+    crate::ui::attention::section(app, ui, &mut cmds);
+    crate::ui::timeline::section(app, ui, &mut cmds);
+    ui.add_space(6.0);
 
+    // Ask the history (AI): the answer fills the search fields below, to check and run.
+    if app.store.data.settings.ai.enabled {
+        let q = &mut app.ai.question;
+        ui.horizontal(|ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(q)
+                    .hint_text(t("ai.ask_hint"))
+                    .desired_width(420.0),
+            );
+            let go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button(t("ai.ask")).clicked() || go) && !q.trim().is_empty() {
+                cmds.push(Cmd::Ai(
+                    crate::app::DASHBOARD,
+                    crate::ai::AiTask::AskHistory(q.trim().to_owned()),
+                ));
+            }
+            if app.ai.running {
+                ui.spinner();
+            }
+        });
+    }
     // Global search.
     let s = &mut app.global_search;
     ui.horizontal(|ui| {
@@ -107,8 +138,20 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 .desired_width(320.0),
         );
         let go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.checkbox(&mut s.content, t("dashboard.search_content"))
+            .on_hover_text(t("dashboard.search_content_hint"));
+        ui.add(
+            egui::TextEdit::singleline(&mut s.path)
+                .hint_text(t("dashboard.search_path"))
+                .desired_width(140.0),
+        );
         if (ui.button(t("dashboard.search")).clicked() || go) && !s.query.trim().is_empty() && !s.running {
-            cmds.push(Cmd::GlobalSearch(s.query.trim().to_owned()));
+            let path = s.path.trim();
+            cmds.push(Cmd::GlobalSearch(crate::engine::SearchSpec {
+                text: s.query.trim().to_owned(),
+                content: s.content,
+                path: (!path.is_empty()).then(|| path.to_owned()),
+            }));
         }
         if s.running {
             ui.spinner();
@@ -154,6 +197,9 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     }
     ui.separator();
 
+    crate::ui::workspace_panel::show(app, ui, &mut cmds);
+    let views = &app.views;
+    let projects = &app.store.data.projects;
     // Repository table.
     egui::ScrollArea::vertical()
         .id_salt("dash-table")

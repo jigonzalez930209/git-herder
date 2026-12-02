@@ -29,14 +29,18 @@ pub enum InspectorTab {
     Worktrees,
     File,
     Tools,
+    PullRequests,
+    Radar,
 }
 
 impl InspectorTab {
-    pub const ALL: [InspectorTab; 10] = [
+    pub const ALL: [InspectorTab; 12] = [
         InspectorTab::General,
         InspectorTab::Changes,
         InspectorTab::Commit,
         InspectorTab::Branches,
+        InspectorTab::PullRequests,
+        InspectorTab::Radar,
         InspectorTab::Stashes,
         InspectorTab::Tags,
         InspectorTab::Remotes,
@@ -57,6 +61,8 @@ impl InspectorTab {
             InspectorTab::Worktrees => "folder-open",
             InspectorTab::File => "history",
             InspectorTab::Tools => "wrench",
+            InspectorTab::PullRequests => "git-pull-request",
+            InspectorTab::Radar => "radar",
         }
     }
     pub fn key(self) -> &'static str {
@@ -71,6 +77,8 @@ impl InspectorTab {
             InspectorTab::Worktrees => "tab.worktrees",
             InspectorTab::File => "tab.file",
             InspectorTab::Tools => "tab.tools",
+            InspectorTab::PullRequests => "tab.pull_requests",
+            InspectorTab::Radar => "tab.radar",
         }
     }
     /// Short explanation shown on hover in the activity bar.
@@ -86,8 +94,29 @@ impl InspectorTab {
             InspectorTab::Worktrees => "tab.hint.worktrees",
             InspectorTab::File => "tab.hint.file",
             InspectorTab::Tools => "tab.hint.tools",
+            InspectorTab::PullRequests => "tab.hint.pull_requests",
+            InspectorTab::Radar => "tab.hint.radar",
         }
     }
+}
+
+/// Git LFS state of a repository.
+#[derive(Clone, Debug, Default)]
+pub struct LfsState {
+    /// (path, downloaded) — not downloaded = pointer only.
+    pub files: Vec<(String, bool)>,
+    pub locks: Vec<git_core::repo::LfsLock>,
+    pub error: Option<String>,
+}
+
+/// The directory of a commit being browsed.
+#[derive(Clone, Debug, Default)]
+pub struct TreeBrowse {
+    pub rev: String,
+    pub dir: String,
+    pub entries: Vec<git_core::repo::TreeEntry>,
+    pub loading: bool,
+    pub error: Option<String>,
 }
 
 /// A row of the graph: a real commit or the virtual "uncommitted changes" node.
@@ -156,6 +185,36 @@ pub struct RepoView {
     pub graph_focused: bool,
     /// The selected commit's details are unfolded under its row (Git Graph style).
     pub inline_open: bool,
+    /// Git LFS files and locks (Worktrees view).
+    pub lfs: Option<LfsState>,
+    /// Conflict Radar: last report, and the last rebase rehearsal (target, result).
+    pub radar: Option<Result<crate::engine::radar::RadarReport, String>>,
+    pub radar_loading: bool,
+    pub rehearsal: Option<(String, crate::engine::radar::Rehearsal)>,
+    /// Semantic summary of the selected commit: (commit, per-file changes).
+    pub semantic: Option<(String, Result<Vec<git_semantic::FileChanges>, String>)>,
+    /// Symbols of the file in the File view, and the one whose timeline is shown.
+    pub symbols: Option<Result<crate::engine::semantic::FileSymbols, String>>,
+    pub symbol_open: Option<String>,
+    /// Refactor-aware help for the open conflict, computed once per file.
+    pub assists: Option<(String, Vec<crate::ui::inspector::semantic::Assist>)>,
+    /// Hooks folder, hooks and whether pre-commit is configured (Tools view).
+    pub hooks: Option<Result<crate::engine::HooksInfo, String>>,
+    /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.
+    pub drag: Option<String>,
+    pub drop: Option<crate::ui::graph::dnd::DropPlan>,
+    /// HEAD's reflog (Tools view), newest first.
+    pub reflog: Option<Vec<git_core::repo::ReflogEntry>>,
+    pub reflog_loading: bool,
+    /// Browsing the files of a commit (Commit view).
+    pub tree: Option<TreeBrowse>,
+    /// Pull requests and CI from the forge CLI (`None` until read).
+    pub forge: Option<crate::forge::ForgeData>,
+    pub forge_loading: bool,
+    /// Commits of the focused branch: (branch, loaded commits, set).
+    pub focus_cache: Option<(String, usize, HashSet<String>)>,
+    /// Text of the graph's "Go to" field.
+    pub goto: String,
     // inspector
     pub tab: InspectorTab,
     pub tree_view: bool,
@@ -219,6 +278,10 @@ impl RepoView {
             grep: None,
             path: opt(&self.search_path),
             revisions: Vec::new(),
+            since: None,
+            until: None,
+            pickaxe: None,
+            collapse_merged: self.prefs.collapse_merged,
         };
         if let Some(b) = &self.branch_filter {
             q.revisions.push(b.clone());

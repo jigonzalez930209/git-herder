@@ -3,7 +3,7 @@
 use crisol::egui::{self, Color32, RichText, Sense, Ui};
 use repo_store::{GroupId, Project, ProjectId};
 
-use crate::app::{App, Cmd};
+use crate::app::{App, BulkScope, Cmd};
 use crate::i18n::{t, tf};
 use crate::state::RepoView;
 
@@ -218,6 +218,10 @@ fn project_row(
             cmds.push(Cmd::CopyText(p.path.display().to_string()));
             ui.close();
         }
+        if ui.button(t("repo_settings.open")).clicked() {
+            cmds.push(Cmd::RepoSettings(Some(p.id)));
+            ui.close();
+        }
         ui.separator();
         let fav = if p.favorite {
             t("sidebar.unfavorite")
@@ -324,6 +328,7 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
 
 fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
+    let has_report = app.bulk_report.is_some();
     // Buttons first (right to left), then the title truncated to the space left, so a
     // narrow sidebar never pushes the buttons out or overlaps them.
     ui.horizontal(|ui| {
@@ -351,6 +356,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             });
         });
     });
+    let views = app.store.data.saved_views.clone();
     let f = &mut app.sidebar;
     ui.add(
         egui::TextEdit::singleline(&mut f.filter)
@@ -361,6 +367,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         ui.toggle_value(&mut f.dirty_only, t("sidebar.f_dirty"));
         ui.toggle_value(&mut f.ahead_only, t("sidebar.f_ahead"));
         ui.toggle_value(&mut f.behind_only, t("sidebar.f_behind"));
+        crate::ui::sidebar_views::menu(ui, &views, &mut cmds);
     });
     ui.separator();
 
@@ -435,6 +442,10 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                             cmds.push(Cmd::DeleteGroup(g.id));
                             ui.close();
                         }
+                        ui.separator();
+                        ui.menu_button(t("bulk.menu_group"), |ui| {
+                            crate::ui::dialogs::bulk_menu(ui, BulkScope::Group(g.id), has_report, &mut cmds);
+                        });
                     });
                     if g.collapsed {
                         continue;

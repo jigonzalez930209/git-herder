@@ -1,6 +1,16 @@
 //! Bridges the UI and the sequential Git scheduler. Every Git call made by the
 //! application is submitted here as a task with a priority and a coalescing key.
+mod ai;
 mod background;
+pub mod forge;
+mod history;
+pub mod radar;
+mod safety;
+pub mod semantic;
+mod simulate;
+pub mod workspace;
+pub use history::REFLOG_LIMIT;
+pub use safety::HooksInfo;
 mod images;
 pub use images::{ImagePair, is_image};
 use std::path::{Path, PathBuf};
@@ -22,6 +32,17 @@ use repo_store::{AnalyticsCache, ProjectId};
 use serde::{Deserialize, Serialize};
 
 use crate::ops::{GitOp, OpOutcome, run_op};
+
+/// A search across every repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSpec {
+    pub text: String,
+    /// Search the changes' content (pickaxe, `git log -S`) instead of messages, authors
+    /// and hashes.
+    pub content: bool,
+    /// Only commits touching this path.
+    pub path: Option<String>,
+}
 
 /// Branches, tags, stashes... everything shown in the resource views.
 #[derive(Clone, Debug, Default)]
@@ -62,6 +83,53 @@ pub enum DiffKey {
 /// Results delivered back to the UI thread.
 #[derive(Debug)]
 pub enum Job {
+    /// A risky operation simulated in a sandbox: its exact result.
+    Simulation(
+        ProjectId,
+        Box<GitOp>,
+        Result<crate::ops::sandbox::SimReport, String>,
+    ),
+    Deps(Vec<crate::workspace::deps::Edge>),
+    Snapshot(repo_store::WorkspaceSnapshot),
+    SnapshotDiff(String, String, Vec<crate::workspace::snapshot::RepoDiff>),
+    AtDate(i64, workspace::AtDate),
+    ReleasePlan(String, workspace::ReleasePlan),
+    /// A multi-repository action finished: (label, per-repository result).
+    Multi(String, workspace::MultiResult),
+    /// Semantic summary of a commit.
+    Semantic(ProjectId, String, Result<Vec<git_semantic::FileChanges>, String>),
+    Symbols(ProjectId, Result<semantic::FileSymbols, String>),
+    Radar(ProjectId, Result<radar::RadarReport, String>),
+    /// A rehearsed rebase onto a target: (steps, the step that would stop).
+    Rehearsal(ProjectId, String, radar::Rehearsal),
+    /// An AI assistant answer (and a note on what was not sent).
+    Ai(
+        ProjectId,
+        crate::ai::AiTask,
+        Result<(String, Option<String>), String>,
+    ),
+    Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    Hooks(ProjectId, Result<HooksInfo, String>),
+    /// Secret scan before a commit / push: the operation and what was found.
+    Preflight(
+        ProjectId,
+        Box<GitOp>,
+        Result<Vec<crate::ops::secrets::Finding>, String>,
+    ),
+    Lfs(ProjectId, Box<crate::state::LfsState>),
+    /// Directory listing at a commit: (rev, dir, entries).
+    Tree(
+        ProjectId,
+        String,
+        String,
+        Result<Vec<git_core::repo::TreeEntry>, String>,
+    ),
+    /// A file written from a commit (and whether to open it).
+    Exported(Result<PathBuf, String>, bool),
+    /// Pull requests and CI of a repository.
+    Forge(ProjectId, Box<crate::forge::ForgeData>),
+    /// Result of creating / checking out a pull request (message or error).
+    ForgeAction(ProjectId, Result<String, String>),
     Status(ProjectId, Result<RepoStatus, String>),
     Info(ProjectId, Result<Box<RepoInfo>, String>),
     Log {
@@ -80,7 +148,9 @@ pub enum Job {
     Scan(Vec<PathBuf>),
     Conflict(ProjectId, String, Result<[Option<String>; 3], String>),
     RebasePlan(ProjectId, String, Result<Vec<RebaseTodoItem>, String>),
-    Search(String, Vec<(ProjectId, Commit)>),
+    Search(SearchSpec, Vec<(ProjectId, Commit)>),
+    /// The user's own commits in every repository since a time (activity timeline).
+    Activity(i64, Vec<(ProjectId, Commit)>),
     Preview(ProjectId, String, Result<String, String>),
     Images(ProjectId, Result<Box<ImagePair>, String>),
     Warnings(ProjectId, Vec<crate::ops::CommitWarning>),
@@ -100,6 +170,8 @@ pub struct Engine {
     /// Repositories the user trusts: their own config (filters, hooks, textconv, …) may
     /// run programs. Every other repository runs Git with that config neutralised.
     pub trusted: std::collections::HashSet<PathBuf>,
+    /// Parsed symbols by blob id (Semantic Git).
+    pub symbols: semantic::SymbolCache,
     /// Empty folder used as `core.hooksPath` for untrusted repositories.
     pub no_hooks_dir: PathBuf,
 }
@@ -128,6 +200,7 @@ impl Engine {
             analytics_max_commits: 50_000,
             timeout: Duration::from_secs(120),
             trusted: Default::default(),
+            symbols: Default::default(),
             no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
         }
     }
@@ -334,6 +407,30 @@ impl Engine {
                         }
                     }),
                     "clean-ignored" => repo.clean_preview(true, c).map(|v| v.join("\n")),
+                    "large" => repo.largest_history_blobs(20, c).map(|v| {
+                        let mut s: String = v
+                            .iter()
+                            .map(|b| format!("{:>10}  {}", crate::ui::bytes(b.size), b.path))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if let Some(top) = v.first() {
+                            s.push_str(&format!(
+                                "\n\nThese stay in every clone even if deleted today. Removing one rewrites the \
+                                 history (new commit hashes; everyone must re-clone), e.g. with git-filter-repo:\n\n  \
+                                 git filter-repo --invert-paths --path {}\n\nGit Herder does not run it for you.",
+                                crate::ops::shell_quote(&top.path)
+                            ));
+                        }
+                        s
+                    }),
+                    "maintenance-start" => Ok("Registers this repository for Git's scheduled background maintenance \
+                        (git maintenance start): hourly prefetch, daily loose-object and commit-graph upkeep, run \
+                        by your system's scheduler (cron, launchd or Task Scheduler). Undo with Stop background \
+                        maintenance."
+                        .to_owned()),
+                    "maintenance-stop" => Ok("Removes this repository from Git's scheduled maintenance \
+                        (git maintenance unregister)."
+                        .to_owned()),
                     "prune" => repo.prune_preview(c).map(|s| {
                         if s.trim().is_empty() {
                             "No unreachable loose objects".into()

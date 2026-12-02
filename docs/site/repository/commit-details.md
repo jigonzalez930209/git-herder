@@ -28,3 +28,9 @@ commit. See [Commit graph](graph.md#comparing-two-commits).
 
 Select the fix commit and look at **In branches**: if `release/1.4` is listed, the fix is
 in that release branch. Equivalent Git: `git branch -a --contains <hash>`.
+
+## Browse files at this commit
+
+**Browse files** shows every file as it was at the selected commit: click folders to go
+in (the breadcrumb goes back), **Open** a read-only copy with its default app or **Save
+as…** a copy anywhere.

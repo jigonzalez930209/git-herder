@@ -77,14 +77,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         }
     }
 
-    // Columns: the compact table keeps only the graph and the summary.
-    let compact = v.prefs.compact;
-    let cols = [
-        (!compact && !v.prefs.hide_hash, COL_HASH),
-        (!compact && !v.prefs.hide_author, COL_AUTHOR),
-        (!compact && !v.prefs.hide_date, COL_DATE),
-    ];
-    let cols_w: f32 = cols.iter().filter(|c| c.0).map(|c| c.1 + 12.0).sum::<f32>();
+    // Columns (order and widths per repository); compact keeps only graph + summary.
+    let cols = header::columns(&v.prefs);
+    let cols_w = header::total(&cols);
+    // Header strip above the table (drawn after it, when the scroll offset is known).
+    let header_rect = (!cols.is_empty()).then(|| {
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), header::HEADER_H), Sense::hover())
+            .0
+    });
     let full_graph_w = v.layout.max_width().max(1) as f32 * LANE_W + crate::ui::style::PANEL_X as f32 + 6.0;
     // Never squeeze: past this width the table scrolls sideways instead of overlapping.
     // The vertical bar is solid (always shown) and takes its width from the viewport.
@@ -114,7 +114,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         .zip(v.layout.rows())
         .map(|(r, l)| match r.commit.and_then(|i| v.commits.get(i)) {
             Some(c) if !c.refs.is_empty() => {
-                let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                let badges = rows::ref_badges(
+                    c,
+                    hide_tags,
+                    hide_remotes,
+                    v.forge.as_ref(),
+                    v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                );
                 rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
             }
             _ => (Vec::new(), 0.0),
@@ -133,6 +139,10 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     }
     // Solid bars (not floating): the sideways scroll must be visible without hovering.
     let scroll_style = std::mem::replace(&mut ui.spacing_mut().scroll, egui::style::ScrollStyle::solid());
+    // Branch focus: the focused branch's commits stay, the rest is dimmed.
+    navigate::focus_set(v);
+    let focus = v.prefs.focus_branch.as_ref().and(v.focus_cache.take());
+    let (mut drag_stopped, mut drop_target) = (false, None::<String>);
     let out = area.show_viewport(ui, |ui, vp| {
         ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
@@ -158,25 +168,47 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 origin + egui::vec2(0.0, offsets[row]),
                 egui::vec2(content_w, row_h(row)),
             );
-            let resp = ui.interact(rect, ui.scope_id().with(("graph-row", row)), Sense::click());
+            let resp = ui.interact(
+                rect,
+                ui.scope_id().with(("graph-row", row)),
+                Sense::click_and_drag(),
+            );
+            // Drag & drop: a commit dragged onto another row offers merge / rebase / pick.
+            if resp.drag_started() && commit.is_some() {
+                v.drag = Some(oid.clone());
+            }
+            if resp.drag_stopped() {
+                drag_stopped = true;
+            }
+            if v.drag.is_some()
+                && v.drag.as_deref() != Some(oid.as_str())
+                && commit.is_some()
+                && ui.rect_contains_pointer(rect)
+            {
+                drop_target = Some(oid.clone());
+                ui.painter().rect_stroke(
+                    rect,
+                    2.0,
+                    Stroke::new(2.0, ui.visuals().selection.stroke.color),
+                    egui::StrokeKind::Inside,
+                );
+            }
             let selected = v.selected.as_deref() == Some(oid.as_str());
             let c = commit.and_then(|i| v.commits.get(i)).cloned();
-            // Painted rows are invisible to screen readers: describe the commit.
-            let a11y = match &c {
-                Some(c) => {
-                    let refs: Vec<&str> = c.refs.iter().map(|r| r.name()).collect();
-                    let refs = if refs.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" [{}]", refs.join(", "))
-                    };
-                    format!("{}{refs}, {}, {}", c.summary, c.short(), c.author_name)
-                }
-                None => tf(
-                    "graph.uncommitted",
-                    &[&v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0)],
-                ),
+            let dim = match &focus {
+                Some((_, _, set)) if !set.contains(&oid) => 0.25,
+                _ => 1.0,
             };
+            probe(
+                "dim",
+                &oid,
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(dim, dim)),
+            );
+            // Painted rows are invisible to screen readers: describe the commit.
+            let a11y = rows::a11y(
+                c.as_ref(),
+                v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0),
+            );
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &a11y));
             let painter = ui.painter();
             if selected {
@@ -204,7 +236,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     &lanes,
                     a,
                     Pos2::new(lane_x(left, e.to), mid),
-                    lane_color(e.color, dark),
+                    lane_color(e.color, dark).gamma_multiply(dim),
                 );
             }
             for e in &layout.bottom {
@@ -213,7 +245,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     &lanes,
                     a,
                     Pos2::new(lane_x(left, e.to), bot),
-                    lane_color(e.color, dark),
+                    lane_color(e.color, dark).gamma_multiply(dim),
                 );
             }
             let center = Pos2::new(lane_x(left, layout.lane), mid);
@@ -228,7 +260,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 &oid,
                 egui::Rect::from_center_size(center, egui::vec2(2.0 * DOT_R, 2.0 * DOT_R)),
             );
-            let nc = lane_color(layout.color, dark);
+            let nc = lane_color(layout.color, dark).gamma_multiply(dim);
             if c.is_none() {
                 lanes.circle_stroke(center, DOT_R, Stroke::new(2.0, nc));
             } else if layout.is_merge {
@@ -244,7 +276,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 egui::pos2(left + gw + 4.0, top),
                 egui::pos2(cols_left - 8.0, top + ROW_H),
             );
-            let alpha = if v.matches(row) { 1.0 } else { 0.35 };
+            let alpha = if v.matches(row) { 1.0 } else { 0.35 } * dim;
             // Badge lines below the first are outside the first line's clip: clip to the row.
             let row_clip = rect.intersect(ui.clip_rect());
             ui.scope_builder(
@@ -259,11 +291,18 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     let Some(c) = &c else {
                         let n = v.status.as_ref().map(|s| s.entries.len()).unwrap_or(0);
                         ui.label(RichText::new(tf("graph.uncommitted", &[&n])).italics().strong());
+                        rows::ghost(ui, v);
                         return;
                     };
                     let (per_line, block_w) = &lines[row];
                     if !per_line.is_empty() {
-                        let badges = rows::ref_badges(c, hide_tags, hide_remotes);
+                        let badges = rows::ref_badges(
+                            c,
+                            hide_tags,
+                            hide_remotes,
+                            v.forge.as_ref(),
+                            v.radar.as_ref().and_then(|r| r.as_ref().ok()),
+                        );
                         let mut it = badges.iter();
                         for (i, count) in per_line.iter().enumerate() {
                             let y = top + i as f32 * rows::LINE_H;
@@ -280,7 +319,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                             bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
                             for b in it.by_ref().take(*count) {
                                 let r =
-                                    crate::ui::style::badge(&mut bu, Some(b.icon), b.text, b.color, b.kind);
+                                    crate::ui::style::badge(&mut bu, Some(b.icon), &b.text, b.color, b.kind);
                                 probe("badge", &oid, r.rect);
                             }
                         }
@@ -310,32 +349,23 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                         ui.set_clip_rect(r.intersect(ui.clip_rect()));
                         ui.style_mut().interaction.selectable_labels = false;
                         ui.multiply_opacity(alpha);
-                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.spacing_mut().item_spacing.x = header::GAP;
                         let weak = ui.visuals().weak_text_color();
-                        let col = |ui: &Ui, kind, w: f32| {
+                        for col in &cols {
                             let x = ui.cursor().min.x;
                             probe(
-                                kind,
+                                col.kind.probe(),
                                 &oid,
-                                egui::Rect::from_x_y_ranges(x..=x + w, top..=top + ROW_H),
+                                egui::Rect::from_x_y_ranges(x..=x + col.w, top..=top + ROW_H),
                             );
-                        };
-                        if cols[0].0 {
-                            col(ui, "col-hash", COL_HASH);
-                            crate::ui::style::cell(
-                                ui,
-                                COL_HASH,
-                                RichText::new(c.short()).monospace().color(weak),
-                            );
-                        }
-                        if cols[1].0 {
-                            col(ui, "col-author", COL_AUTHOR);
-                            crate::ui::style::cell(ui, COL_AUTHOR, RichText::new(&c.author_name).color(weak));
-                        }
-                        if cols[2].0 {
-                            col(ui, "col-date", COL_DATE);
-                            let date = crate::ui::relative_time(c.author_time, now);
-                            crate::ui::style::cell(ui, COL_DATE, RichText::new(date).color(weak));
+                            let text = match col.kind {
+                                header::ColKind::Hash => RichText::new(c.short()).monospace(),
+                                header::ColKind::Author => RichText::new(&c.author_name),
+                                header::ColKind::Date => {
+                                    RichText::new(crate::ui::relative_time(c.author_time, now))
+                                }
+                            };
+                            crate::ui::style::cell(ui, col.w, text.color(weak));
                         }
                     },
                 );
@@ -414,6 +444,38 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         last
     });
     ui.spacing_mut().scroll = scroll_style;
+    {
+        let v = app.view(id);
+        dnd::ghost(ui, v);
+        if drag_stopped {
+            if let (Some(src), Some(dst)) = (v.drag.take(), drop_target)
+                && let Some(pos) = ui.ctx().pointer_latest_pos()
+            {
+                v.drop = Some(dnd::DropPlan { src, dst, pos });
+            }
+            v.drag = None;
+        }
+        dnd::menu(ui.ctx(), v, id, &mut cmds);
+    }
+    app.view(id).focus_cache = focus;
+    // Markers on the vertical scroll bar (HEAD, tags, selection, search matches).
+    let bar = egui::Rect::from_min_max(
+        egui::pos2(out.inner_rect.right(), out.inner_rect.top()),
+        egui::pos2(out.inner_rect.right() + bar_w, out.inner_rect.bottom()),
+    );
+    let v = app.view(id);
+    let searching = !v.search.trim().is_empty();
+    if let Some(r) = navigate::markers(ui, bar, v, &offsets, offsets[n], searching) {
+        cmds.push(Cmd::SelectCommit(id, v.rows[r].id.clone()));
+        v.scroll_to_row = Some(r);
+    }
+    if let Some(hr) = header_rect {
+        // The columns sit at the right end of the (possibly scrolled) content.
+        let cols_left = hr.left() - out.state.clamped_offset().x + content_w - cols_w;
+        let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(hr));
+        hui.set_clip_rect(hr.intersect(ui.clip_rect()));
+        header::show(&mut hui, hr, cols_left, &mut app.view(id).prefs);
+    }
     // Paged loading: ask for the next block when the last rows become visible.
     let v = app.view(id);
     if out.inner + 50 >= n && !v.log_loading && !v.log_done {

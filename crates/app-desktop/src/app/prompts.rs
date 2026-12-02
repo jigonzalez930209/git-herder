@@ -61,6 +61,52 @@ impl App {
                     self.store.create_group(&value);
                 }
             }
+            PromptKind::CreatePr(id, branch) => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("forge.need_title").to_owned()));
+                } else if let (Some(path), Some(forge)) = (
+                    self.path_of(*id),
+                    self.view(*id).forge.as_ref().and_then(|f| f.forge),
+                ) {
+                    self.engine.forge_create(*id, &path, forge, branch.clone(), value);
+                }
+            }
+            PromptKind::LfsLock(id) => {
+                if !value.is_empty() {
+                    self.handle(ctx, Cmd::Git(*id, GitOp::LfsLock(value)));
+                }
+            }
+            PromptKind::Snapshot => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("views.need_name").to_owned()));
+                } else {
+                    self.handle(ctx, Cmd::WsSnapshot(value));
+                }
+            }
+            PromptKind::SaveView => {
+                if value.is_empty() {
+                    self.prompt = Some(invalid(t("views.need_name").to_owned()));
+                } else {
+                    let f = &self.sidebar;
+                    let view = repo_store::SavedView {
+                        name: value.clone(),
+                        filter: f.filter.clone(),
+                        dirty_only: f.dirty_only,
+                        ahead_only: f.ahead_only,
+                        behind_only: f.behind_only,
+                        group: f.group_filter,
+                    };
+                    // Same name: replaced.
+                    let views = &mut self.store.data.saved_views;
+                    views.retain(|v| v.name != value);
+                    views.push(view);
+                    self.store.mark_dirty();
+                }
+            }
+            PromptKind::BulkCheckout(scope) => match git_core::validate_branch_name(&value) {
+                Ok(()) => self.start_bulk(BulkOp::Checkout(value), *scope, None),
+                Err(e) => self.prompt = Some(invalid(e)),
+            },
             PromptKind::RenameGroup(g) => {
                 let _ = self.store.rename_group(*g, &value);
             }

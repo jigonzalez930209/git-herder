@@ -20,6 +20,8 @@ pub enum PickFor {
     ExportDiagnostics,
     ExportSettings,
     ImportSettings,
+    /// Save a file as it was at a commit (see `App::pending_save`).
+    SaveFileAt,
 }
 
 pub struct Picker {
@@ -80,5 +82,6 @@ fn run(purpose: PickFor) -> Option<PathBuf> {
         PickFor::ExportDiagnostics => d.set_file_name("git-herder-diagnostics.txt").save_file(),
         PickFor::ExportSettings => d.set_file_name("git-herder-settings.json").save_file(),
         PickFor::ImportSettings => d.add_filter("JSON", &["json"]).pick_file(),
+        PickFor::SaveFileAt => d.save_file(),
     }
 }

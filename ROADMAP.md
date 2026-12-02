@@ -661,75 +661,75 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] Sideways scroll with always-visible bars; per-column toggles; Compact mode
 - [x] Inline details under the clicked commit (click / `Esc` / `Enter`)
 - [x] Live settings (no "Done" step)
-- [ ] Resizable + reorderable columns persisted
-- [ ] Inline file diff preview in the unfolded panel
-- [ ] Collapse merged branches, branch focus mode, minimap, jump to date/tag
+- [x] Resizable + reorderable columns persisted *(1.1.0: header, drag to resize, right-click to move/reset — `e2e_graph::columns_resize_and_reorder_from_the_header`)*
+- [x] Inline file diff preview in the unfolded panel *(1.1.0)*
+- [x] Collapse merged branches, branch focus mode, minimap, jump to date/tag *(1.1.0: minimap = markers on the scroll bar for HEAD, tags, selection and search matches; `tests/e2e_graph_nav.rs`)*
 - [x] ✅ Gate: end-to-end layout tests (wide / narrow / compact / inline) + `egui_kittest` interactions, no screenshot comparison *(`tests/e2e_graph.rs`, `tests/e2e_settings.rs`)*
 
 ### Phase 9 — `1.1.0-rc.1` Workspace Superpowers
-- [ ] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry
-- [ ] "Needs attention" board with fix actions
-- [ ] Activity timeline + Markdown export
-- [ ] Content search across repos (pickaxe, path filters)
-- [ ] Saved workspace views
-- [ ] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms`
+- [x] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry *(all repositories or one group; bulk push to protected branches asks once — `tests/e2e_bulk.rs`)*
+- [x] "Needs attention" board with fix actions *(`app/attention.rs`, `tests/e2e_attention.rs`)*
+- [x] Activity timeline + Markdown export *(`ui/timeline.rs`, `tests/e2e_search_timeline.rs`)*
+- [x] Content search across repos (pickaxe, path filters)
+- [x] Saved workspace views *(sidebar menu + command palette, `tests/e2e_views.rs`)*
+- [x] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms` *(`tests/e2e_bulk_stress.rs`: 50 repositories, 10 broken remotes, every outcome reported)*
 
 ### Phase 10 — `1.1.0-rc.2` Forges & Parity
-- [ ] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks)
-- [ ] CI status badges per branch/commit
-- [ ] Drag & drop merge/rebase/cherry-pick in the graph
-- [ ] Reflog viewer + recovery
-- [ ] Tree at any commit
-- [ ] Submodules + LFS first-class
-- [ ] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop
+- [x] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks) *(`forge/`, trusted repositories only)*
+- [x] CI status badges per branch/commit
+- [x] Drag & drop merge/rebase/cherry-pick in the graph *(with a preview of what each brings / replays)*
+- [x] Reflog viewer + recovery *(Tools view; "lost" = reachable from no ref)*
+- [x] Tree at any commit *(Commit view → Browse files; open / save as)*
+- [x] Submodules + LFS first-class *(LFS files / pointers, locks, lock / unlock / force unlock, LFS pull, pointer notice in diffs)*
+- [x] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop *(parsers on recorded gh / glab / tea JSON; `e2e_forge` with a recorded `gh` stand-in; `e2e_graph_nav::drag_a_branch_onto_another_row_and_merge_it`; `e2e_history` reflog round trip; `e2e_lfs` where git-lfs is installed)*
 
 ### Phase 11 — `1.1.0-rc.3` Safety Net & Hygiene
-- [ ] Secret scanner before commit/push
-- [ ] Hooks manager
-- [ ] Guided maintenance (gc, prune, large files)
-- [ ] Per-repo branch policies
-- [ ] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept
+- [x] Secret scanner before commit/push *(`ops/secrets.rs`; bulk pushes are not scanned yet)*
+- [x] Hooks manager *(Tools view; enable / disable by renaming, run in the console, pre-commit framework; trusted repositories only)*
+- [x] Guided maintenance (gc, prune, large files) *(largest blobs in history with filter-repo guidance — never run by the app; scheduled `git maintenance start` / unregister, previewed)*
+- [x] Per-repo branch policies *(Repository settings: no force push, signed commits only, Conventional Commits only on protected branches)*
+- [x] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept *(12 true / 15 false positives; hooks disabled by rename, never deleted; untrusted repositories list and run no hooks — `tests/e2e_safety.rs`)*
 
 ### Phase 12 — `1.1.0-rc.4` Local-First AI
-- [ ] Commit message + PR description drafts
-- [ ] Explain commit / diff / conflict
-- [ ] Natural-language history queries (visible, editable search)
-- [ ] Local + cloud provider abstraction with per-repo consent
-- [ ] ✅ Gate: zero network when disabled, fake provider for UI tests
+- [x] Commit message + PR description drafts *(commit message from the staged changes; pull-request title)*
+- [x] Explain commit / diff / conflict
+- [x] Natural-language history queries (visible, editable search) *(the answer fills the search fields; the user runs it)*
+- [x] Local + cloud provider abstraction with per-repo consent *(Ollama, OpenAI-compatible servers, Claude API; key read from an environment variable, never saved; trusted repositories only; files with possible secrets and .env files never sent)*
+- [x] ✅ Gate: zero network when disabled, fake provider for UI tests *(`tests/e2e_ai.rs` counts requests; deterministic `Fake` provider)*
 
 ### Phase 13 — `1.1.0-rc.5` 🚀 Conflict Radar
-- [ ] Background `merge-tree` simulation vs upstream, default and overlapping remote branches
-- [ ] Radar panel (who, which file, which lines)
-- [ ] Graph risk markers + hot-zone heatmap
-- [ ] Rebase rehearsal
-- [ ] Suggested integration order
-- [ ] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair
+- [x] Background `merge-tree` simulation vs upstream, default and overlapping remote branches *(P3, re-queued when pre-empted, re-run after every fetch; Git 2.38+)*
+- [x] Radar panel (who, which file, which lines) *(Conflict radar view)*
+- [x] Graph risk markers + hot-zone heatmap *("conflict risk" badge; hot zones = files several remote branches edit)*
+- [x] Rebase rehearsal *(in memory with merge-tree + unreferenced commit objects)*
+- [x] Suggested integration order *(clean merges first, smallest first; then by fewest conflicting files)*
+- [x] ✅ Gate: 100 % detection / 0 false positives on corpus; never writes refs or index; `< 2 s` per pair *(`git-core/tests/radar.rs`: conflicting / same-file-other-lines / other-file topologies, refs + index + status compared, rehearsal step, 20k-commit pair; `e2e_radar` with a teammate's pushed branch)*
 
 ### Phase 14 — `1.1.0-rc.6` 🚀 Semantic Git
-- [ ] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#)
-- [ ] Semantic diff (moves, signature changes, format-only collapse)
-- [ ] Symbol timeline across renames and file moves
-- [ ] Semantic blame
-- [ ] Refactor-aware merge assist
-- [ ] Per-symbol churn/ownership heatmaps
-- [ ] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback
+- [x] `tree-sitter` parsing (Rust, TS/JS, Python, Go, Java, C#) *(new crate `git-semantic`)*
+- [x] Semantic diff (moves, signature changes, format-only collapse) *(also renames; Commit view summary)*
+- [x] Symbol timeline across renames and file moves *(git log --follow + move detection in the commit's other files)*
+- [x] Semantic blame *(last commit that changed the logic — reformats and moves don't count)*
+- [x] Refactor-aware merge assist *(conflict view: "ours renamed / moved X; theirs changed it", copy the changed version)*
+- [x] Per-symbol churn/ownership heatmaps *(File view → Symbols: riskiest first, churn bar, who changed the logic last)*
+- [x] ✅ Gate: per-language corpus, cached by blob oid, line-diff fallback *(`git-semantic/tests/corpus.rs`, `e2e_semantic` on a real history; unsupported languages keep the line diff)*
 
 ### Phase 15 — `1.1.0-rc.7` 🚀 Workspace Time Machine
-- [ ] Cross-repo dependency map
-- [ ] Change sets (branch, commit, push, PRs as one unit)
-- [ ] Workspace snapshots (save / restore / diff)
-- [ ] Time scrubber
-- [ ] Cross-repo undo
-- [ ] Release train in dependency order
-- [ ] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures
+- [x] Cross-repo dependency map *(Cargo, npm, Go, Python, submodules, compose; ripple on hover)*
+- [x] Change sets (branch, commit, push, PRs as one unit) *(`Change-Set:` trailer; per-repository status; secret scan per repository)*
+- [x] Workspace snapshots (save / restore / diff) *(restore stashes uncommitted work first; diff against another snapshot or now)*
+- [x] Time scrubber *(the workspace N days ago)*
+- [x] Cross-repo undo *("Undo as one step" for the last multi-repository action, through each repository's journal)*
+- [x] Release train in dependency order *(notes since each repository's last tag; annotated tags)*
+- [x] ✅ Gate: snapshot round-trip `git fsck` clean, resumable partial failures *(`tests/e2e_workspace.rs`; dependency fixtures per ecosystem in `workspace/deps.rs`)*
 
 ### Phase 16 — `1.1.0-rc.8` 🚀 Simulate Before You Act
-- [ ] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops
-- [ ] Before/after graph preview
-- [ ] Plain-language impact summary
-- [ ] Ghost commits while composing
-- [ ] Learning mode (equivalent Git commands)
-- [ ] ✅ Gate: real repo hash-verified untouched; preview == result on corpus; sandbox cleanup on crash
+- [x] Sandbox execution (ephemeral worktree / `merge-tree`) for risky ops *(a throw-away `git clone --shared` with the same refs; merge, rebase, interactive rebase, cherry-pick, revert, reset run there with the same code first — `ops/sandbox.rs`; Settings switch, on by default)*
+- [x] Before/after graph preview *(kept / rewritten / dropped / new)*
+- [x] Plain-language impact summary *(rewritten, dropped, new, already pushed, files that would conflict)*
+- [x] Ghost commits while composing *(the commit being written on the uncommitted-changes row; an interactive-rebase plan is previewed before it runs)*
+- [x] Learning mode (equivalent Git commands)
+- [x] ✅ Gate: real repo hash-verified untouched; preview == result on corpus; sandbox cleanup on crash *(`tests/e2e_simulate.rs`: refs + index + status + HEAD compared; trees and subjects equal for rebase / reset / cherry-pick / revert / merge; conflict predicted without a rebase in progress; stale sandboxes removed at start)*
 
 ### Phase 17 — `1.0.0-rc.1` → `1.0.0` Stabilization
 - [x] Feature freeze declared *(from `1.0.0-rc.6`; new features go to `release/1.1.0`)*

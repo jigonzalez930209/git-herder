@@ -214,3 +214,35 @@ fn case_only_rename_from_the_app() {
     );
     assert!(r.status(&c()).unwrap().entries.is_empty());
 }
+
+#[test]
+fn reflog_marks_commits_no_ref_reaches_and_ls_tree_browses_a_commit() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("src/a.rs", "a\n", "keep");
+    let kept = r.head();
+    r.commit_file("src/b.rs", "b\n", "lost work");
+    let lost = r.head();
+    r.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    let repo = repo(r.path());
+    let c = CancelToken::new();
+    let log = repo.head_reflog(20, &c).unwrap();
+    let e = log
+        .iter()
+        .find(|e| e.oid == lost)
+        .expect("the reset-away commit is in the reflog");
+    assert!(e.lost, "no ref reaches it");
+    assert!(log.iter().filter(|e| e.oid == kept).all(|e| !e.lost));
+    assert!(log[0].message.starts_with("reset:"));
+    // Its tree is still browsable.
+    let root = repo.ls_tree(&lost, "", &c).unwrap();
+    assert_eq!(root.len(), 1);
+    assert_eq!(
+        (root[0].name.as_str(), root[0].kind),
+        ("src", git_core::repo::TreeKind::Dir)
+    );
+    let src = repo.ls_tree(&lost, "src", &c).unwrap();
+    let names: Vec<&str> = src.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["a.rs", "b.rs"]);
+    assert!(repo.ls_tree(&lost, "../x", &c).is_err());
+}

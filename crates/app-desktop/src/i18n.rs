@@ -51,10 +51,14 @@ pub fn tn(key: &str, n: usize, args: &[&dyn std::fmt::Display]) -> String {
 
 include!("strings_a.rs");
 include!("strings_b.rs");
+include!("strings_c.rs");
 
-/// The table is split in two files (500-line limit); part B starts after part A.
+/// The table is split in three files (500-line limit); each part starts after the
+/// previous one.
 fn entry(key: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
-    let table = if STRINGS_B.first().is_some_and(|b| key >= b.0) {
+    let table = if STRINGS_C.first().is_some_and(|c| key >= c.0) {
+        STRINGS_C
+    } else if STRINGS_B.first().is_some_and(|b| key >= b.0) {
         STRINGS_B
     } else {
         STRINGS_A
@@ -67,7 +71,7 @@ fn entry(key: &str) -> Option<&'static (&'static str, &'static str, &'static str
 
 /// Every translation, in key order.
 pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    STRINGS_A.iter().chain(STRINGS_B)
+    STRINGS_A.iter().chain(STRINGS_B).chain(STRINGS_C)
 }
 
 #[cfg(test)]

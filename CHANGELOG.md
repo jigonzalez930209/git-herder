@@ -5,6 +5,91 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+Development line `1.1.0` (branch `release/1.1.0`): Phases 8 (leftovers) – 16 of the
+roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
+
+### Added
+- **Bulk actions** on all repositories or one group (dashboard *Bulk actions ▾*, group
+  right-click *Actions on this group*): fetch, fetch and prune, fast-forward pull, push,
+  stash, checkout a branch. A results window lists every repository as done, skipped
+  (with the reason) or failed (authentication, conflict, not fast-forward…), and
+  **Retry failed** reruns only those. A bulk push to protected branches asks once first.
+- **Needs attention** on the dashboard: work not pushed, commits to pull, merges or
+  rebases in progress, conflicts, detached HEAD, deleted upstreams, stale branches, old
+  stashes — most urgent first, each with its fix button.
+- **My activity** on the dashboard: your commits of the last 1 / 7 / 30 days in every
+  repository, by day, with **Copy as Markdown**.
+- **Search in changes** (`git log -S`) and a **path** filter in the search across
+  repositories.
+- **Saved views** of the sidebar filter, applied from the sidebar or the command palette.
+- Graph **column header**: drag a column's edge to resize it, right-click to move it or
+  reset; widths and order are kept per repository.
+- **Focus a branch** (right-click a commit → *Focus …*): its history stays bright, the
+  rest is dimmed; the toolbar button ends it.
+- **Go to** field in the graph toolbar: a tag, branch, hash prefix or date
+  (`YYYY-MM-DD`).
+- **Collapse merged**: only HEAD and the branches not merged into it, merged ones
+  folded into their merge commit.
+- **Scroll-bar markers** for HEAD, tags, the selection and search matches; click one to
+  jump there.
+- The details unfolded under a commit **preview the selected file's changes**.
+- **Pull requests and CI** (new activity-bar view) through `gh`, `glab` or `tea` with
+  your own login: open pull requests with CI and review state, checkout, open in the
+  browser, create one for the current branch; `#N ✔` badges in the graph. Trusted
+  repositories only.
+- **Drag & drop** a commit or branch onto another row in the graph: merge, rebase or
+  cherry-pick, with a preview of how many commits each brings or replays.
+- **Reflog** (Tools view) marking the commits no branch reaches any more, with *Create
+  branch here*, *Checkout* and *Browse files*.
+- **Browse files** at any commit (Commit view): open a read-only copy or *Save as…*.
+- **Secret scan before commit and push**: private keys, cloud and forge tokens, JWTs,
+  credentials in URLs, password assignments and `.env` files stop the operation; the
+  findings window (masked) offers *Unstage file*, *Ignore file*, *Continue anyway*.
+  *Settings → Git → Commits* turns it off.
+- **Hooks** (Tools view): enable / disable each hook (renamed, never deleted), run it
+  in the console, run the pre-commit framework. Trusted repositories only.
+- **Largest files in history** and **scheduled background maintenance** in the
+  Maintenance menu, previewed; removing a file from history is explained, never run.
+- **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
+  strategy, trust, and rules for its protected branches — no force push, signed
+  commits only, Conventional Commits only.
+- **Simulate before you act**: merges, rebases (also interactive), cherry-picks,
+  reverts and resets first run in a throw-away copy of the repository and show their
+  exact result — the branch before and after (kept / rewritten / dropped / new), *3
+  commits rewritten, 1 of them already pushed, 2 files would conflict*, and the Git
+  command it will run — before **Run it** changes anything. *Settings → Git → Preview
+  risky operations first* (on by default). The commit being written shows as a ghost
+  on the uncommitted-changes row of the graph.
+- **Workspace time machine** (dashboard): the **dependencies** between your
+  repositories read from Cargo, npm, Go, Python, submodules and compose files (and
+  what a change in one ripples to); **snapshots** of every repository's branch and
+  commit — restore one (uncommitted work is stashed first), compare it with another or
+  with now; the workspace **N days ago**; **change sets** that create the same branch,
+  commit (with a `Change-Set:` trailer), push and open pull requests in several
+  repositories as one unit, failures reported and resumable; a **release train** that
+  tags repositories in dependency order with the changes since their last tag; and
+  **Undo as one step** for the last multi-repository action.
+- **Semantic Git** (tree-sitter; Rust, Python, JavaScript, TypeScript, Go, Java, C#):
+  the Commit view summarises a commit by function and type (*parse moved to
+  lexer.rs*, *run: signature changed*, *fmt: formatting only*, renames); the File view's
+  **Symbols** lists a file's functions by how often their logic changed, who changed it
+  last (semantic blame, reformats ignored) and each one's timeline across renames and
+  moves; the conflict view helps when one side moved or renamed what the other edited.
+- **Conflict radar** (new view, Git 2.38+): your branch's merges with its upstream, the
+  default branch and every remote branch touching the same files are simulated in the
+  background (nothing is changed) and re-checked after each fetch — *would conflict
+  with origin/feature-x (last commit by Ana): src/parser.rs lines 120–160*. A
+  **conflict risk** badge marks those branches in the graph; **hot zones** list the
+  files several branches edit at once; a **suggested integration order**; and **Rehearse
+  rebase** says at which step a rebase would stop and why.
+- **AI assistant (opt-in, off by default)** with a local model (Ollama, any
+  OpenAI-compatible server such as llama.cpp or LM Studio) or the Claude API: draft a
+  commit message or pull-request title, explain a commit or a conflict, ask the history
+  in plain words (the answer fills the search fields for you to check and run). Each
+  repository asks before anything is sent; untrusted repositories, files with possible
+  secrets and `.env` files are never sent; the API key stays in an environment variable.
+- **Git LFS** section (Worktrees view): files downloaded or still pointers, locks with
+  their owner, lock / unlock / force unlock, *LFS pull*; diffs of LFS pointers say so.
 ### Fixed
 - The last graph column (date) sat past the visible edge with a needless sideways
   scroll: the table counted the always-visible vertical scroll bar as its own width.

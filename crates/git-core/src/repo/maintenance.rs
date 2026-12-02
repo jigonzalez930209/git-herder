@@ -159,3 +159,87 @@ impl Repo {
             .collect())
     }
 }
+
+/// A blob somewhere in the history, with one path it had.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryBlob {
+    pub path: String,
+    pub size: u64,
+    pub oid: String,
+}
+
+/// Biggest blobs of `git cat-file --batch-all-objects --batch-check` output, with the
+/// path `git rev-list --objects --all` gives them.
+pub fn largest_blobs(batch_check: &str, rev_list: &str, limit: usize) -> Vec<HistoryBlob> {
+    let mut blobs: Vec<(u64, &str)> = batch_check
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.split_whitespace();
+            let (kind, oid, size) = (p.next()?, p.next()?, p.next()?);
+            (kind == "blob").then(|| Some((size.parse().ok()?, oid)))?
+        })
+        .collect();
+    blobs.sort_by_key(|b| std::cmp::Reverse(b.0));
+    blobs.truncate(limit);
+    let paths: std::collections::HashMap<&str, &str> =
+        rev_list.lines().filter_map(|l| l.split_once(' ')).collect();
+    blobs
+        .into_iter()
+        .map(|(size, oid)| HistoryBlob {
+            path: paths.get(oid).copied().unwrap_or("?").to_owned(),
+            size,
+            oid: oid.to_owned(),
+        })
+        .collect()
+}
+
+impl Repo {
+    /// The `limit` biggest files ever committed (any branch, any time).
+    pub fn largest_history_blobs(
+        &self,
+        limit: usize,
+        cancel: &CancelToken,
+    ) -> Result<Vec<HistoryBlob>, GitError> {
+        let check = self.out(
+            self.read()
+                .args([
+                    "cat-file",
+                    "--batch-all-objects",
+                    "--batch-check=%(objecttype) %(objectname) %(objectsize)",
+                ])
+                .timeout(Duration::from_secs(600)),
+            cancel,
+        )?;
+        let objects = self.out(
+            self.read()
+                .args(["rev-list", "--objects", "--all"])
+                .timeout(Duration::from_secs(600)),
+            cancel,
+        )?;
+        Ok(largest_blobs(&check, &objects, limit))
+    }
+
+    /// Registers this repository for Git's scheduled background maintenance.
+    pub fn maintenance_start(&self, cancel: &CancelToken) -> Result<GitOutput, GitError> {
+        self.run(self.mutating().args(["maintenance", "start"]), cancel)
+    }
+
+    pub fn maintenance_stop(&self, cancel: &CancelToken) -> Result<GitOutput, GitError> {
+        self.run(self.mutating().args(["maintenance", "unregister"]), cancel)
+    }
+}
+
+#[cfg(test)]
+mod large_tests {
+    use super::*;
+
+    #[test]
+    fn largest_blobs_with_their_paths() {
+        let check = "commit c1 200\nblob b1 10\nblob b2 5000\ntree t1 90\nblob b3 700\n";
+        let objects = "c1\nb1 src/a.rs\nb2 assets/video.mp4\nb3 docs/big.pdf\nt1 src\n";
+        let top = largest_blobs(check, objects, 2);
+        assert_eq!(top.len(), 2);
+        assert_eq!((top[0].path.as_str(), top[0].size), ("assets/video.mp4", 5000));
+        assert_eq!(top[1].path, "docs/big.pdf");
+    }
+}

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-rc.6"
+version = "1.1.0-rc.1"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -14,6 +14,7 @@ authors = ["Git Herder contributors"]
 git-core = { path = "crates/git-core" }
 git-scheduler = { path = "crates/git-scheduler" }
 git-graph = { path = "crates/git-graph" }
+git-semantic = { path = "crates/git-semantic" }
 git-analytics = { path = "crates/git-analytics" }
 git-ops-journal = { path = "crates/git-ops-journal" }
 repo-store = { path = "crates/repo-store" }

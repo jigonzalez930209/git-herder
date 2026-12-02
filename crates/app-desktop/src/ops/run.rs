@@ -177,6 +177,13 @@ pub fn interactive_command(op: &GitOp) -> String {
             if *init { " --init" } else { "" }
         ),
         GitOp::RemotePrune(r) => format!("git remote prune {}", shell_quote(r)),
+        GitOp::LfsLock(p) => format!("git lfs lock -- {}", shell_quote(p)),
+        GitOp::LfsUnlock { path, force } => format!(
+            "git lfs unlock{} -- {}",
+            if *force { " --force" } else { "" },
+            shell_quote(path)
+        ),
+        GitOp::LfsPull => "git lfs pull".into(),
         _ => "git status".into(),
     }
 }
@@ -433,8 +440,13 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             repo.submodule_sync(c)?;
             String::new()
         }
+        GitOp::LfsLock(p) => out(repo.lfs_lock(p, c)?),
+        GitOp::LfsUnlock { path, force } => out(repo.lfs_unlock(path, *force, c)?),
+        GitOp::LfsPull => out(repo.lfs_pull(c)?),
         GitOp::GcAuto => out(repo.gc_auto(c)?),
         GitOp::Maintenance => out(repo.maintenance_run(c)?),
+        GitOp::MaintenanceStart => out(repo.maintenance_start(c)?),
+        GitOp::MaintenanceStop => out(repo.maintenance_stop(c)?),
         GitOp::Prune => {
             repo.prune(c)?;
             String::new()

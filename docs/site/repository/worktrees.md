@@ -36,3 +36,14 @@ If the repository has submodules, they are listed under **Submodules**:
 | **Update (init)** | Initializes and checks out every submodule at the recorded commit. | `git submodule update --init --recursive` |
 | **Sync** | Updates submodule URLs from `.gitmodules`. | `git submodule sync --recursive` |
 | **Open** | Opens a submodule as its own repository tab. | — |
+
+## Git LFS
+
+In a repository that uses [Git LFS](https://git-lfs.com) the view shows:
+
+- how many files are in LFS and which are **not downloaded** (only their pointer);
+- **locks** on the server with their owner: **Unlock** yours, **Force unlock** someone
+  else's (asks first — they may lose work);
+- **Lock a file…** and **LFS pull** (download the content of the checked-out files).
+
+When a diff shows an LFS pointer instead of the file, a notice says so.

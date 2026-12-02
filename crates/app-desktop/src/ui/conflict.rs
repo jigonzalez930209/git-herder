@@ -143,10 +143,19 @@ fn code_lines(ui: &mut Ui, lines: &[String], color: Color32) {
 /// The conflict panel shown inside the inspector when a conflicted file is selected.
 pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let mut cmds = Vec::new();
+    let ai = app.store.data.settings.ai.enabled;
     let v = app.view(id);
     let Some((path, sides)) = v.conflict.clone() else {
         return cmds;
     };
+    if ai
+        && ui
+            .small_button(t("ai.explain_conflict"))
+            .on_hover_text(t("ai.sends_hint"))
+            .clicked()
+    {
+        cmds.push(Cmd::Ai(id, crate::ai::AiTask::ExplainConflict(path.clone())));
+    }
     let base = sides[0].clone().unwrap_or_default();
     let (Some(ours), Some(theirs)) = (sides[1].clone(), sides[2].clone()) else {
         // Deleted on one side: only whole-file choices make sense.
@@ -173,6 +182,16 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         });
         return cmds;
     };
+    // Refactor-aware help: one side moved / renamed what the other side edited.
+    if v.assists.as_ref().is_none_or(|(p, _)| *p != path) {
+        v.assists = Some((
+            path.clone(),
+            crate::ui::inspector::semantic::assists(&path, &base, &ours, &theirs),
+        ));
+    }
+    if let Some((_, help)) = &v.assists {
+        crate::ui::inspector::conflict_assist(ui, help, &mut cmds);
+    }
     let hs = hunks(&base, &ours, &theirs);
     let n = hs.iter().filter(|h| matches!(h, Hunk::Conflict { .. })).count();
     if v.conflict_choice.len() != n {
