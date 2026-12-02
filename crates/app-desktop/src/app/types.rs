@@ -20,6 +20,7 @@ pub enum PromptKind {
     SaveView,
     /// Title of a new pull request from this branch.
     CreatePr(ProjectId, String),
+    LfsLock(ProjectId),
 }
 
 pub struct NamePromptState {

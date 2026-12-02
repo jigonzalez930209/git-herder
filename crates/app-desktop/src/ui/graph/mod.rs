@@ -1,6 +1,7 @@
 //! Git Graph–style commit graph: virtualized rows (only visible rows are painted),
 //! lanes from `git-graph`, Bézier merges, ref badges, toolbar, keyboard navigation and
 //! a full context menu.
+pub mod dnd;
 mod header;
 mod inline;
 mod menu;

@@ -71,6 +71,11 @@ impl App {
                     self.engine.forge_create(*id, &path, forge, branch.clone(), value);
                 }
             }
+            PromptKind::LfsLock(id) => {
+                if !value.is_empty() {
+                    self.handle(ctx, Cmd::Git(*id, GitOp::LfsLock(value)));
+                }
+            }
             PromptKind::SaveView => {
                 if value.is_empty() {
                     self.prompt = Some(invalid(t("views.need_name").to_owned()));

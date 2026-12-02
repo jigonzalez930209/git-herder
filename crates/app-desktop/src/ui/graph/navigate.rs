@@ -10,19 +10,24 @@ use crate::state::RepoView;
 
 /// Commits (loaded) reachable from `branch`'s tip by following parents.
 pub fn reachable(commits: &[Commit], branch: &str) -> HashSet<String> {
-    let is_tip = |c: &Commit| {
-        c.refs.iter().any(|r| match r {
-            RefLabel::Local(n) | RefLabel::HeadBranch(n) | RefLabel::Remote(n) => n == branch,
-            _ => false,
-        })
-    };
-    let by_oid: HashMap<&str, &Commit> = commits.iter().map(|c| (c.oid.as_str(), c)).collect();
-    let mut seen = HashSet::new();
-    let mut stack: Vec<&str> = commits
+    let tips: Vec<&str> = commits
         .iter()
-        .filter(|c| is_tip(c))
+        .filter(|c| {
+            c.refs.iter().any(|r| match r {
+                RefLabel::Local(n) | RefLabel::HeadBranch(n) | RefLabel::Remote(n) => n == branch,
+                _ => false,
+            })
+        })
         .map(|c| c.oid.as_str())
         .collect();
+    reachable_from(commits, &tips)
+}
+
+/// Commits (loaded) reachable from `tips` by following parents.
+pub fn reachable_from(commits: &[Commit], tips: &[&str]) -> HashSet<String> {
+    let by_oid: HashMap<&str, &Commit> = commits.iter().map(|c| (c.oid.as_str(), c)).collect();
+    let mut seen = HashSet::new();
+    let mut stack: Vec<&str> = tips.to_vec();
     while let Some(oid) = stack.pop() {
         if !seen.insert(oid.to_owned()) {
             continue;

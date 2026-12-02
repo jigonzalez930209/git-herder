@@ -93,6 +93,9 @@ pub enum Cmd {
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
     LoadReflog(ProjectId),
+    LoadLfs(ProjectId),
+    /// Ask a path, then lock it in LFS.
+    LfsLockPrompt(ProjectId),
     /// Browse the tree of a commit: (rev, directory; "" = root).
     BrowseTree(ProjectId, String, String),
     CloseTree(ProjectId),

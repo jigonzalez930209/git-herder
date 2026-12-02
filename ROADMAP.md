@@ -675,13 +675,13 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms` *(`tests/e2e_bulk_stress.rs`: 50 repositories, 10 broken remotes, every outcome reported)*
 
 ### Phase 10 — `1.1.0-rc.2` Forges & Parity
-- [ ] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks)
-- [ ] CI status badges per branch/commit
-- [ ] Drag & drop merge/rebase/cherry-pick in the graph
-- [ ] Reflog viewer + recovery
-- [ ] Tree at any commit
-- [ ] Submodules + LFS first-class
-- [ ] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop
+- [x] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks) *(`forge/`, trusted repositories only)*
+- [x] CI status badges per branch/commit
+- [x] Drag & drop merge/rebase/cherry-pick in the graph *(with a preview of what each brings / replays)*
+- [x] Reflog viewer + recovery *(Tools view; "lost" = reachable from no ref)*
+- [x] Tree at any commit *(Commit view → Browse files; open / save as)*
+- [x] Submodules + LFS first-class *(LFS files / pointers, locks, lock / unlock / force unlock, LFS pull, pointer notice in diffs)*
+- [x] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop *(parsers on recorded gh / glab / tea JSON; `e2e_forge` with a recorded `gh` stand-in; `e2e_graph_nav::drag_a_branch_onto_another_row_and_merge_it`; `e2e_history` reflog round trip; `e2e_lfs` where git-lfs is installed)*
 
 ### Phase 11 — `1.1.0-rc.3` Safety Net & Hygiene
 - [ ] Secret scanner before commit/push

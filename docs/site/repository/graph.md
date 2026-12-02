@@ -42,6 +42,13 @@ Right-click a commit that carries a branch → **Focus *branch***: the commits o
 branch's history stay bright and every other commit is dimmed. The **Focus: … ×** button
 in the toolbar ends it.
 
+### Drag and drop
+
+Drag a commit (or the branch on it) and drop it on another row: a menu offers **Merge
+*branch* into *current***, **Rebase *current* onto *target*** and **Cherry-pick**, each
+with a preview of how many commits it brings or replays. The usual confirmations and
+the [undo journal](../safety/undo.md) apply.
+
 ### Scroll-bar markers
 
 The vertical scroll bar shows where things are in the whole history: **green** =

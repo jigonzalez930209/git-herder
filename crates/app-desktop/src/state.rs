@@ -95,6 +95,15 @@ impl InspectorTab {
     }
 }
 
+/// Git LFS state of a repository.
+#[derive(Clone, Debug, Default)]
+pub struct LfsState {
+    /// (path, downloaded) — not downloaded = pointer only.
+    pub files: Vec<(String, bool)>,
+    pub locks: Vec<git_core::repo::LfsLock>,
+    pub error: Option<String>,
+}
+
 /// The directory of a commit being browsed.
 #[derive(Clone, Debug, Default)]
 pub struct TreeBrowse {
@@ -171,6 +180,11 @@ pub struct RepoView {
     pub graph_focused: bool,
     /// The selected commit's details are unfolded under its row (Git Graph style).
     pub inline_open: bool,
+    /// Git LFS files and locks (Worktrees view).
+    pub lfs: Option<LfsState>,
+    /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.
+    pub drag: Option<String>,
+    pub drop: Option<crate::ui::graph::dnd::DropPlan>,
     /// HEAD's reflog (Tools view), newest first.
     pub reflog: Option<Vec<git_core::repo::ReflogEntry>>,
     pub reflog_loading: bool,

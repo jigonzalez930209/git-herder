@@ -19,6 +19,8 @@ pub use commit::*;
 mod resources;
 #[allow(unused_imports)]
 pub use resources::*;
+mod lfs;
+pub(crate) use lfs::*;
 mod pulls;
 mod reflog;
 pub(crate) use reflog::*;

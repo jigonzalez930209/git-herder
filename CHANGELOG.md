@@ -33,6 +33,17 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Scroll-bar markers** for HEAD, tags, the selection and search matches; click one to
   jump there.
 - The details unfolded under a commit **preview the selected file's changes**.
+- **Pull requests and CI** (new activity-bar view) through `gh`, `glab` or `tea` with
+  your own login: open pull requests with CI and review state, checkout, open in the
+  browser, create one for the current branch; `#N ✔` badges in the graph. Trusted
+  repositories only.
+- **Drag & drop** a commit or branch onto another row in the graph: merge, rebase or
+  cherry-pick, with a preview of how many commits each brings or replays.
+- **Reflog** (Tools view) marking the commits no branch reaches any more, with *Create
+  branch here*, *Checkout* and *Browse files*.
+- **Browse files** at any commit (Commit view): open a read-only copy or *Save as…*.
+- **Git LFS** section (Worktrees view): files downloaded or still pointers, locks with
+  their owner, lock / unlock / force unlock, *LFS pull*; diffs of LFS pointers say so.
 ### Fixed
 - The last graph column (date) sat past the visible edge with a needless sideways
   scroll: the table counted the always-visible vertical scroll bar as its own width.

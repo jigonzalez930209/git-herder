@@ -74,14 +74,19 @@ impl App {
                                 .to_owned();
                             v.commit_box.prefilled_template = true;
                         }
+                        let i_lfs = i.lfs;
                         v.info = Some(*i);
                         v.info_error = None;
+                        let lfs = i_lfs && v.lfs.is_none();
                         // First look at an open tab: ask its forge for pull requests / CI.
                         if v.forge.is_none() && !v.forge_loading {
                             let open = self.store.data.session.open_tabs.contains(&id);
                             if open {
                                 self.load_forge(id);
                             }
+                        }
+                        if lfs && self.store.data.session.open_tabs.contains(&id) {
+                            self.handle_lfs_load(id);
                         }
                     }
                     Err(e) => v.info_error = Some(e),
@@ -246,7 +251,7 @@ impl App {
                 self.reload_graph(id);
                 self.load_forge(id);
             }
-            j @ (Job::Reflog(..) | Job::Tree(..) | Job::Exported(..)) => self.history_job(j),
+            j @ (Job::Reflog(..) | Job::Tree(..) | Job::Exported(..) | Job::Lfs(..)) => self.history_job(j),
             Job::Search(q, results) => {
                 self.global_search.running = false;
                 self.global_search.results = results;

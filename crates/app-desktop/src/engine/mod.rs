@@ -77,6 +77,7 @@ pub enum DiffKey {
 #[derive(Debug)]
 pub enum Job {
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    Lfs(ProjectId, Box<crate::state::LfsState>),
     /// Directory listing at a commit: (rev, dir, entries).
     Tree(
         ProjectId,

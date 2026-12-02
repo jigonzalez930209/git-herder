@@ -248,3 +248,65 @@ fn unfolded_details_preview_the_selected_file() {
     );
     h.state_mut().shutdown();
 }
+
+fn row_rect(h: &Harness<'_, App>, oid: &str) -> egui::Rect {
+    probe::shapes(&h.ctx)
+        .into_iter()
+        .find(|s| s.kind == "row" && s.key == oid)
+        .expect("row drawn")
+        .rect
+}
+
+fn press(h: &mut Harness<'_, App>, pos: egui::Pos2, pressed: bool) {
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(1);
+}
+
+#[test]
+fn drag_a_branch_onto_another_row_and_merge_it() {
+    let _s = serial();
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let r = repo();
+    let (mut h, id) = open(&r);
+    h.run_steps(2);
+    let src = row_of(&h, id, "feat: work 8");
+    let dst = row_of(&h, id, "chore: main 0");
+    let (a, b) = (row_rect(&h, &src).center(), row_rect(&h, &dst).center());
+    h.input_mut().events.push(egui::Event::PointerMoved(a));
+    h.run_steps(1);
+    press(&mut h, a, true);
+    for i in 1..=6 {
+        let p = a + (b - a) * (i as f32 / 6.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(p));
+        h.run_steps(1);
+    }
+    assert_eq!(
+        h.state().views[&id].drag.as_deref(),
+        Some(src.as_str()),
+        "dragging"
+    );
+    press(&mut h, b, false);
+    h.run_steps(2);
+    let plan = h.state().views[&id].drop.clone().expect("drop menu open");
+    assert_eq!(
+        (plan.src.as_str(), plan.dst.as_str()),
+        (src.as_str(), dst.as_str())
+    );
+    // Preview: merging feature/f8 brings its one commit.
+    h.get_by_label("Brings 1 commits of feature/f8 that the current branch does not have");
+    h.get_by_label("Merge feature/f8 into main").click();
+    settle(&mut h);
+    let parents = r.git(&["log", "-1", "--format=%P", "main"]);
+    assert!(
+        parents.split_whitespace().any(|p| p == src),
+        "main now merges feature/f8: {parents}"
+    );
+    assert!(h.state().views[&id].drop.is_none(), "menu closed");
+    h.state_mut().shutdown();
+}

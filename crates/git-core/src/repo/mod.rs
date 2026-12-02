@@ -1,7 +1,9 @@
 //! High-level, validated operations on one repository.
 mod branches;
 mod history;
+mod lfs;
 pub use history::*;
+pub use lfs::*;
 mod inspect;
 mod maintenance;
 mod remotes;

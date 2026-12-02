@@ -16,6 +16,31 @@ impl Engine {
         );
     }
 
+    /// LFS files (always) and locks (needs the server; its error is kept, not fatal).
+    pub fn load_lfs(&self, id: ProjectId, path: &Path) {
+        let Some(repo) = self.repo(path) else { return };
+        self.submit(
+            Some(id),
+            Priority::P2,
+            Some(format!("lfs:{id}")),
+            format!("lfs {}", short_name(path)),
+            move |c| {
+                let mut s = crate::state::LfsState::default();
+                match repo.lfs_files(c) {
+                    Ok(f) => s.files = f,
+                    Err(e) => s.error = Some(err(e)),
+                }
+                if s.error.is_none() {
+                    match repo.lfs_locks(c) {
+                        Ok(l) => s.locks = l,
+                        Err(e) => s.error = Some(err(e)),
+                    }
+                }
+                Job::Lfs(id, Box::new(s))
+            },
+        );
+    }
+
     pub fn load_tree(&self, id: ProjectId, path: &Path, rev: String, dir: String) {
         let Some(repo) = self.repo(path) else { return };
         self.submit(

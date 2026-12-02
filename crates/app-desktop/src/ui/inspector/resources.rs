@@ -359,6 +359,7 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
             });
         }
     }
+    lfs_section(ui, v, id, cmds);
 }
 
 pub(crate) fn file_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {

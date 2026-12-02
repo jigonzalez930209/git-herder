@@ -24,6 +24,19 @@ impl App {
                 self.engine.load_tree(id, &path, rev, dir);
             }
             Cmd::CloseTree(id) => self.view(id).tree = None,
+            Cmd::LoadLfs(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.load_lfs(id, &path);
+                }
+            }
+            Cmd::LfsLockPrompt(id) => {
+                self.prompt = Some(NamePromptState {
+                    kind: PromptKind::LfsLock(id),
+                    value: String::new(),
+                    second: String::new(),
+                    error: None,
+                });
+            }
             Cmd::OpenFileAt(id, rev, file) => {
                 let Some(path) = self.path_of(id) else { return };
                 // A read-only copy in the app's temp folder, named after the commit.
@@ -62,6 +75,7 @@ impl App {
                     }
                 }
             }
+            Job::Lfs(id, state) => self.view(id).lfs = Some(*state),
             Job::Exported(r, open) => match r {
                 Ok(p) if open => {
                     if let Err(e) = crate::app::open::open_file(&p) {
@@ -74,6 +88,12 @@ impl App {
                 Err(e) => self.toast_err(e),
             },
             _ => {}
+        }
+    }
+
+    pub(crate) fn handle_lfs_load(&mut self, id: ProjectId) {
+        if let Some(path) = self.path_of(id) {
+            self.engine.load_lfs(id, &path);
         }
     }
 

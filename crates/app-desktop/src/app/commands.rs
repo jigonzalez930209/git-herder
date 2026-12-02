@@ -188,6 +188,8 @@ impl App {
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
             c @ (Cmd::LoadReflog(_)
+            | Cmd::LoadLfs(_)
+            | Cmd::LfsLockPrompt(_)
             | Cmd::BrowseTree(..)
             | Cmd::CloseTree(_)
             | Cmd::OpenFileAt(..)

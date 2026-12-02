@@ -136,6 +136,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     // Branch focus: the focused branch's commits stay, the rest is dimmed.
     navigate::focus_set(v);
     let focus = v.prefs.focus_branch.as_ref().and(v.focus_cache.take());
+    let (mut drag_stopped, mut drop_target) = (false, None::<String>);
     let out = area.show_viewport(ui, |ui, vp| {
         ui.set_min_size(egui::vec2(content_w, offsets[n]));
         let origin = ui.max_rect().min;
@@ -161,7 +162,31 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 origin + egui::vec2(0.0, offsets[row]),
                 egui::vec2(content_w, row_h(row)),
             );
-            let resp = ui.interact(rect, ui.scope_id().with(("graph-row", row)), Sense::click());
+            let resp = ui.interact(
+                rect,
+                ui.scope_id().with(("graph-row", row)),
+                Sense::click_and_drag(),
+            );
+            // Drag & drop: a commit dragged onto another row offers merge / rebase / pick.
+            if resp.drag_started() && commit.is_some() {
+                v.drag = Some(oid.clone());
+            }
+            if resp.drag_stopped() {
+                drag_stopped = true;
+            }
+            if v.drag.is_some()
+                && v.drag.as_deref() != Some(oid.as_str())
+                && commit.is_some()
+                && ui.rect_contains_pointer(rect)
+            {
+                drop_target = Some(oid.clone());
+                ui.painter().rect_stroke(
+                    rect,
+                    2.0,
+                    Stroke::new(2.0, ui.visuals().selection.stroke.color),
+                    egui::StrokeKind::Inside,
+                );
+            }
             let selected = v.selected.as_deref() == Some(oid.as_str());
             let c = commit.and_then(|i| v.commits.get(i)).cloned();
             let dim = match &focus {
@@ -417,6 +442,19 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         last
     });
     ui.spacing_mut().scroll = scroll_style;
+    {
+        let v = app.view(id);
+        dnd::ghost(ui, v);
+        if drag_stopped {
+            if let (Some(src), Some(dst)) = (v.drag.take(), drop_target)
+                && let Some(pos) = ui.ctx().pointer_latest_pos()
+            {
+                v.drop = Some(dnd::DropPlan { src, dst, pos });
+            }
+            v.drag = None;
+        }
+        dnd::menu(ui.ctx(), v, id, &mut cmds);
+    }
     app.view(id).focus_cache = focus;
     // Markers on the vertical scroll bar (HEAD, tags, selection, search matches).
     let bar = egui::Rect::from_min_max(

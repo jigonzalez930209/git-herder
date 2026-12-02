@@ -205,6 +205,14 @@ pub(crate) fn file_diff(
         ui.label(crate::ui::muted(ui, msg));
         return;
     }
+    // An LFS pointer: the diff shows Git's stand-in, not the file.
+    if f.hunks
+        .iter()
+        .flat_map(|h| &h.lines)
+        .any(|l| git_core::repo::is_lfs_pointer(&l.content))
+    {
+        ui.colored_label(ui.visuals().warn_fg_color, t("lfs.pointer_diff"));
+    }
     let weak = ui.visuals().weak_text_color();
     let text = ui.visuals().text_color();
     let lang_rules = crate::ui::highlight::lang_for(f.path());
