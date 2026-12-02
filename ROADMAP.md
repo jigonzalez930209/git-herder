@@ -667,12 +667,12 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: end-to-end layout tests (wide / narrow / compact / inline) + `egui_kittest` interactions, no screenshot comparison *(`tests/e2e_graph.rs`, `tests/e2e_settings.rs`)*
 
 ### Phase 9 — `1.1.0-rc.1` Workspace Superpowers
-- [ ] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry
-- [ ] "Needs attention" board with fix actions
-- [ ] Activity timeline + Markdown export
-- [ ] Content search across repos (pickaxe, path filters)
-- [ ] Saved workspace views
-- [ ] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms`
+- [x] Bulk fetch/pull/push/prune/checkout/stash with per-repo result table + retry *(all repositories or one group; bulk push to protected branches asks once — `tests/e2e_bulk.rs`)*
+- [x] "Needs attention" board with fix actions *(`app/attention.rs`, `tests/e2e_attention.rs`)*
+- [x] Activity timeline + Markdown export *(`ui/timeline.rs`, `tests/e2e_search_timeline.rs`)*
+- [x] Content search across repos (pickaxe, path filters)
+- [x] Saved workspace views *(sidebar menu + command palette, `tests/e2e_views.rs`)*
+- [x] ✅ Gate: 50-repo bulk run, `max_in_flight = 1`, cancellation `< 100 ms` *(`tests/e2e_bulk_stress.rs`: 50 repositories, 10 broken remotes, every outcome reported)*
 
 ### Phase 10 — `1.1.0-rc.2` Forges & Parity
 - [ ] PRs/MRs via `gh` / `glab` / `tea` (list, create, checkout, checks)

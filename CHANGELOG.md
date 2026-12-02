@@ -8,6 +8,21 @@ All notable changes to Git Herder. The format follows
 Development line `1.1.0` (branch `release/1.1.0`): Phases 8 (leftovers) – 16 of the
 roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 
+### Added
+- **Bulk actions** on all repositories or one group (dashboard *Bulk actions ▾*, group
+  right-click *Actions on this group*): fetch, fetch and prune, fast-forward pull, push,
+  stash, checkout a branch. A results window lists every repository as done, skipped
+  (with the reason) or failed (authentication, conflict, not fast-forward…), and
+  **Retry failed** reruns only those. A bulk push to protected branches asks once first.
+- **Needs attention** on the dashboard: work not pushed, commits to pull, merges or
+  rebases in progress, conflicts, detached HEAD, deleted upstreams, stale branches, old
+  stashes — most urgent first, each with its fix button.
+- **My activity** on the dashboard: your commits of the last 1 / 7 / 30 days in every
+  repository, by day, with **Copy as Markdown**.
+- **Search in changes** (`git log -S`) and a **path** filter in the search across
+  repositories.
+- **Saved views** of the sidebar filter, applied from the sidebar or the command palette.
+
 ## [1.0.0-rc.6] — 2026-12-01
 
 ### Added

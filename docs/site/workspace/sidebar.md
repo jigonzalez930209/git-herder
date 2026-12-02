@@ -35,6 +35,14 @@ The toggles combine, so *Changes + Unpushed* shows repositories that have both.
 **Example:** at the end of the day, turn on **Unpushed** to find every repository where
 you committed but forgot to push.
 
+### Saved views
+
+**Views ▾** next to the toggles keeps filters you use often: set the text and toggles,
+then **Save current filter as a view…** and name it (e.g. *Everything dirty*,
+*Backend services*). Apply a view from the same menu or from the command palette
+(`Ctrl+Shift+P`, type `View:`); **×** deletes it, **Clear the filter** shows everything
+again.
+
 ## Groups
 
 Groups organize repositories (e.g. *Work*, *Personal*, *Clients*).
@@ -44,6 +52,9 @@ Groups organize repositories (e.g. *Work*, *Personal*, *Clients*).
 - **Rename / delete a group:** right-click the group header. Deleting a group keeps its
   repositories; they move to **Ungrouped**.
 - Collapse or expand a group by clicking its header.
+- **Actions on this group** (right-click the header): fetch, pull, push, stash or
+  checkout a branch in every repository of the group, with a result per repository. See
+  [Bulk actions](dashboard.md#bulk-actions).
 
 ## Repository context menu
 
