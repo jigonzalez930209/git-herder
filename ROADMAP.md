@@ -684,11 +684,11 @@ Each box must be checked (with its Testing Gate green) before moving to the next
 - [x] ✅ Gate: recorded CLI fixtures, `egui_kittest` drag & drop *(parsers on recorded gh / glab / tea JSON; `e2e_forge` with a recorded `gh` stand-in; `e2e_graph_nav::drag_a_branch_onto_another_row_and_merge_it`; `e2e_history` reflog round trip; `e2e_lfs` where git-lfs is installed)*
 
 ### Phase 11 — `1.1.0-rc.3` Safety Net & Hygiene
-- [ ] Secret scanner before commit/push
-- [ ] Hooks manager
-- [ ] Guided maintenance (gc, prune, large files)
-- [ ] Per-repo branch policies
-- [ ] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept
+- [x] Secret scanner before commit/push *(`ops/secrets.rs`; bulk pushes are not scanned yet)*
+- [x] Hooks manager *(Tools view; enable / disable by renaming, run in the console, pre-commit framework; trusted repositories only)*
+- [x] Guided maintenance (gc, prune, large files) *(largest blobs in history with filter-repo guidance — never run by the app; scheduled `git maintenance start` / unregister, previewed)*
+- [x] Per-repo branch policies *(Repository settings: no force push, signed commits only, Conventional Commits only on protected branches)*
+- [x] ✅ Gate: scanner corpus, reversible maintenance, untrusted rules kept *(12 true / 15 false positives; hooks disabled by rename, never deleted; untrusted repositories list and run no hooks — `tests/e2e_safety.rs`)*
 
 ### Phase 12 — `1.1.0-rc.4` Local-First AI
 - [ ] Commit message + PR description drafts

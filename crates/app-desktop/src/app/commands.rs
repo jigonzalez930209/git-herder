@@ -193,8 +193,11 @@ impl App {
                 self.run_op(id, op);
             }
             Cmd::DismissFindings => self.findings = None,
+            Cmd::RepoSettings(id) => self.repo_settings = id,
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadLfs(_)
+            | Cmd::LoadHooks(_)
+            | Cmd::ToggleHook(..)
             | Cmd::LfsLockPrompt(_)
             | Cmd::BrowseTree(..)
             | Cmd::CloseTree(_)

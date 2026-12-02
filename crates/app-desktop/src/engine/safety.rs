@@ -42,3 +42,43 @@ impl Engine {
         );
     }
 }
+
+/// The hooks of a repository: (folder, hooks, pre-commit framework configured).
+pub type HooksInfo = (PathBuf, Vec<git_core::repo::Hook>, bool);
+
+impl Engine {
+    pub fn load_hooks(&self, id: ProjectId, path: &Path) {
+        let Some(repo) = self.repo(path) else { return };
+        self.submit(
+            Some(id),
+            Priority::P1,
+            Some(format!("hooks:{id}")),
+            format!("hooks {}", short_name(path)),
+            move |c| {
+                let r = repo
+                    .hooks(c)
+                    .map(|(d, h)| (d, h, repo.uses_pre_commit()))
+                    .map_err(err);
+                Job::Hooks(id, r)
+            },
+        );
+    }
+
+    /// Enables / disables a hook (a rename), then reads the hooks again.
+    pub fn toggle_hook(&self, id: ProjectId, path: &Path, hook: git_core::repo::Hook, enable: bool) {
+        let Some(repo) = self.repo(path) else { return };
+        self.submit(
+            Some(id),
+            Priority::P1,
+            None,
+            format!("hook {}", hook.name),
+            move |c| {
+                let r = git_core::repo::set_hook_enabled(&hook, enable)
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| repo.hooks(c).map_err(err))
+                    .map(|(d, h)| (d, h, repo.uses_pre_commit()));
+                Job::Hooks(id, r)
+            },
+        );
+    }
+}

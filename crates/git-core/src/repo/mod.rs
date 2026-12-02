@@ -1,6 +1,8 @@
 //! High-level, validated operations on one repository.
 mod branches;
 mod history;
+mod hooks;
+pub use hooks::*;
 mod lfs;
 pub use history::*;
 pub use lfs::*;

@@ -48,6 +48,20 @@ pub struct RepoOverrides {
     pub pull: Option<PullPreference>,
     /// The user explicitly trusts this repository's local config/hooks.
     pub trusted: bool,
+    /// Rules enforced on the protected branches of this repository.
+    pub policy: BranchPolicy,
+}
+
+/// Per-repository rules for protected branches (Settings → Git → Protected branches).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BranchPolicy {
+    /// Refuse force pushes (even with lease).
+    pub no_force_push: bool,
+    /// Refuse commits when commit signing is not enabled.
+    pub require_signed: bool,
+    /// Refuse commit messages that are not Conventional Commits.
+    pub require_conventional: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

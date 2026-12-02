@@ -330,6 +330,8 @@ pub(crate) fn previews(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     "gc" => Some(GitOp::GcAuto),
                     "maintenance" => Some(GitOp::Maintenance),
                     "prune" => Some(GitOp::Prune),
+                    "maintenance-start" => Some(GitOp::MaintenanceStart),
+                    "maintenance-stop" => Some(GitOp::MaintenanceStop),
                     _ => None,
                 };
                 if let Some(op) = op

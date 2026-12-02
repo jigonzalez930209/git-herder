@@ -11,6 +11,7 @@ pub mod keys;
 mod notify;
 pub mod open;
 mod picker;
+mod policy;
 pub use picker::PickFor;
 mod prompts;
 mod types;
@@ -98,6 +99,11 @@ pub enum Cmd {
     /// Close the secret scan findings without running the operation.
     DismissFindings,
     LoadLfs(ProjectId),
+    /// Open / close the per-repository settings window.
+    RepoSettings(Option<ProjectId>),
+    LoadHooks(ProjectId),
+    /// Enable (`true`) or disable a hook.
+    ToggleHook(ProjectId, git_core::repo::Hook, bool),
     /// Ask a path, then lock it in LFS.
     LfsLockPrompt(ProjectId),
     /// Browse the tree of a commit: (rev, directory; "" = root).
@@ -232,6 +238,8 @@ pub struct App {
     pub findings: Option<(ProjectId, GitOp, Vec<crate::ops::secrets::Finding>)>,
     /// The next commit / push of this repository skips the scan (user continued).
     pub scan_bypass: Option<ProjectId>,
+    /// Repository whose settings window is open.
+    pub repo_settings: Option<ProjectId>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
     pub update_available: Option<String>,
@@ -432,6 +440,7 @@ impl App {
             pending_save: None,
             findings: None,
             scan_bypass: None,
+            repo_settings: None,
             global_search: Default::default(),
             timeline: Default::default(),
             update_available: None,

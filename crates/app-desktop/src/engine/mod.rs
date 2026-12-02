@@ -5,6 +5,7 @@ pub mod forge;
 mod history;
 mod safety;
 pub use history::REFLOG_LIMIT;
+pub use safety::HooksInfo;
 mod images;
 pub use images::{ImagePair, is_image};
 use std::path::{Path, PathBuf};
@@ -78,6 +79,7 @@ pub enum DiffKey {
 #[derive(Debug)]
 pub enum Job {
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
+    Hooks(ProjectId, Result<HooksInfo, String>),
     /// Secret scan before a commit / push: the operation and what was found.
     Preflight(
         ProjectId,
@@ -372,6 +374,30 @@ impl Engine {
                         }
                     }),
                     "clean-ignored" => repo.clean_preview(true, c).map(|v| v.join("\n")),
+                    "large" => repo.largest_history_blobs(20, c).map(|v| {
+                        let mut s: String = v
+                            .iter()
+                            .map(|b| format!("{:>10}  {}", crate::ui::bytes(b.size), b.path))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if let Some(top) = v.first() {
+                            s.push_str(&format!(
+                                "\n\nThese stay in every clone even if deleted today. Removing one rewrites the \
+                                 history (new commit hashes; everyone must re-clone), e.g. with git-filter-repo:\n\n  \
+                                 git filter-repo --invert-paths --path {}\n\nGit Herder does not run it for you.",
+                                crate::ops::shell_quote(&top.path)
+                            ));
+                        }
+                        s
+                    }),
+                    "maintenance-start" => Ok("Registers this repository for Git's scheduled background maintenance \
+                        (git maintenance start): hourly prefetch, daily loose-object and commit-graph upkeep, run \
+                        by your system's scheduler (cron, launchd or Task Scheduler). Undo with Stop background \
+                        maintenance."
+                        .to_owned()),
+                    "maintenance-stop" => Ok("Removes this repository from Git's scheduled maintenance \
+                        (git maintenance unregister)."
+                        .to_owned()),
                     "prune" => repo.prune_preview(c).map(|s| {
                         if s.trim().is_empty() {
                             "No unreachable loose objects".into()

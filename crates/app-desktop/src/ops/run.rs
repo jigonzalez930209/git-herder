@@ -445,6 +445,8 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
         GitOp::LfsPull => out(repo.lfs_pull(c)?),
         GitOp::GcAuto => out(repo.gc_auto(c)?),
         GitOp::Maintenance => out(repo.maintenance_run(c)?),
+        GitOp::MaintenanceStart => out(repo.maintenance_start(c)?),
+        GitOp::MaintenanceStop => out(repo.maintenance_stop(c)?),
         GitOp::Prune => {
             repo.prune(c)?;
             String::new()

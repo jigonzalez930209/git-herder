@@ -193,6 +193,9 @@ pub enum GitOp {
     LfsPull,
     GcAuto,
     Maintenance,
+    /// Register / unregister scheduled background maintenance.
+    MaintenanceStart,
+    MaintenanceStop,
     Prune,
     Undo(u64),
 }
@@ -269,6 +272,8 @@ impl GitOp {
             GitOp::LfsPull => "LFS pull".into(),
             GitOp::GcAuto => "git gc --auto".into(),
             GitOp::Maintenance => "git maintenance run".into(),
+            GitOp::MaintenanceStart => "git maintenance start".into(),
+            GitOp::MaintenanceStop => "git maintenance unregister".into(),
             GitOp::Prune => "git prune".into(),
             GitOp::Undo(_) => "Undo".into(),
         }

@@ -29,6 +29,16 @@ impl App {
                     self.engine.load_lfs(id, &path);
                 }
             }
+            Cmd::LoadHooks(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.load_hooks(id, &path);
+                }
+            }
+            Cmd::ToggleHook(id, hook, enable) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.toggle_hook(id, &path, hook, enable);
+                }
+            }
             Cmd::LfsLockPrompt(id) => {
                 self.prompt = Some(NamePromptState {
                     kind: PromptKind::LfsLock(id),
@@ -76,6 +86,7 @@ impl App {
                 }
             }
             Job::Lfs(id, state) => self.view(id).lfs = Some(*state),
+            Job::Hooks(id, r) => self.view(id).hooks = Some(r),
             Job::Preflight(id, op, r) => match r {
                 Ok(f) if f.is_empty() => {
                     self.scan_bypass = Some(id);

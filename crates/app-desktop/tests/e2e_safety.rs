@@ -123,3 +123,107 @@ fn a_token_stops_the_commit_until_the_file_is_unstaged() {
     );
     h.state_mut().shutdown();
 }
+
+#[test]
+fn hooks_are_managed_only_in_trusted_repositories() {
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let hooks = r.path().join(".git/hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    std::fs::write(hooks.join("pre-commit"), "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::write(hooks.join("pre-push.sample"), "#!/bin/sh\n").unwrap();
+    let (mut h, id) = open(&r);
+    send(&mut h, Cmd::ShowView(id, git_herder::state::InspectorTab::Tools));
+    h.run_steps(2);
+    h.get_by_label("Hooks").click();
+    h.run_steps(2);
+    // Untrusted: explained, nothing listed or run.
+    h.get_by_label_contains("never runs the hooks of an untrusted repository");
+    send(&mut h, Cmd::TrustRepo(id));
+    settle(&mut h);
+    h.get_by_label("Read hooks").click();
+    settle_until(&mut h, |h| h.state().views[&id].hooks.is_some());
+    let (_, list, _) = h.state().views[&id].hooks.clone().unwrap().unwrap();
+    assert_eq!(list.len(), 1, "the sample is not listed");
+    assert_eq!((list[0].name.as_str(), list[0].enabled), ("pre-commit", true));
+    // Untick it: renamed to pre-commit.disabled (nothing deleted).
+    h.get_by_label("pre-commit").click();
+    settle_until(&mut h, |_| hooks.join("pre-commit.disabled").exists());
+    assert!(!hooks.join("pre-commit").exists());
+    let (_, list, _) = h.state().views[&id].hooks.clone().unwrap().unwrap();
+    assert!(!list[0].enabled);
+    h.state_mut().shutdown();
+}
+
+#[test]
+fn protected_branch_policies_refuse_and_large_files_are_found() {
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    r.write_bytes("assets/video.bin", &vec![7u8; 300_000]);
+    r.commit_all("add a big file");
+    r.git(&["rm", "-q", "assets/video.bin"]);
+    r.commit_all("remove it (still in history)");
+    let (mut h, id) = open(&r);
+    {
+        let p = h.state_mut().store.project_mut(id).unwrap();
+        p.overrides.policy.require_conventional = true;
+        p.overrides.policy.no_force_push = true;
+    }
+    let before = r.head();
+    r.write("b.txt", "b\n");
+    r.git(&["add", "b.txt"]);
+    // `main` is protected by default: a non-conventional message is refused up front.
+    send(&mut h, Cmd::Git(id, commit("add b")));
+    settle(&mut h);
+    assert_eq!(r.head(), before, "refused");
+    send(&mut h, Cmd::Git(id, commit("feat: add b")));
+    settle_until(&mut h, |_| r.head() != before);
+    // Force push refused before anything runs (no remote needed).
+    send(
+        &mut h,
+        Cmd::Git(
+            id,
+            GitOp::Push {
+                remote: None,
+                branch: None,
+                set_upstream: false,
+                force_with_lease: true,
+                tags: false,
+            },
+        ),
+    );
+    h.run_steps(2);
+    assert!(h.state().confirm.is_none(), "not even asked: refused by policy");
+    // Signed commits only: refused while signing is not enabled.
+    h.state_mut()
+        .store
+        .project_mut(id)
+        .unwrap()
+        .overrides
+        .policy
+        .require_signed = true;
+    let mid = r.head();
+    r.write("c.txt", "c\n");
+    r.git(&["add", "c.txt"]);
+    send(&mut h, Cmd::Git(id, commit("feat: add c")));
+    settle(&mut h);
+    assert_eq!(r.head(), mid);
+
+    // Maintenance: the file removed from the tree is still the biggest in history.
+    send(&mut h, Cmd::Preview(id, "large"));
+    settle_until(&mut h, |h| h.state().views[&id].preview.is_some());
+    let (_, text) = h.state().views[&id].preview.clone().unwrap();
+    assert!(
+        text.lines().next().unwrap().ends_with("assets/video.bin"),
+        "{text}"
+    );
+    assert!(
+        text.contains("git filter-repo --invert-paths --path"),
+        "guidance shown: {text}"
+    );
+    h.state_mut().shutdown();
+}

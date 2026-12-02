@@ -42,6 +42,17 @@ roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 - **Reflog** (Tools view) marking the commits no branch reaches any more, with *Create
   branch here*, *Checkout* and *Browse files*.
 - **Browse files** at any commit (Commit view): open a read-only copy or *Save as…*.
+- **Secret scan before commit and push**: private keys, cloud and forge tokens, JWTs,
+  credentials in URLs, password assignments and `.env` files stop the operation; the
+  findings window (masked) offers *Unstage file*, *Ignore file*, *Continue anyway*.
+  *Settings → Git → Commits* turns it off.
+- **Hooks** (Tools view): enable / disable each hook (renamed, never deleted), run it
+  in the console, run the pre-commit framework. Trusted repositories only.
+- **Largest files in history** and **scheduled background maintenance** in the
+  Maintenance menu, previewed; removing a file from history is explained, never run.
+- **Repository settings…** (right-click a repository): auto-fetch, metrics, pull
+  strategy, trust, and rules for its protected branches — no force push, signed
+  commits only, Conventional Commits only.
 - **Git LFS** section (Worktrees view): files downloaded or still pointers, locks with
   their owner, lock / unlock / force unlock, *LFS pull*; diffs of LFS pointers say so.
 ### Fixed

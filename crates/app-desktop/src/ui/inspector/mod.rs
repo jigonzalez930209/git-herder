@@ -19,6 +19,8 @@ pub use commit::*;
 mod resources;
 #[allow(unused_imports)]
 pub use resources::*;
+mod hooks;
+pub(crate) use hooks::*;
 mod lfs;
 pub(crate) use lfs::*;
 mod pulls;
@@ -69,7 +71,12 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         InspectorTab::Remotes => remotes_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::Worktrees => worktrees_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::File => file_tab(ui, app.view(id), id, &mut cmds),
-        InspectorTab::Tools => tools_tab(ui, app.view(id), id, &mut cmds),
+        InspectorTab::Tools => {
+            let trusted = app.store.project(id).is_some_and(|p| p.overrides.trusted);
+            hooks_section(ui, app.view(id), id, trusted, &mut cmds);
+            ui.separator();
+            tools_tab(ui, app.view(id), id, &mut cmds)
+        }
         InspectorTab::PullRequests => pulls_tab(ui, app.view(id), id, &mut cmds),
     }
     cmds

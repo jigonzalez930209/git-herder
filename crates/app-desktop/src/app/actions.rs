@@ -51,6 +51,10 @@ impl App {
 
     /// Ask for confirmation for destructive ops and pushes to protected branches.
     pub(crate) fn request_op(&mut self, id: ProjectId, op: GitOp) {
+        if let Some(why) = self.policy_refusal(id, &op) {
+            self.toasts.error(why);
+            return;
+        }
         let protected_push = match &op {
             GitOp::Push { branch, .. } => {
                 let b = branch.clone().or_else(|| {

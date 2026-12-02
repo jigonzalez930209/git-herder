@@ -222,12 +222,24 @@ mod tests {
     const TRUE_POSITIVES: &[(&str, &str)] = &[
         ("-----BEGIN OPENSSH PRIVATE KEY-----", "private key"),
         ("-----BEGIN RSA PRIVATE KEY-----", "private key"),
-        (concat!("aws_access_key_id = AK", "IAIOSFODNN7EXAMPLE"), "AWS access key"),
-        (concat!("token: gh", "p_abcdefghijklmnopqrstuvwxyz0123456789"), "GitHub token"),
+        (
+            concat!("aws_access_key_id = AK", "IAIOSFODNN7EXAMPLE"),
+            "AWS access key",
+        ),
+        (
+            concat!("token: gh", "p_abcdefghijklmnopqrstuvwxyz0123456789"),
+            "GitHub token",
+        ),
         (concat!("GITLAB=gl", "pat-abcdefghij0123456789"), "GitLab token"),
         (concat!("SLACK=xo", "xb-123456789012-abcdefghijkl"), "Slack token"),
-        (concat!("stripe.key = 'sk_", "live_abcdefghijklmnopqrstuvwx'"), "Stripe key"),
-        (concat!("key=AI", "zaSyA1234567890abcdefghijklmnopqrstuv"), "Google API key"),
+        (
+            concat!("stripe.key = 'sk_", "live_abcdefghijklmnopqrstuvwx'"),
+            "Stripe key",
+        ),
+        (
+            concat!("key=AI", "zaSyA1234567890abcdefghijklmnopqrstuv"),
+            "Google API key",
+        ),
         (
             "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
             "JSON Web Token",

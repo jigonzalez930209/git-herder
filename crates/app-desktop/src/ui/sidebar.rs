@@ -218,6 +218,10 @@ fn project_row(
             cmds.push(Cmd::CopyText(p.path.display().to_string()));
             ui.close();
         }
+        if ui.button(t("repo_settings.open")).clicked() {
+            cmds.push(Cmd::RepoSettings(Some(p.id)));
+            ui.close();
+        }
         ui.separator();
         let fav = if p.favorite {
             t("sidebar.unfavorite")

@@ -182,6 +182,8 @@ pub struct RepoView {
     pub inline_open: bool,
     /// Git LFS files and locks (Worktrees view).
     pub lfs: Option<LfsState>,
+    /// Hooks folder, hooks and whether pre-commit is configured (Tools view).
+    pub hooks: Option<Result<crate::engine::HooksInfo, String>>,
     /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.
     pub drag: Option<String>,
     pub drop: Option<crate::ui::graph::dnd::DropPlan>,

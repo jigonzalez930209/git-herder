@@ -76,3 +76,15 @@ at it, **Browse files** shows its files.
 
 **Example:** you ran *Reset → Hard* one commit too far. Open *Tools → Reflog → Load
 reflog*, find the commit marked **lost** and press **Create branch here…**.
+
+## Hooks
+
+**Hooks** lists the repository's Git hooks (from `core.hooksPath` or `.git/hooks`;
+`*.sample` files are not listed). Untick one to disable it — it is renamed to
+`<name>.disabled`, never deleted — and tick it to enable it again. **Run** runs a hook in
+the integrated console. When the repository uses the
+[pre-commit](https://pre-commit.com) framework, **Run on all files** runs
+`pre-commit run --all-files`.
+
+Git Herder never runs the hooks of an [untrusted repository](../safety/trust.md); the
+section offers to trust it.
