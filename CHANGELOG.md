@@ -5,6 +5,8 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.1.0-rc.1] — 2026-12-02
+
 Development line `1.1.0` (branch `release/1.1.0`): Phases 8 (leftovers) – 16 of the
 roadmap, one `1.1.0-rc.N` per phase. `main` keeps the `1.0.0` line (fixes only).
 
