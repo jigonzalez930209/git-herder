@@ -259,6 +259,7 @@ impl App {
                 self.load_forge(id);
             }
             j @ (Job::Reflog(..)
+            | Job::RangeDiff(..)
             | Job::Tree(..)
             | Job::Exported(..)
             | Job::Lfs(..)
@@ -347,6 +348,9 @@ impl App {
         // New remote state: look for conflicts again (open tabs only).
         if o.ok && o.label.starts_with("Fetch") && self.store.data.session.open_tabs.contains(&id) {
             self.load_radar(id);
+        }
+        if o.ok && o.label.starts_with("Note") {
+            self.reload_details(id);
         }
         let v = self.view(id);
         if quiet {

@@ -170,14 +170,14 @@ impl Repo {
     /// Full commit message, committer, signature status and parents.
     pub fn commit_details(&self, oid: &str, cancel: &CancelToken) -> Result<CommitDetails, GitError> {
         validate_revision(oid).map_err(inv)?;
-        let fmt = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%G?%x1f%GS%x1f%B";
+        let fmt = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%G?%x1f%GS%x1f%N%x1f%B";
         let o = self.out(
             self.read()
                 .args(["-c", "log.showSignature=false", "show", "-s", fmt, oid]),
             cancel,
         )?;
-        let f: Vec<&str> = o.splitn(11, '\x1f').collect();
-        if f.len() != 11 {
+        let f: Vec<&str> = o.splitn(12, '\x1f').collect();
+        if f.len() != 12 {
             return Err(GitError::Parse(o));
         }
         let contains = self
@@ -205,7 +205,8 @@ impl Repo {
             committer_time: f[7].parse().unwrap_or(0),
             signature: SignatureStatus::from_code(f[8]),
             signer: (!f[9].is_empty()).then(|| f[9].to_owned()),
-            message: f[10].trim_end().to_owned(),
+            note: Some(f[10].trim_end().to_owned()).filter(|n| !n.is_empty()),
+            message: f[11].trim_end().to_owned(),
             contained_in: contains.lines().map(str::to_owned).collect(),
         })
     }

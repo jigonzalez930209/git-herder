@@ -767,4 +767,4 @@ Explicitly deferred to protect the rc.1 scope (PR/MR integration, CI badges and 
 * Multi-window support (detach a tab into its own window).
 * Plugin/extension API.
 * Partial `gix`-only mode (no system `git` dependency) for read-only use.
-* Git notes and `git range-diff` viewers.
+* ~~Git notes and `git range-diff` viewers.~~ *(done on `release/1.2.0`: notes in the Commit view, range diff in the Tools view)*

@@ -4,6 +4,8 @@ mod history;
 mod hooks;
 pub use hooks::*;
 mod lfs;
+mod notes;
+pub use notes::*;
 mod radar;
 pub use history::*;
 pub use lfs::*;

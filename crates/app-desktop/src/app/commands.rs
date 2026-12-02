@@ -231,6 +231,7 @@ impl App {
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
             c @ (Cmd::LoadReflog(_)
+            | Cmd::LoadRangeDiff(..)
             | Cmd::LoadLfs(_)
             | Cmd::LoadRadar(_)
             | Cmd::LoadSymbols(..)

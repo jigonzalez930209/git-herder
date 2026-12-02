@@ -5,6 +5,16 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+Development line `1.2.0` (branch `release/1.2.0`): the post-1.0 backlog of the roadmap.
+
+### Added
+- **Git notes** in the Commit view: a commit's note is shown under its message; add,
+  edit or remove it without rewriting the commit (`refs/notes/commits`).
+- **Range diff** in the Tools view (`git range-diff`): compare two versions of a series
+  of commits — before and after a rebase, or the branch against its upstream in one
+  click. Each pair is marked same, changed, added or removed; a changed pair unfolds to
+  the diff of its two patches.
+
 ## [1.1.0-rc.1] — 2026-12-02
 
 Development line `1.1.0` (branch `release/1.1.0`): Phases 8 (leftovers) – 16 of the

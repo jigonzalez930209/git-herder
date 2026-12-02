@@ -347,6 +347,14 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             repo.delete_tag(n, c)?;
             String::new()
         }
+        GitOp::SetNote { rev, text } => {
+            repo.note_set(rev, text, c)?;
+            String::new()
+        }
+        GitOp::RemoveNote(r) => {
+            repo.note_remove(r, c)?;
+            String::new()
+        }
         GitOp::StashPush {
             message,
             include_untracked,

@@ -41,6 +41,17 @@ impl Engine {
         );
     }
 
+    pub fn load_range_diff(&self, id: ProjectId, path: &Path, ranges: Vec<String>) {
+        let Some(repo) = self.repo(path) else { return };
+        self.submit(
+            Some(id),
+            Priority::P1,
+            Some(format!("range-diff:{id}")),
+            format!("range-diff {}", short_name(path)),
+            move |c| Job::RangeDiff(id, repo.range_diff(&ranges, c).map_err(err)),
+        );
+    }
+
     pub fn load_tree(&self, id: ProjectId, path: &Path, rev: String, dir: String) {
         let Some(repo) = self.repo(path) else { return };
         self.submit(

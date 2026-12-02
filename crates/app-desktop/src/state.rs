@@ -206,6 +206,12 @@ pub struct RepoView {
     /// HEAD's reflog (Tools view), newest first.
     pub reflog: Option<Vec<git_core::repo::ReflogEntry>>,
     pub reflog_loading: bool,
+    /// Range diff (Tools view): the two ranges typed, the result and whether it runs.
+    pub range_inputs: (String, String),
+    pub range_diff: Option<Result<Vec<git_core::repo::RangeDiffEntry>, String>>,
+    pub range_diff_loading: bool,
+    /// Note being edited for a commit: (oid, text).
+    pub note_edit: Option<(String, String)>,
     /// Browsing the files of a commit (Commit view).
     pub tree: Option<TreeBrowse>,
     /// Pull requests and CI from the forge CLI (`None` until read).
