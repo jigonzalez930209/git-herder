@@ -1,5 +1,6 @@
 //! UI modules. Each `show` function draws a region and returns commands.
 pub mod activity;
+pub mod attention;
 pub mod banners;
 pub mod chrome;
 pub mod conflict;

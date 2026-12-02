@@ -287,6 +287,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     about(app, &ctx);
     previews(app, &ctx, &mut cmds);
     bulk::bulk_report(app, &ctx, &mut cmds);
+    bulk::bulk_confirm(app, &ctx, &mut cmds);
 
     if let Some(b) = &app.bulk {
         let progress = if b.total == 0 {

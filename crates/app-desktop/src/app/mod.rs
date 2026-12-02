@@ -1,7 +1,8 @@
 //! The application: state, command handling and the workbench layout.
 mod actions;
+pub mod attention;
 mod bulk;
-pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus};
+pub use bulk::{BulkOp, BulkRow, BulkScope, BulkState, BulkStatus, PendingBulk};
 mod commands;
 mod commands_repo;
 mod jobs;
@@ -88,6 +89,10 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// Run the bulk push waiting for confirmation (protected branches); `false` drops it.
+    BulkConfirm(bool),
+    /// Show one view of a repository's activity bar (Changes, Branches, Stashes…).
+    ShowView(ProjectId, InspectorTab),
     ShowBulkReport(bool),
     /// Cancel one scheduled or running Git task (kills the process).
     CancelTask(u64),
@@ -237,6 +242,7 @@ pub struct App {
     /// The last finished bulk action, and whether its report window is open.
     pub bulk_report: Option<BulkState>,
     pub bulk_report_open: bool,
+    pub bulk_confirm: Option<PendingBulk>,
     pub global_search: ui::dashboard::SearchState,
     pub update_available: Option<String>,
     pub config_dir: PathBuf,
@@ -432,6 +438,7 @@ impl App {
             bulk: None,
             bulk_report: None,
             bulk_report_open: false,
+            bulk_confirm: None,
             global_search: Default::default(),
             update_available: None,
             config_dir: dir,

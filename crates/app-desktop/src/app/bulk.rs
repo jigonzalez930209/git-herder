@@ -52,6 +52,16 @@ pub struct BulkState {
     pub done: usize,
 }
 
+/// A bulk push waiting for confirmation: it targets protected branches.
+#[derive(Clone, Debug)]
+pub struct PendingBulk {
+    pub op: BulkOp,
+    pub scope: BulkScope,
+    pub only: Option<Vec<ProjectId>>,
+    /// "repository (branch)" of each protected target.
+    pub protected: Vec<String>,
+}
+
 impl BulkState {
     pub fn failed(&self) -> usize {
         self.rows
@@ -158,9 +168,43 @@ impl App {
         }
     }
 
-    /// Starts a bulk action on `scope` (or only on `only`, for a retry). One bulk action
-    /// runs at a time.
+    /// Starts a bulk action on `scope` (or only on `only`, for a retry). A push that
+    /// reaches protected branches asks first, like a single push does.
     pub(crate) fn start_bulk(&mut self, op: BulkOp, scope: BulkScope, only: Option<Vec<ProjectId>>) {
+        if op == BulkOp::Push {
+            let ids = only.clone().unwrap_or_else(|| self.bulk_scope_ids(scope));
+            let protected: Vec<String> = ids
+                .iter()
+                .filter_map(|id| {
+                    let s = self.views.get(id)?.status.as_ref()?;
+                    let b = s.branch.as_ref()?;
+                    let name = &self.store.project(*id)?.name;
+                    (op.skip_reason(Some(s)).is_none() && self.store.data.settings.is_protected(b))
+                        .then(|| format!("{name} ({b})"))
+                })
+                .collect();
+            if !protected.is_empty() {
+                self.bulk_confirm = Some(PendingBulk {
+                    op,
+                    scope,
+                    only,
+                    protected,
+                });
+                return;
+            }
+        }
+        self.run_bulk(op, scope, only);
+    }
+
+    /// The user confirmed a bulk push to protected branches.
+    pub(crate) fn confirm_bulk(&mut self) {
+        if let Some(p) = self.bulk_confirm.take() {
+            self.run_bulk(p.op, p.scope, p.only);
+        }
+    }
+
+    /// One bulk action runs at a time.
+    fn run_bulk(&mut self, op: BulkOp, scope: BulkScope, only: Option<Vec<ProjectId>>) {
         if self.bulk.is_some() {
             self.toasts.info(t("bulk.busy"));
             return;

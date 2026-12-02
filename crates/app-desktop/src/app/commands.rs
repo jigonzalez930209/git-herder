@@ -186,6 +186,9 @@ impl App {
             Cmd::PullAllFf => self.start_bulk(BulkOp::PullFf, BulkScope::All, None),
             Cmd::Bulk(op, scope) => self.start_bulk(op, scope, None),
             Cmd::BulkRetry => self.retry_bulk(),
+            Cmd::BulkConfirm(true) => self.confirm_bulk(),
+            Cmd::BulkConfirm(false) => self.bulk_confirm = None,
+            Cmd::ShowView(id, tab) => self.view(id).tab = tab,
             Cmd::ShowBulkReport(open) => self.bulk_report_open = open && self.bulk_report.is_some(),
             Cmd::BulkCheckoutPrompt(scope) => {
                 self.prompt = Some(NamePromptState {

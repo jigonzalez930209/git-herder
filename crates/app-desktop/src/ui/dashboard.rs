@@ -101,6 +101,8 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         }
     });
     ui.add_space(6.0);
+    crate::ui::attention::section(app, ui, &mut cmds);
+    ui.add_space(6.0);
 
     // Global search.
     let s = &mut app.global_search;

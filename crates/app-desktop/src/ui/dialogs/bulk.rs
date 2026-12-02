@@ -99,6 +99,27 @@ fn table(ui: &mut Ui, b: &BulkState, cmds: &mut Vec<Cmd>) {
         });
 }
 
+/// Confirmation of a bulk push that reaches protected branches.
+pub(crate) fn bulk_confirm(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
+    let Some(p) = &app.bulk_confirm else { return };
+    let message = tf(
+        "bulk.confirm_protected",
+        &[&p.protected.len(), &p.protected.join(", ")],
+    );
+    let prompt = crisol::ConfirmPrompt {
+        title: t("bulk.confirm_title"),
+        message: &message,
+        confirm: t("common.confirm"),
+        cancel: t("common.cancel"),
+        danger: false,
+    };
+    match crisol::show_confirm_prompt(ctx, &prompt) {
+        Some(crisol::PromptAction::Submit) => cmds.push(Cmd::BulkConfirm(true)),
+        Some(crisol::PromptAction::Cancel) => cmds.push(Cmd::BulkConfirm(false)),
+        _ => {}
+    }
+}
+
 /// The report of the last bulk action (opened automatically when something failed).
 pub(crate) fn bulk_report(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
     if !app.bulk_report_open {

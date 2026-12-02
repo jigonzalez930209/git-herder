@@ -118,6 +118,19 @@ fn push_on_a_group_reports_each_repository_and_retries_failures() {
     let f = fixture();
     let (mut h, ids, g) = open(&f);
     send(&mut h, Cmd::Bulk(BulkOp::Push, BulkScope::Group(g)));
+    h.run_steps(2);
+    // `main` is protected: one confirmation for the whole bulk push, naming the targets
+    // (`ahead` and `broken`; `synced` has nothing to push). Nothing ran yet.
+    let pending = h
+        .state()
+        .bulk_confirm
+        .clone()
+        .expect("asks before pushing to main");
+    assert_eq!(pending.protected.len(), 2, "{:?}", pending.protected);
+    assert!(h.state().bulk.is_none() && h.state().bulk_report.is_none());
+    h.get_by_label("Push to protected branches");
+    h.get_by_label("Confirm").click();
+    h.run_steps(2);
     settle(&mut h);
 
     let report = h.state().bulk_report.clone().expect("report kept after the run");
@@ -160,6 +173,8 @@ fn push_on_a_group_reports_each_repository_and_retries_failures() {
     );
     f.repos[2].git(&["remote", "set-url", "origin", bare.to_str().expect("utf8")]);
     send(&mut h, Cmd::BulkRetry);
+    h.run_steps(2);
+    send(&mut h, Cmd::BulkConfirm(true));
     settle(&mut h);
     let retry = h.state().bulk_report.clone().expect("retry report");
     assert_eq!(retry.rows.len(), 1, "retry runs only the failed repository");
