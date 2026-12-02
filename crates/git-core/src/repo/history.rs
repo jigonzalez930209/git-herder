@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn ls_tree_records() {
-        let out = b"100644 blob 1111 12\tsrc/b.rs\0040000 tree 2222 -\tsrc/sub\0160000 commit 3333 -\tsrc/vendor\0100644 blob 4444 7\tsrc/a.rs\0";
+        let out = b"100644 blob 1111 12\tsrc/b.rs\x00040000 tree 2222 -\tsrc/sub\x00160000 commit 3333 -\tsrc/vendor\x00100644 blob 4444 7\tsrc/a.rs\x00";
         let t = parse_ls_tree(out);
         let names: Vec<&str> = t.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, vec!["sub", "a.rs", "b.rs", "vendor"]);
