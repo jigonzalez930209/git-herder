@@ -1,0 +1,95 @@
+# Read-only mode without system Git (gix) — design (1.4.0)
+
+Status: **proposal**, to be reviewed before any code. Roadmap §8, "Partial `gix`-only
+mode (no system `git` dependency) for read-only use".
+
+## 1. Goal and non-goals
+
+**Goal.** When `git` is not installed (or too old), Git Herder still opens repositories
+and lets you **look**: the graph, branches and tags, a commit with its diff, the working
+tree's changes and their diffs, a file at any commit. Today it shows a banner and every
+view stays empty.
+
+**Non-goals.**
+
+- Any change to a repository: commit, stage, checkout, fetch, push, merge, rebase,
+  stash, tags, notes… stay with system Git. In read-only mode they are disabled with
+  *"Needs Git — install it to make changes"*.
+- Replacing the CLI where Git is installed. With Git present nothing changes: the CLI
+  stays the single source of truth (its behaviour is what users expect, hooks and all).
+- Features built on Git porcelain with no gix equivalent yet: conflict radar
+  (`merge-tree`), range diff, rebase planner, bisect, hooks, LFS, maintenance,
+  reflog recovery, `count-objects` disk metrics. They show *"Needs Git"*.
+
+## 2. What the spike measured (gix 0.91, `default-features = false`,
+features `revision`, `status`, `blob-diff`, `index`, `sha1`)
+
+- Builds with the project's toolchain; **+1.9 MB** release binary (stripped, thin LTO),
+  **~150 crates** in the tree (`cargo deny` must pass: licenses are MIT/Apache).
+- Opening a repository, walking history by commit time and listing refs works.
+
+## 3. The hard part: identical results
+
+The UI was built and tested against the CLI's output. A second reader is only safe if
+it returns **the same data**, or the graph, badges and diffs silently differ. The
+known traps:
+
+| Area | CLI today | Risk with gix | Plan |
+|---|---|---|---|
+| **History order** | `git log --date-order` (children before parents, then by date) | gix sorts by commit time only; the graph layout *requires* children before parents | Our own date-order walk on top of gix's commit graph (Kahn's algorithm with a date heap), the order `git` documents. |
+| **Refs on commits** | `%D` decorations (HEAD, branches, remotes, tags, stash) | Peeled tags, `HEAD -> branch`, remote HEAD | Build the same `RefLabel`s; compare in tests. |
+| **Diff hunks** | Myers, `diff.renames` default, 3 lines of context | imara-diff defaults to histogram; rename rules differ | Force Myers + 3 lines; renames: exact + similarity 50 % as Git's default; tests compare hunks line by line. |
+| **Status** | porcelain v2: staged / unstaged / untracked / conflicts / renames, ignored rules, submodules | Index–worktree vs tree–index merge, untracked dirs, `core.autocrlf` | gix `status` with the same untracked mode; fixtures for each case. |
+| **Binary / large files** | Git's binary detection | different heuristic | Same rule as `git-core::binary` (NUL in first 8 KB). |
+| **Untrusted repositories** | config that runs programs neutralised | gix may run **filter drivers** while computing status | Never run drivers: open with filters disabled; untrusted repos read with repository config ignored where it can execute anything. |
+
+**Equivalence harness (the gate):** for every fixture repository (merges, octopus, tags
+annotated / light, detached HEAD, renames, binary, unicode paths, CRLF, submodule,
+conflicts, empty repo, shallow), call each read through the CLI and through gix and
+require **equal results** after normalisation. A difference is a bug in the gix reader,
+never "close enough". The harness runs in CI on Linux, Windows and macOS.
+
+## 4. Architecture
+
+- `git-core` gains a `RepoRead` trait with only the reads read-only mode supports:
+  `log`, `status`, `commit_details`, `diff_commit`, `diff_worktree`, `diff_staged`,
+  `diff_untracked`, `branches`, `tags`, `remotes`, `stashes`, `show_file`, `head_oid`,
+  `rev_parse`, `file_history`.
+- `impl RepoRead for Repo` (the CLI, unchanged behaviour) and a new
+  `git-core::gix_read::GixRepo` behind a cargo feature `gix` (on in the app).
+- The engine asks for a reader: the CLI when Git is available, `GixRepo` otherwise.
+  Everything else keeps using `Repo` and, without Git, fails with a typed
+  `GitError::NeedsGit` the UI shows as *"Needs Git"*.
+- A hidden switch `GIT_HERDER_READ_ONLY=1` forces read-only mode on machines that have
+  Git, so the e2e tests and anyone can try it.
+
+## 5. In the app
+
+- Banner: *"Git was not found: read-only mode. You can browse history and changes;
+  install Git to make changes."* with a link to the installation page.
+- Every action that changes a repository is disabled (buttons, menus, palette,
+  shortcuts, drag & drop, plugins' proposed operations) with the reason as tooltip.
+- Status bar shows **Read-only (no Git)**.
+- File watcher and refresh work as now.
+
+## 6. Steps (one rc each)
+
+1. **Reader trait + CLI impl** (no behaviour change) and the **equivalence harness**
+   with the CLI against itself (proves the harness).
+2. **GixRepo, history**: open, refs, `RefLabel`s, date-order log, commit details, show
+   file — equal to the CLI on every fixture.
+3. **GixRepo, diffs**: commit, staged, worktree, untracked — equal hunks.
+4. **GixRepo, status** — equal on every fixture, filters never run.
+5. **App**: reader selection, `NeedsGit`, disabled actions, banner, status bar, e2e in
+   forced read-only mode; docs page.
+
+Each step is mergeable alone; until step 5 nothing is visible to users.
+
+## 7. Risks
+
+- **Effort**: steps 2–4 are where the time goes; status (4) is the riskiest. If a step
+  cannot reach equality on a case, that case is listed as *"Needs Git"* rather than
+  shown differently.
+- **Dependency weight**: +150 crates, +1.9 MB. Acceptable for a desktop app; reviewed
+  by `cargo deny` like every dependency.
+- **gix API churn**: pinned to one minor version; updates are deliberate.
