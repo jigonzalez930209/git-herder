@@ -157,6 +157,26 @@ fn scrub(t: &str) -> String {
     {
         return "<email>".into();
     }
+    if !t.contains("://")
+        && let Some((k, sep, v)) = t
+            .split_once('=')
+            .map(|(k, v)| (k, '=', v))
+            .or_else(|| t.split_once(':').map(|(k, v)| (k, ':', v)))
+    {
+        if !v.is_empty() && secret_param(k) {
+            return format!("{k}{sep}<secret>");
+        }
+        return format!("{k}{sep}{}", scrub(v));
+    }
+    let is_jwt = t.starts_with("eyJ") && t.len() >= 30 && t.matches('.').count() == 2;
+    let known_prefix = [
+        "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "AKIA",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p) && t.len() >= 16);
+    if is_jwt || known_prefix {
+        return "<token>".into();
+    }
     let hexish = t.len() >= 32
         && t.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
@@ -227,5 +247,9 @@ mod query_tests {
         let s = super::sanitize("GET https://h/x?access_token=abc123&page=2 and ?password=hunter2");
         assert!(!s.contains("abc123") && !s.contains("hunter2"), "{s}");
         assert!(s.contains("page=2"), "{s}");
+        let kv = super::sanitize("API_KEY=sk-1234567890abcdef1234567890abcdef");
+        assert!(!kv.contains("1234567890abcdef"), "{kv}");
+        let jwt = super::sanitize("Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.abcdef123456");
+        assert!(!jwt.contains("eyJhbGci"), "{jwt}");
     }
 }

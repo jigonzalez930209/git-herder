@@ -104,20 +104,19 @@ pub(crate) fn affected_refs(repo: &Repo, op: &GitOp, cancel: &CancelToken) -> Ve
 /// Values come from repositories (ref, remote and path names), which may contain shell
 /// metacharacters even when Git accepts them. Plain safe words are left unquoted.
 pub fn shell_quote(s: &str) -> String {
-    let safe = !s.is_empty()
-        && s.chars().all(|c| {
+    let clean = s.replace(['\r', '\n', '\0'], " ");
+    let safe = !clean.is_empty()
+        && clean.chars().all(|c| {
             c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '@' | ':' | '=' | '+' | '-' | ',')
         })
-        && !s.starts_with('-');
+        && !clean.starts_with('-');
     if safe {
-        return s.to_owned();
+        return clean;
     }
     if cfg!(windows) {
-        // PowerShell: single quotes are literal, '' escapes a quote.
-        format!("'{}'", s.replace('\'', "''"))
+        format!("\"{}\"", clean.replace('"', "\\\"").replace('%', "%%"))
     } else {
-        // POSIX sh: close, escaped quote, reopen.
-        format!("'{}'", s.replace('\'', "'\\''"))
+        format!("'{}'", clean.replace('\'', "'\\''"))
     }
 }
 

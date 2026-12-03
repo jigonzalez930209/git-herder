@@ -33,6 +33,8 @@ struct GixSlots {
     failed: HashSet<(PathBuf, &'static str)>,
 }
 
+const MAX_OPEN: usize = 16;
+
 impl GixCache {
     /// The open repository, or the error to report to view `view` (`None` when that
     /// view was already told).
@@ -45,6 +47,11 @@ impl GixCache {
             Ok(r) => {
                 let r = Arc::new(r);
                 slots.failed.retain(|(p, _)| p != path);
+                if slots.open.len() >= MAX_OPEN
+                    && let Some(evict) = slots.open.keys().next().cloned()
+                {
+                    slots.open.remove(&evict);
+                }
                 slots.open.insert(path.to_owned(), r.clone());
                 Ok(r)
             }

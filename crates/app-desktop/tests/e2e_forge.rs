@@ -137,7 +137,7 @@ fn pull_requests_from_a_recorded_gh() {
     settle(&mut h);
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(
-        calls.contains("pr create --head main --title main now"),
+        calls.contains("pr create --head=main --title=main now"),
         "{calls}"
     );
     h.state_mut().shutdown();

@@ -165,8 +165,8 @@ impl ScreenSnapshot {
 /// A running terminal session.
 pub struct Terminal {
     parser: Arc<Mutex<vt100::Parser>>,
-    writer: Mutex<Box<dyn Write + Send>>,
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    writer: Mutex<Option<Box<dyn Write + Send>>>,
+    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     child: Mutex<Box<dyn Child + Send + Sync>>,
     reader: Option<JoinHandle<()>>,
     alive: Arc<AtomicBool>,
@@ -205,11 +205,25 @@ impl Terminal {
         for (k, v) in &cfg.env {
             cmd.env(k, v);
         }
-        let child = pair.slave.spawn_command(cmd).map_err(pty_err)?;
+        let mut child = pair.slave.spawn_command(cmd).map_err(pty_err)?;
         drop(pair.slave);
         let pid = child.process_id();
-        let mut reader = pair.master.try_clone_reader().map_err(pty_err)?;
-        let writer = pair.master.take_writer().map_err(pty_err)?;
+        let mut reader = match pair.master.try_clone_reader() {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(pty_err(e));
+            }
+        };
+        let writer = match pair.master.take_writer() {
+            Ok(w) => w,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(pty_err(e));
+            }
+        };
         let parser = Arc::new(Mutex::new(vt100::Parser::new(cfg.rows, cfg.cols, cfg.scrollback)));
         let alive = Arc::new(AtomicBool::new(true));
         let generation = Arc::new(AtomicU64::new(0));
@@ -217,7 +231,7 @@ impl Terminal {
             let parser = parser.clone();
             let alive = alive.clone();
             let generation = generation.clone();
-            std::thread::Builder::new()
+            match std::thread::Builder::new()
                 .name("pty-reader".into())
                 .spawn(move || {
                     let mut buf = [0u8; 16 * 1024];
@@ -232,12 +246,19 @@ impl Terminal {
                     }
                     alive.store(false, Ordering::SeqCst);
                     generation.fetch_add(1, Ordering::Relaxed);
-                })?
+                }) {
+                Ok(t) => t,
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(e.into());
+                }
+            }
         };
         Ok(Self {
             parser,
-            writer: Mutex::new(writer),
-            master: Mutex::new(pair.master),
+            writer: Mutex::new(Some(writer)),
+            master: Mutex::new(Some(pair.master)),
             child: Mutex::new(child),
             reader: Some(reader_thread),
             alive,
@@ -265,9 +286,11 @@ impl Terminal {
     }
 
     pub fn write(&self, bytes: &[u8]) -> Result<(), PtyError> {
-        let mut w = self.writer.lock();
-        w.write_all(bytes)?;
-        w.flush()?;
+        let mut g = self.writer.lock();
+        if let Some(w) = g.as_mut() {
+            w.write_all(bytes)?;
+            w.flush()?;
+        }
         Ok(())
     }
 
@@ -275,7 +298,8 @@ impl Terminal {
     pub fn paste(&self, text: &str) -> Result<(), PtyError> {
         let bracketed = self.parser.lock().screen().bracketed_paste();
         if bracketed {
-            self.write(format!("\x1b[200~{text}\x1b[201~").as_bytes())
+            let safe = text.replace("\x1b[201~", "").replace("\x1b[200~", "");
+            self.write(format!("\x1b[200~{safe}\x1b[201~").as_bytes())
         } else {
             self.write(text.replace("\r\n", "\r").replace('\n', "\r").as_bytes())
         }
@@ -289,15 +313,15 @@ impl Terminal {
             return Ok(());
         }
         *size = (rows, cols);
-        self.master
-            .lock()
-            .resize(PtySize {
+        if let Some(m) = self.master.lock().as_mut() {
+            m.resize(PtySize {
                 rows,
                 cols,
                 pixel_width: 0,
                 pixel_height: 0,
             })
             .map_err(pty_err)?;
+        }
         self.parser.lock().screen_mut().set_size(rows, cols);
         Ok(())
     }
@@ -413,7 +437,9 @@ impl Terminal {
 impl Drop for Terminal {
     fn drop(&mut self) {
         self.kill();
-        // Closing the master makes the reader thread hit EOF.
+        // Drop writer and master before joining so the reader thread hits EOF.
+        *self.writer.lock() = None;
+        *self.master.lock() = None;
         if let Some(h) = self.reader.take() {
             let start = Instant::now();
             while !h.is_finished() && start.elapsed() < Duration::from_secs(1) {

@@ -108,11 +108,9 @@ impl App {
                     Some(ed) => {
                         let mut parts = ed.split_whitespace();
                         let prog = parts.next().unwrap_or_default().to_owned();
-                        std::process::Command::new(prog)
-                            .args(parts)
-                            .arg(&p)
-                            .spawn()
-                            .map(drop)
+                        let mut cmd = std::process::Command::new(prog);
+                        cmd.args(parts).arg(&p);
+                        super::open::spawn_detached(cmd)
                     }
                     None => super::open::open_file(&p).map(|o| {
                         if o == super::open::Opened::RevealedInstead {

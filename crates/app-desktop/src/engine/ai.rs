@@ -50,17 +50,8 @@ impl Engine {
                             (format!("Message:\n{}\n\nDiff:\n{diff}", d.message), note)
                         }
                         AiTask::ExplainConflict(file) => {
-                            let [base, ours, theirs] = repo.conflict_versions(file, c).map_err(err)?;
-                            let v = |x: Option<String>| x.unwrap_or_else(|| "(absent)".into());
-                            (
-                                format!(
-                                    "Base version:\n{}\n\nOur version:\n{}\n\nTheir version:\n{}",
-                                    v(base),
-                                    v(ours),
-                                    v(theirs)
-                                ),
-                                None,
-                            )
+                            let versions = repo.conflict_versions(file, c).map_err(err)?;
+                            crate::ai::conflict_text(file, versions)?
                         }
                         AiTask::AskHistory(q) => (q.clone(), None),
                     };

@@ -77,6 +77,60 @@ pub fn diff_text(files: &[FileDiff]) -> (String, Option<String>) {
     (text, (!note.is_empty()).then(|| note.join("; ")))
 }
 
+/// Formats conflict versions after checking for `.env` / secret leaks and capping length.
+pub fn conflict_text(file: &str, versions: [Option<String>; 3]) -> Result<(String, Option<String>), String> {
+    let mut lines = Vec::new();
+    for v in versions.iter().flatten() {
+        for line in v.lines() {
+            lines.push(git_core::diff::DiffLine {
+                kind: LineKind::Added,
+                old_no: None,
+                new_no: Some(lines.len() as u32 + 1),
+                content: line.to_owned(),
+            });
+        }
+    }
+    let synthetic = FileDiff {
+        old_path: file.to_owned(),
+        new_path: file.to_owned(),
+        status: git_core::diff::FileStatus::Modified,
+        binary: false,
+        old_mode: None,
+        new_mode: None,
+        similarity: None,
+        header: Vec::new(),
+        hunks: vec![git_core::diff::Hunk {
+            header: String::new(),
+            old_start: 0,
+            old_lines: 0,
+            new_start: 1,
+            new_lines: lines.len() as u32,
+            lines,
+        }],
+    };
+    if !crate::ops::secrets::scan(&[synthetic]).is_empty() {
+        return Err(format!("not sent (possible secrets): {file}"));
+    }
+    let [base, ours, theirs] = versions;
+    let v = |x: Option<String>| x.unwrap_or_else(|| "(absent)".into());
+    let mut out = format!(
+        "Base version:\n{}\n\nOur version:\n{}\n\nTheir version:\n{}",
+        v(base),
+        v(ours),
+        v(theirs)
+    );
+    let mut note = None;
+    if out.len() > MAX_DIFF_CHARS {
+        let mut end = MAX_DIFF_CHARS;
+        while !out.is_char_boundary(end) {
+            end -= 1;
+        }
+        out.truncate(end);
+        note = Some("conflict truncated to fit limit".to_owned());
+    }
+    Ok((out, note))
+}
+
 /// The instruction for `task` with its material.
 pub fn prompt(task: &AiTask, material: &str) -> (String, String) {
     let ask = match task {
@@ -208,5 +262,16 @@ mod tests {
         );
         assert!(parse_search("no json").is_none());
         assert!(parse_search("{\"text\": \"\"}").is_none());
+    }
+
+    #[test]
+    fn conflict_text_blocks_env_and_secrets() {
+        let err = conflict_text(".env", [None, Some("DB=secret".into()), None]).unwrap_err();
+        assert!(err.contains(".env"));
+        let tok = concat!("gh", "p_abcdefghijklmnopqrstuvwxyz0123456789");
+        let err2 = conflict_text("cfg.yml", [None, Some(tok.into()), None]).unwrap_err();
+        assert!(err2.contains("cfg.yml"));
+        let (ok, _) = conflict_text("src/main.rs", [Some("fn a() {}".into()), None, None]).unwrap();
+        assert!(ok.contains("fn a() {}"));
     }
 }
