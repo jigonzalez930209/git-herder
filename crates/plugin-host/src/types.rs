@@ -68,6 +68,7 @@ pub fn clean_url(u: Option<String>) -> Option<String> {
         (u.starts_with("https://") || u.starts_with("http://"))
             && u.len() <= 2048
             && !u.contains(char::is_whitespace)
+            && !u.chars().any(char::is_control)
     })
 }
 

@@ -126,6 +126,7 @@ impl App {
         let _ = self.store.save();
         let _ = self.engine.journal.lock().save();
         self.console.shutdown();
+        self.plugins.host.shutdown();
     }
 
     pub fn pull_strategy(&self, id: ProjectId) -> PullStrategy {

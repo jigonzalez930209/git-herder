@@ -236,6 +236,10 @@ impl Engine {
         }
     }
 
+    pub fn untrust_path(&mut self, path: &Path) {
+        self.trusted.remove(path);
+    }
+
     pub fn untrusted_policy(&self) -> git_core::repo::trust::UntrustedPolicy {
         git_core::repo::trust::UntrustedPolicy {
             hooks_dir: self.no_hooks_dir.clone(),

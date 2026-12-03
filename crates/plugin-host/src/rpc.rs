@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crossbeam_channel::{Sender, bounded};
@@ -16,6 +16,36 @@ use serde_json::{Value, json};
 
 /// Largest message accepted from a plugin.
 pub const MAX_MESSAGE: usize = 1024 * 1024;
+/// Maximum concurrent host API calls per plugin process.
+const MAX_HOST_CALLS: usize = 8;
+
+fn is_sensitive_env(key: &str) -> bool {
+    let k = key.to_ascii_uppercase();
+    k == "SSH_AUTH_SOCK"
+        || k.ends_with("_API_KEY")
+        || k.ends_with("_TOKEN")
+        || k.ends_with("_SECRET")
+        || k.ends_with("_PASSWORD")
+        || k.ends_with("_PASSWD")
+        || k.starts_with("AWS_")
+        || k.starts_with("GH_")
+        || k.starts_with("GITLAB_")
+        || k.starts_with("OPENAI_")
+        || k.starts_with("ANTHROPIC_")
+}
+
+fn kill_child(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RpcError {
@@ -107,6 +137,16 @@ impl Process {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (k, _) in std::env::vars_os() {
+            if is_sensitive_env(&k.to_string_lossy()) {
+                cmd.env_remove(k);
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -114,14 +154,21 @@ impl Process {
             cmd.creation_flags(0x0800_0000);
         }
         let mut child = cmd.spawn().map_err(|e| RpcError::Spawn(format!("{prog}: {e}")))?;
-        let stdout = child.stdout.take().ok_or(RpcError::Exited)?;
-        let stderr = child.stderr.take().ok_or(RpcError::Exited)?;
+        let Some(stdout) = child.stdout.take() else {
+            kill_child(&mut child);
+            return Err(RpcError::Exited);
+        };
+        let Some(stderr) = child.stderr.take() else {
+            kill_child(&mut child);
+            return Err(RpcError::Exited);
+        };
         let stdin = Arc::new(Mutex::new(child.stdin.take()));
         let pending: Pending = Arc::default();
         let alive = Arc::new(AtomicBool::new(true));
+        let active_calls = Arc::new(AtomicUsize::new(0));
 
         let l2 = log.clone();
-        std::thread::Builder::new()
+        if let Err(e) = std::thread::Builder::new()
             .name("plugin-stderr".into())
             .spawn(move || {
                 let mut r = BufReader::new(stderr);
@@ -130,16 +177,19 @@ impl Process {
                     l2(String::from_utf8_lossy(&line).trim_end());
                 }
             })
-            .map_err(|e| RpcError::Spawn(e.to_string()))?;
+        {
+            kill_child(&mut child);
+            return Err(RpcError::Spawn(e.to_string()));
+        }
 
         let (p2, s2, a2) = (pending.clone(), stdin.clone(), alive.clone());
-        std::thread::Builder::new()
+        if let Err(e) = std::thread::Builder::new()
             .name("plugin-stdout".into())
             .spawn(move || {
                 let mut r = BufReader::new(stdout);
                 loop {
                     match read_line(&mut r) {
-                        Ok(Some(Ok(line))) => dispatch(&line, &p2, &s2, &handler, &log),
+                        Ok(Some(Ok(line))) => dispatch(&line, &p2, &s2, &handler, &log, &active_calls),
                         Ok(Some(Err(len))) => {
                             log(&format!("message of {len} bytes dropped (limit {MAX_MESSAGE})"))
                         }
@@ -152,7 +202,10 @@ impl Process {
                     let _ = tx.send(Err(RpcError::Exited));
                 }
             })
-            .map_err(|e| RpcError::Spawn(e.to_string()))?;
+        {
+            kill_child(&mut child);
+            return Err(RpcError::Spawn(e.to_string()));
+        }
 
         Ok(Self {
             child: Mutex::new(child),
@@ -205,8 +258,7 @@ impl Process {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        kill_child(&mut child);
     }
 }
 
@@ -214,9 +266,15 @@ impl Drop for Process {
     fn drop(&mut self) {
         let mut child = self.child.lock();
         if !matches!(child.try_wait(), Ok(Some(_))) {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_child(&mut child);
         }
+    }
+}
+
+struct CallGuard(Arc<AtomicUsize>);
+impl Drop for CallGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -226,6 +284,7 @@ fn dispatch(
     stdin: &Arc<Mutex<Option<ChildStdin>>>,
     handler: &Handler,
     log: &Logger,
+    active_calls: &Arc<AtomicUsize>,
 ) {
     if line.iter().all(u8::is_ascii_whitespace) {
         return;
@@ -257,26 +316,46 @@ fn dispatch(
             let _ = tx.send(res);
         }
         Some(method) => {
+            if active_calls.fetch_add(1, Ordering::SeqCst) >= MAX_HOST_CALLS {
+                active_calls.fetch_sub(1, Ordering::SeqCst);
+                log("too many concurrent host calls");
+                if let Some(id) = id {
+                    let reply = json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": {"code": -32000, "message": "too many concurrent host calls"}
+                    });
+                    let _ = write_line(stdin, &reply);
+                }
+                return;
+            }
             let (method, params) = (
                 method.to_owned(),
                 msg.get("params").cloned().unwrap_or(Value::Null),
             );
-            let (handler, stdin) = (handler.clone(), stdin.clone());
-            let _ = std::thread::Builder::new().name("plugin-host-call".into()).spawn(move || {
-                let res = handler(&method, params);
-                let Some(id) = id else { return };
-                let reply = match res {
-                    Ok(v) => json!({"jsonrpc": "2.0", "id": id, "result": v}),
-                    Err(e) => {
-                        let code = match &e {
-                            RpcError::Remote { code, .. } => *code,
-                            _ => -32000,
-                        };
-                        json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": e.to_string()}})
-                    }
-                };
-                let _ = write_line(&stdin, &reply);
-            });
+            let (handler, stdin, active) = (handler.clone(), stdin.clone(), active_calls.clone());
+            if std::thread::Builder::new()
+                .name("plugin-host-call".into())
+                .spawn(move || {
+                    let _guard = CallGuard(active);
+                    let res = handler(&method, params);
+                    let Some(id) = id else { return };
+                    let reply = match res {
+                        Ok(v) => json!({"jsonrpc": "2.0", "id": id, "result": v}),
+                        Err(e) => {
+                            let code = match &e {
+                                RpcError::Remote { code, .. } => *code,
+                                _ => -32000,
+                            };
+                            json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": e.to_string()}})
+                        }
+                    };
+                    let _ = write_line(&stdin, &reply);
+                })
+                .is_err()
+            {
+                active_calls.fetch_sub(1, Ordering::SeqCst);
+            }
         }
     }
 }

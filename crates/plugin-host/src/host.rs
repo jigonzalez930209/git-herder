@@ -203,6 +203,14 @@ impl PluginHost {
             .any(|e| Self::usable(e) && e.plugin.manifest.decorates(kind))
     }
 
+    pub fn has_permission(&self, id: &str, p: Permission) -> bool {
+        self.entries
+            .lock()
+            .iter()
+            .find(|e| e.plugin.manifest.id == id)
+            .is_some_and(|e| e.plugin.manifest.has(p))
+    }
+
     /// The running process of `id`, started (with the handshake) when needed.
     fn process(&self, id: &str) -> Result<Arc<Process>, String> {
         let (dir, manifest) = {
@@ -252,9 +260,20 @@ impl PluginHost {
         proc.request("initialize", init, self.timeouts.start)
             .map_err(|e| format!("initialize: {e}"))?;
         let mut entries = self.entries.lock();
-        if let Some(e) = entries.iter_mut().find(|e| e.plugin.manifest.id == id) {
-            e.proc = Some(proc.clone());
+        let Some(e) = entries.iter_mut().find(|e| e.plugin.manifest.id == id) else {
+            std::thread::spawn(move || proc.shutdown(Duration::from_millis(200)));
+            return Err("no such plugin".into());
+        };
+        if !Self::usable(e) {
+            std::thread::spawn(move || proc.shutdown(Duration::from_millis(200)));
+            return Err("the plugin is turned off".into());
         }
+        if let Some(existing) = e.proc.as_ref().filter(|p| p.is_alive()) {
+            let existing = existing.clone();
+            std::thread::spawn(move || proc.shutdown(Duration::from_millis(200)));
+            return Ok(existing);
+        }
+        e.proc = Some(proc.clone());
         Ok(proc)
     }
 
@@ -314,8 +333,15 @@ impl PluginHost {
             json!({"command": command, "context": ctx}),
             self.timeouts.command,
         )?;
+        let can_write = self.has_permission(plugin, Permission::WriteRepo);
         serde_json::from_value::<CommandResult>(v)
             .map(CommandResult::sanitized)
+            .map(|mut r| {
+                if !can_write {
+                    r.ops.clear();
+                }
+                r
+            })
             .map_err(|e| format!("invalid answer: {e}"))
     }
 
@@ -358,6 +384,9 @@ impl PluginHost {
                         serde_json::from_value(v.get("badges").cloned().unwrap_or_default())
                             .unwrap_or_default();
                     let mut cache = self.cache.lock();
+                    if cache.len() >= 4096 {
+                        cache.clear();
+                    }
                     for o in &missing {
                         let list = got
                             .remove(o)

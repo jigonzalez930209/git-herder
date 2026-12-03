@@ -73,14 +73,18 @@ impl App {
             Cmd::RemoveProject(id) => {
                 if let Some(path) = self.path_of(id) {
                     self.engine.forget_repo(&path);
+                    self.engine.untrust_path(&path);
+                    self.plugins.invalidate(id, &path);
                 }
                 self.close_tab(id);
+                self.detached.retain(|d| *d != id);
                 self.watcher.unwatch(id);
                 self.views.remove(&id);
                 if let Some(c) = &self.engine.cache {
                     let _ = c.lock().forget_repo(id);
                 }
                 let _ = self.store.remove_project(id);
+                self.plugins_sync_trust();
                 self.engine.sched.cancel_where(|r, _, _| r == Some(id));
             }
             Cmd::LocateProject(id) => {
@@ -381,7 +385,10 @@ impl App {
                     Ok(()) => {
                         if let Some(old) = old {
                             self.engine.forget_repo(&old);
+                            self.engine.untrust_path(&old);
+                            self.plugins.invalidate(id, &old);
                         }
+                        self.plugins_sync_trust();
                         self.watcher.unwatch(id);
                         self.watcher.watch(id, &path);
                         self.view(id).missing = false;

@@ -133,6 +133,24 @@ fn valid_id(s: &str) -> bool {
         && !s.starts_with('-')
 }
 
+fn has_unsafe_chars(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    })
+}
+
+fn check_field(label: &str, value: &str, max: usize) -> Result<(), ManifestError> {
+    if value.chars().count() > max {
+        return Err(ManifestError::Invalid(format!("{label} is too long (max {max})")));
+    }
+    if has_unsafe_chars(value) {
+        return Err(ManifestError::Invalid(format!(
+            "{label} contains control or bidirectional characters"
+        )));
+    }
+    Ok(())
+}
+
 impl Manifest {
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
         let m: Manifest = toml::from_str(text).map_err(|e| ManifestError::Parse(e.message().to_owned()))?;
@@ -151,6 +169,9 @@ impl Manifest {
         if self.name.trim().is_empty() {
             return bad("name is empty".into());
         }
+        check_field("name", &self.name, 120)?;
+        check_field("version", &self.version, 64)?;
+        check_field("description", &self.description, 500)?;
         if self.api != API_VERSION {
             return bad(format!(
                 "api {} is not supported (this build speaks {API_VERSION})",
@@ -159,6 +180,9 @@ impl Manifest {
         }
         if self.command.first().is_none_or(|c| c.trim().is_empty()) {
             return bad("command is empty".into());
+        }
+        for arg in &self.command {
+            check_field("command", arg, 512)?;
         }
         let mut seen = std::collections::HashSet::new();
         for c in &self.contributes.commands {
@@ -174,6 +198,7 @@ impl Manifest {
             if c.title.trim().is_empty() {
                 return bad(format!("command \"{}\" has no title", c.id));
             }
+            check_field("command title", &c.title, 120)?;
         }
         Ok(())
     }
