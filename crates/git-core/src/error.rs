@@ -42,6 +42,9 @@ pub enum GitError {
     },
     #[error("unexpected git output: {0}")]
     Parse(String),
+    /// Read-only mode (no system Git): this needs Git ([`crate::read`]).
+    #[error("needs Git: {0}")]
+    NeedsGit(String),
 }
 
 impl GitError {

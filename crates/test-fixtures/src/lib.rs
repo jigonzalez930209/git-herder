@@ -193,6 +193,12 @@ impl TestRepo {
         self.head()
     }
 
+    /// Sets the clock of the next commit (`commit_*` adds 60 s first): equal or
+    /// decreasing dates exercise history ordering.
+    pub fn set_clock(&mut self, secs: i64) {
+        self.clock = secs;
+    }
+
     pub fn commit_file(&mut self, rel: &str, content: &str, msg: &str) -> String {
         self.write(rel, content);
         self.commit_all(msg)
