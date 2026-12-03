@@ -24,6 +24,10 @@ All notable changes to Git Herder. The format follows
   and lines that wait for the same parent converge into it there, instead of one line
   jumping into the other's lane early — `main` no longer switched lane and color below
   the point where a feature branch started.
+- **crisol 1.16.3** (from 1.15): crisp text and icons at fractional scales (80 %, 110 %,
+  a 1.25 desktop factor); the window resizes from every edge and corner, with the
+  resize cursor on hover; on Windows the restored window no longer shows black bands on
+  the top and left.
 
 ### Documentation
 - Branch diagrams in the Git Graph style (same lanes, colors and badges as the app) in

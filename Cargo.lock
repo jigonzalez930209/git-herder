@@ -957,9 +957,9 @@ dependencies = [
 
 [[package]]
 name = "crisol"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dc680c399225949ab5b085b0fe1de9c37f9092c19c4dbe030b60598c94e05d6"
+checksum = "612c957d6eaac0c8574c21e32ef052e30d928cdc2c88edcd16f48701a900dd3d"
 dependencies = [
  "crisol-core",
  "crisol-geo",
@@ -967,6 +967,7 @@ dependencies = [
  "crisol-plot-core",
  "crisol-ui-kit",
  "crisol-viewer",
+ "crisol-window",
  "eframe",
  "egui",
  "jiff",
@@ -987,9 +988,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-geo"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f32e0b7a03ce62cd85ec9abe7b051cc19d80a11c0d7de00ed849ee4377200d4"
+checksum = "bfd9fcdb7d5abf3add9ceecbffea755dacf7f7345c7bf86386b2f531d378f6aa"
 dependencies = [
  "serde",
  "serde_json",
@@ -997,9 +998,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-plot"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14f3e2eca6be3a7508c7fb995b614dca4c932be17835cca879d08b96965f83b1"
+checksum = "90057f7ac1d6e691c79bef564c965628cdb3f5601b09b4cf89d0538463bb1238"
 dependencies = [
  "crisol-core",
  "crisol-plot-core",
@@ -1012,9 +1013,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-plot-core"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fd48d8b16eca9bd4a7bee68d430cf4db54dd7a45fd9585e102851caf877d6cc"
+checksum = "462adad38e8fda16789ce228a5c787226d9c284f2d7dc997162f034db0ebc107"
 dependencies = [
  "crisol-core",
  "jiff",
@@ -1023,9 +1024,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-ui-kit"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d0c18b323bae1a4d8d90b6ef99cb6afb5a4d5518a5a10ad2a3e34be1476d3fc"
+checksum = "2e0ec43836031573e0502ca154102627df1b3860e41394a509d9201a6435fd1f"
 dependencies = [
  "crisol-core",
  "egui",
@@ -1038,14 +1039,24 @@ dependencies = [
 
 [[package]]
 name = "crisol-viewer"
-version = "1.15.0"
+version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d473d0a9a4422cd0bd46780665a38d83fac5f06513e3b8f523a0034f0141a42f"
+checksum = "a8809f448de5f0b8f2aa3022f05de21abe2ca1c375a227374d5f53719a7478b2"
 dependencies = [
  "crisol-core",
  "crisol-ui-kit",
  "egui",
  "serde",
+]
+
+[[package]]
+name = "crisol-window"
+version = "1.16.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0a9a27080c4bbd60a64872254b7c99851170da552a8cf51df385e574db1ba85"
+dependencies = [
+ "raw-window-handle",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

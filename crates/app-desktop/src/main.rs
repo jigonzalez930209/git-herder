@@ -139,6 +139,8 @@ fn main() -> eframe::Result {
         "Git Herder",
         options,
         Box::new(move |cc| {
+            // Undecorated window without black bands on Windows (no-op elsewhere).
+            crisol::start_window_frame(cc);
             let opts = Options {
                 config_dir,
                 open,
@@ -159,6 +161,8 @@ fn smoke_test(open: Option<PathBuf>) -> eframe::Result {
         "Git Herder",
         options,
         Box::new(move |cc| {
+            // Undecorated window without black bands on Windows (no-op elsewhere).
+            crisol::start_window_frame(cc);
             let opts = Options {
                 config_dir,
                 open,
