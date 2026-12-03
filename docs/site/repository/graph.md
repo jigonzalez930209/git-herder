@@ -7,6 +7,26 @@ newest first, with a lane for each line of development.
 
 ## Reading the graph
 
+The graph is drawn like **Git Graph**: every line of development keeps **its own lane
+and color from its first commit to its last**. The branch you work on runs straight down
+the first lane; a feature branch gets the next lane, forks out of the commit it started
+from and curves back in where it was merged:
+
+<GitGraph caption="main stays in the first lane; feature/ui lives in its own lane between the fork and the merge" :commits="[
+  { id: 'logo', parents: ['merge'], msg: 'feat: logo', refs: ['main'], head: true },
+  { id: 'merge', parents: ['c11', 'ui'], msg: 'merge feature/ui' },
+  { id: 'ui', parents: ['c4'], msg: 'feat(ui): new panel', refs: ['feature/ui'] },
+  { id: 'c11', parents: ['c8'], msg: 'feat: change number 11' },
+  { id: 'c8', parents: ['c5'], msg: 'feat: change number 8', tags: ['v0.2.0'] },
+  { id: 'c5', parents: ['c4'], msg: 'feat: change number 5' },
+  { id: 'c4', parents: ['c0'], msg: 'feat: change number 4', tags: ['v1.0.0'] },
+  { id: 'c0', parents: [], msg: 'feat: change number 0' },
+]" />
+
+Two branches started from the same commit run side by side until that commit, where
+both lines meet. A lane never changes color halfway, so you can follow a branch by its
+color alone.
+
 | Element | Meaning |
 |---|---|
 | Filled dot | A commit. |

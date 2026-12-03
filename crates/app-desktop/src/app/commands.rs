@@ -154,6 +154,7 @@ impl App {
                     let path = p.path.clone();
                     self.engine.trusted.insert(path);
                     self.store.mark_dirty();
+                    self.plugins_sync_trust();
                     // Reload with the repository's own configuration (filters, textconv).
                     self.handle(ctx, Cmd::Refresh(id));
                 }
@@ -232,6 +233,27 @@ impl App {
             | Cmd::WsUndoLast) => self.workspace_cmd(c),
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
+            Cmd::PluginRun(id, plugin, command, c) => self.plugin_run(id, plugin, command, c),
+            Cmd::OpenPlugins => self.plugins.settings_open = true,
+            Cmd::PluginToggle(p, on) => self.plugin_toggle(&p, on),
+            Cmd::PluginsReload => self.plugins_reload(),
+            Cmd::OpenPluginsFolder => {
+                let dir = self.plugins.host.dir().to_owned();
+                let _ = std::fs::create_dir_all(&dir);
+                if let Err(e) = ::open::that_detached(&dir) {
+                    self.toast_err(e.to_string());
+                }
+            }
+            Cmd::PluginOp(accept) => self.plugin_op_answer(accept),
+            Cmd::ClosePluginMessage => self.plugins.message = None,
+            Cmd::PluginDecorate(id, oids, lines) => {
+                let kind = if lines {
+                    plugin_host::DecorationKind::CommitLine
+                } else {
+                    plugin_host::DecorationKind::CommitBadge
+                };
+                self.plugin_decorate(id, kind, &oids);
+            }
             c @ (Cmd::LoadReflog(_)
             | Cmd::LoadRangeDiff(..)
             | Cmd::LoadLfs(_)

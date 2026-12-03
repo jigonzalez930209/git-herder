@@ -19,7 +19,7 @@ name = "git_herder"
 path = "src/lib.rs"
 
 [dependencies]
-crisol = { version = "1.15", default-features = false, features = ["lucide-icons", "material-icons", "plot", "serde"] }
+crisol = { version = "1.16.3", default-features = false, features = ["lucide-icons", "material-icons", "plot", "serde"] }
 # Symbol coverage (arrows, check marks, warnings) for badges and icon buttons.
 egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
 git-core.workspace = true
@@ -30,6 +30,7 @@ git-analytics.workspace = true
 git-ops-journal.workspace = true
 repo-store.workspace = true
 term-pty.workspace = true
+plugin-host.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

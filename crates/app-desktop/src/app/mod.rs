@@ -17,6 +17,7 @@ pub mod keys;
 mod notify;
 pub mod open;
 mod picker;
+mod plugins;
 mod policy;
 pub use picker::PickFor;
 mod prompts;
@@ -113,6 +114,7 @@ pub struct App {
     /// Repository whose settings window is open.
     pub repo_settings: Option<ProjectId>,
     pub ai: AiState,
+    pub plugins: crate::plugins::PluginsState,
     pub ws: WorkspaceState,
     /// A simulated risky operation waiting for the user: (repository, operation, result).
     pub simulation: Option<(ProjectId, GitOp, crate::ops::sandbox::SimReport)>,
@@ -281,6 +283,12 @@ impl App {
                 text: tf("banner.git_missing", &[e]),
             });
         }
+        let plugins = crate::plugins::PluginsState::new(
+            &dir,
+            engine.git.clone(),
+            engine.trusted.iter().cloned().collect(),
+            &store.data.settings.plugin_consents,
+        );
         let s = &store.data.settings;
         let theme = ThemeState::from_settings(ctx, &s.theme, s.follow_system_theme, s.reduced_motion);
         ctx.set_zoom_factor(s.ui_scale.clamp(0.5, 3.0));
@@ -326,6 +334,7 @@ impl App {
             scan_bypass: None,
             repo_settings: None,
             ai: AiState::default(),
+            plugins,
             ws: WorkspaceState::default(),
             simulation: None,
             preview_bypass: None,

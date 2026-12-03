@@ -38,6 +38,26 @@ Result: two clean commits, the second with a proper message.
 
 Equivalent Git: `git rebase -i a1b2c3`.
 
+## Range diff: what changed in a rebased series
+
+**Range diff** (`git range-diff`) compares two versions of the same series of commits —
+typically your branch before and after a rebase, or your branch against its upstream
+after you rewrote it. **Branch vs upstream** fills both ranges in one click.
+
+<GitGraph caption="feature before the rebase (faded, as origin/feature) and after it" :commits="[
+  { id: 'n2', parents: ['n1'], msg: 'feat: export to CSV', refs: ['feature'], head: true, mark: '≠ changed' },
+  { id: 'n1', parents: ['b'], msg: 'feat: export button', mark: '= same' },
+  { id: 'o2', parents: ['o1'], msg: 'feat: export to CSV', remotes: ['origin/feature'], dim: true },
+  { id: 'b', parents: ['a'], msg: 'fix: login timeout', refs: ['main'] },
+  { id: 'o1', parents: ['a'], msg: 'feat: export button', dim: true },
+  { id: 'a', parents: [], msg: 'release 1.4' },
+]" />
+
+Each pair is marked **same**, **changed**, **added** or **removed**. A changed pair
+unfolds to the diff of its two patches, so you see exactly what the rebase (or your
+fix-up) changed in each commit. Equivalent Git:
+`git range-diff origin/feature...feature`.
+
 ## Bisect assistant
 
 Find the commit that introduced a bug by binary search: Git checks out a commit halfway

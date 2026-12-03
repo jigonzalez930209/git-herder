@@ -21,6 +21,8 @@ pub mod title_bar;
 pub mod workspace_panel;
 
 use crisol::egui::{self, Color32, RichText, Ui};
+mod plugin_ui;
+pub use plugin_ui::{PLUGIN_COMMANDS, PLUGIN_LINES, plugin_lines, plugin_menu};
 
 pub fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])

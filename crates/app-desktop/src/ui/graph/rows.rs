@@ -60,6 +60,7 @@ pub(super) fn ref_badges<'a>(
     hide_remotes: bool,
     forge: Option<&crate::forge::ForgeData>,
     radar: Option<&crate::engine::radar::RadarReport>,
+    plugins: Option<&[plugin_host::Decoration]>,
 ) -> Vec<RefBadge<'a>> {
     let b = |icon, text: &'a str, color, kind| RefBadge {
         icon,
@@ -125,6 +126,15 @@ pub(super) fn ref_badges<'a>(
             }
         }
     }
+    // Plugin badges (Settings → Plugins): plain text, the plugin named in the Commit view.
+    for d in plugins.unwrap_or_default() {
+        out.push(RefBadge {
+            icon: "puzzle",
+            text: d.badge.text.clone().into(),
+            color: plugin_tone(d.badge.tone),
+            kind: BadgeKind::Outline,
+        });
+    }
     let Some(f) = forge else { return out };
     let ci_color = |s: Option<crate::forge::CiState>| match s {
         Some(crate::forge::CiState::Success) => Color32::from_rgb(46, 160, 67),
@@ -157,6 +167,15 @@ pub(super) fn ref_badges<'a>(
         });
     }
     out
+}
+
+pub(crate) fn plugin_tone(t: plugin_host::Tone) -> Color32 {
+    match t {
+        plugin_host::Tone::Info => Color32::from_rgb(9, 105, 218),
+        plugin_host::Tone::Ok => Color32::from_rgb(46, 160, 67),
+        plugin_host::Tone::Warn => Color32::from_rgb(191, 135, 0),
+        plugin_host::Tone::Error => Color32::from_rgb(207, 34, 46),
+    }
 }
 
 /// Splits badges of the given widths into lines no wider than `budget` (a badge wider

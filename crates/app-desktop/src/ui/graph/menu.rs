@@ -1,7 +1,14 @@
 //! Commit context menu of the graph (branches, remotes, rewrite, reset, compare, copy).
 use super::*;
 
-pub(crate) fn context_menu(ui: &mut Ui, id: ProjectId, v: &RepoView, c: &Commit, cmds: &mut Vec<Cmd>) {
+pub(crate) fn context_menu(
+    ui: &mut Ui,
+    id: ProjectId,
+    v: &RepoView,
+    c: &Commit,
+    plugins: &[plugin_host::OfferedCommand],
+    cmds: &mut Vec<Cmd>,
+) {
     let oid = c.oid.clone();
     // Focus a branch at this commit: its history highlighted, the rest dimmed.
     for r in &c.refs {
@@ -217,4 +224,62 @@ pub(crate) fn context_menu(ui: &mut Ui, id: ProjectId, v: &RepoView, c: &Commit,
         "graph.export_patch",
         Cmd::RunInTerminal(id, format!("git format-patch -1 {}", c.short())),
     );
+    plugin_items(ui, id, c, plugins, cmds);
+}
+
+/// Plugin commands: commit ones for this commit, branch ones for each local branch here.
+fn plugin_items(
+    ui: &mut Ui,
+    id: ProjectId,
+    c: &Commit,
+    plugins: &[plugin_host::OfferedCommand],
+    cmds: &mut Vec<Cmd>,
+) {
+    let branches: Vec<&str> = c
+        .refs
+        .iter()
+        .filter_map(|r| match r {
+            RefLabel::Local(n) | RefLabel::HeadBranch(n) => Some(n.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut items: Vec<(String, plugin_host::Context, &plugin_host::OfferedCommand)> = Vec::new();
+    for p in plugins {
+        match p.when {
+            plugin_host::When::Commit => items.push((
+                format!("{}: {}", p.plugin_name, p.title),
+                plugin_host::Context {
+                    commit: Some(c.oid.clone()),
+                    ..Default::default()
+                },
+                p,
+            )),
+            plugin_host::When::Branch => {
+                for b in &branches {
+                    items.push((
+                        format!("{}: {} ({b})", p.plugin_name, p.title),
+                        plugin_host::Context {
+                            commit: Some(c.oid.clone()),
+                            branch: Some((*b).to_owned()),
+                            ..Default::default()
+                        },
+                        p,
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    if items.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.menu_button(t("plugins.menu"), |ui| {
+        for (label, ctx, p) in items {
+            if ui.button(label).clicked() {
+                cmds.push(Cmd::PluginRun(id, p.plugin.clone(), p.id.clone(), ctx));
+                ui.close();
+            }
+        }
+    });
 }

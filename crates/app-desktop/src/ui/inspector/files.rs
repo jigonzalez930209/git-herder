@@ -117,6 +117,11 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
             cmds.push(Cmd::LoadDiff(id, key.clone()));
         }
         r.context_menu(|ui| {
+            let pctx = plugin_host::Context {
+                path: Some(e.path.clone()),
+                ..Default::default()
+            };
+            crate::ui::plugin_menu(ui, id, plugin_host::When::File, &pctx, cmds);
             let p = vec![e.path.clone()];
             let mut it = |ui: &mut Ui, k: &str, c: Cmd| {
                 if ui.button(t(k)).clicked() {

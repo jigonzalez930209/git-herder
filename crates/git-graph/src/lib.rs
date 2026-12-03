@@ -162,35 +162,25 @@ impl GraphLayout {
             self.lanes[l as usize] = None;
         }
         let parents = c.parent_ids();
+        if parents.is_empty() {
+            // A root ends its lane (a new one was reserved for a tip nothing waited for).
+            self.lanes[lane as usize] = None;
+        }
         let mut bottom = Vec::new();
         if let Some(first) = parents.first() {
-            // First parent continues in the node's lane unless another lane already waits for it.
-            let existing = self
-                .lanes
-                .iter()
-                .position(|s| s.as_ref().is_some_and(|s| &s.waiting_for == first));
-            match existing {
-                Some(e) if e as Lane != lane => {
-                    let col = self.lanes[e].as_ref().map(|s| s.color).unwrap_or(color);
-                    // Join the existing lane instead of opening a duplicate one.
-                    bottom.push(Edge {
-                        from: lane,
-                        to: e as Lane,
-                        color: col,
-                    });
-                }
-                _ => {
-                    self.lanes[lane as usize] = Some(Slot {
-                        waiting_for: first.clone(),
-                        color,
-                    });
-                    bottom.push(Edge {
-                        from: lane,
-                        to: lane,
-                        color,
-                    });
-                }
-            }
+            // As in Git Graph, the first parent always continues straight down in the
+            // node's own lane. When another lane already waits for the same parent, both
+            // lines run until the parent and converge into it there, so a branch keeps
+            // its lane (and color) for its whole life instead of jumping lanes.
+            self.lanes[lane as usize] = Some(Slot {
+                waiting_for: first.clone(),
+                color,
+            });
+            bottom.push(Edge {
+                from: lane,
+                to: lane,
+                color,
+            });
         }
         for p in parents.iter().skip(1) {
             let existing = self
@@ -216,11 +206,13 @@ impl GraphLayout {
                 color: col,
             });
         }
-        // Pass-through lanes continue to the next row.
+        // Pass-through lanes continue to the next row — also when a merge line from
+        // this node joins one of them (it used to cut the lane at the node's height).
         for (i, s) in self.lanes.iter().enumerate() {
             let Some(s) = s else { continue };
             let i = i as Lane;
-            if i != lane && !bottom.iter().any(|e| e.to == i) {
+            let passes = top.iter().any(|e| e.from == i && e.to == i);
+            if i != lane && (passes || !bottom.iter().any(|e| e.to == i)) {
                 bottom.push(Edge {
                     from: i,
                     to: i,

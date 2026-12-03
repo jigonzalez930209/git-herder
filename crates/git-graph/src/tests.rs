@@ -30,16 +30,22 @@ fn simple_merge() {
     ]);
     assert_eq!(g.ascii(), "*\n| *\n* |\n| *\n*\n");
     assert!(g.rows()[0].is_merge);
-    // b1 joins lane 0 (already waiting for base) instead of opening a duplicate lane.
+    // b1 keeps its own lane down to base; both lines converge into base (Git Graph).
     assert_eq!(
-        g.rows()[3].bottom,
-        vec![Edge {
-            from: 1,
-            to: 0,
-            color: 0
-        }]
+        g.rows()[4].top,
+        vec![
+            Edge {
+                from: 0,
+                to: 0,
+                color: 0
+            },
+            Edge {
+                from: 1,
+                to: 0,
+                color: 1
+            }
+        ]
     );
-    assert_eq!(g.rows()[4].top.len(), 1);
     assert_eq!(g.max_width(), 2);
 }
 
@@ -54,8 +60,9 @@ fn octopus_merge() {
     ]);
     assert_eq!(g.rows()[0].bottom.len(), 3);
     assert_eq!(g.max_width(), 3);
-    // b joins a's lane as soon as both wait for r, freeing lane 1 early.
-    assert_eq!(g.ascii(), "*\n* | |\n| * |\n|   *\n*\n");
+    // Every parent keeps its lane until they all converge into r.
+    assert_eq!(g.ascii(), "*\n* | |\n| * |\n| | *\n*\n");
+    assert_eq!(g.rows()[4].top.len(), 3);
 }
 
 #[test]
@@ -86,7 +93,39 @@ fn crossing_branches() {
     ]);
     assert_eq!(g.rows()[7].lane, 0);
     assert_eq!(g.max_width(), 3);
-    insta_like(&g, "*\n| *\n* |\n| | *\n| * |\n| | *\n| *\n*\n");
+    insta_like(&g, "*\n| *\n* |\n| | *\n| * |\n| | *\n| * |\n*\n");
+}
+
+#[test]
+fn main_line_keeps_its_lane_and_color() {
+    // The demo history: feature/ui forks from c4, main goes on to c5..c11, then merges it.
+    // Git Graph keeps main straight in lane 0 all the way down; feature/ui lives in lane 1
+    // and curves back into c4.
+    let mut nodes = vec![
+        SimpleNode::new("merge", &["c11", "ui"]),
+        SimpleNode::new("ui", &["c4"]),
+    ];
+    for i in (5..=11).rev() {
+        nodes.push(SimpleNode::new(&format!("c{i}"), &[&format!("c{}", i - 1)]));
+    }
+    for i in (1..=4).rev() {
+        nodes.push(SimpleNode::new(&format!("c{i}"), &[&format!("c{}", i - 1)]));
+    }
+    nodes.push(SimpleNode::new("c0", &[]));
+    let g = layout(&nodes);
+    let main_color = g.rows()[0].color;
+    for (i, r) in g.rows().iter().enumerate() {
+        if i == 1 {
+            assert_eq!(r.lane, 1);
+            continue;
+        }
+        assert_eq!(r.lane, 0, "row {i}");
+        assert_eq!(r.color, main_color, "row {i}");
+    }
+    // feature/ui's line arrives in c4 from lane 1.
+    let c4 = g.row_of("c4").unwrap();
+    assert!(g.rows()[c4].top.iter().any(|e| e.from == 1 && e.to == 0));
+    assert!(g.rows()[c4 + 1].top.iter().all(|e| e.from == 0));
 }
 
 #[test]

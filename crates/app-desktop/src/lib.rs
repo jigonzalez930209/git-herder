@@ -7,6 +7,7 @@ pub mod forge;
 pub mod i18n;
 pub mod instance;
 pub mod ops;
+pub mod plugins;
 pub mod state;
 pub mod ui;
 pub mod update;

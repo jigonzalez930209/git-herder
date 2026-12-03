@@ -87,6 +87,7 @@ export default defineConfig({
           { text: 'Git queue and status bar', link: '/app/queue' },
           { text: 'Settings', link: '/app/settings' },
           { text: 'AI assistant', link: '/app/ai' },
+          { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Keyboard shortcuts', link: '/app/shortcuts' },
           { text: 'Appearance and accessibility', link: '/app/appearance' },
           { text: 'Command line', link: '/app/cli' },

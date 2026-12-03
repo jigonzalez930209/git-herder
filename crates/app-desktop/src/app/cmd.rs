@@ -174,4 +174,16 @@ pub enum Cmd {
     LoadBlame(ProjectId, String),
     LoadHistory(ProjectId, String),
     DismissBanner(usize),
+    /// Run a plugin command: (repository, plugin id, command id, context).
+    PluginRun(ProjectId, String, String, plugin_host::Context),
+    OpenPlugins,
+    /// Turn a plugin on (after the user saw its command and permissions) or off.
+    PluginToggle(String, bool),
+    PluginsReload,
+    OpenPluginsFolder,
+    /// The user's answer to an operation a plugin proposed.
+    PluginOp(bool),
+    ClosePluginMessage,
+    /// Ask plugins to decorate commits: (repository, oids, commit lines instead of badges).
+    PluginDecorate(ProjectId, Vec<String>, bool),
 }

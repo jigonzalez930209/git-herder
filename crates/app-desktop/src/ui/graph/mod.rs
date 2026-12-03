@@ -14,7 +14,6 @@ use git_core::{Commit, MergeMode, PullStrategy, RefLabel, ResetMode};
 #[allow(unused_imports)]
 pub use menu::*;
 use repo_store::ProjectId;
-pub use table::show;
 
 use crate::app::{App, Cmd};
 use crate::i18n::{t, tf};
@@ -190,4 +189,34 @@ pub(super) fn toolbar(
             ui.spinner();
         }
     });
+}
+
+/// What plugins add to the graph for one frame.
+pub(crate) struct PluginUi {
+    /// Commit → decorations (badges).
+    pub badges: std::collections::HashMap<String, Vec<plugin_host::Decoration>>,
+    pub decorates: bool,
+    /// Commands for the commit and branch menus.
+    pub commands: Vec<plugin_host::OfferedCommand>,
+}
+
+/// The commit graph of repository `id`.
+pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
+    // Plugin badges are lent to the table for the frame (the view borrows the app).
+    let host = app.plugins.host.clone();
+    let mut commands = host.commands(plugin_host::When::Commit);
+    commands.extend(host.commands(plugin_host::When::Branch));
+    let px = PluginUi {
+        badges: std::mem::take(app.plugins.badges.entry(id).or_default()),
+        decorates: host.decorates(plugin_host::DecorationKind::CommitBadge),
+        commands,
+    };
+    let cmds = table::show_table(app, ui, id, &px);
+    app.plugins.badges.insert(id, px.badges);
+    cmds
+}
+
+/// The color of a plugin decoration's tone.
+pub fn plugin_tone_color(t: plugin_host::Tone) -> egui::Color32 {
+    rows::plugin_tone(t)
 }

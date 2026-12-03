@@ -1,0 +1,19 @@
+# Badges for ticket ids in commit messages (PROJ-123), linked to your tracker.
+id = "ticket-links"
+name = "Ticket links"
+version = "0.1.0"
+api = 1
+description = "Shows a badge for every ticket id (PROJ-123) in a commit's message, linked to the tracker."
+command = ["python3", "main.py"]
+permissions = ["read-repo", "open-url"]
+
+[[contributes.decorations]]
+kind = "commit-badge"
+
+[[contributes.decorations]]
+kind = "commit-line"
+
+[[contributes.commands]]
+id = "open-ticket"
+title = "Open ticket"
+when = "commit"

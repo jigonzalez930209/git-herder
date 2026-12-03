@@ -1,0 +1,13 @@
+# Shows a commit as a patch (git format-patch) in a window you can copy from.
+id = "copy-as-patch"
+name = "Copy as patch"
+version = "0.1.0"
+api = 1
+description = "Shows the selected commit as a mailable patch (git format-patch), ready to copy."
+command = ["python3", "main.py"]
+permissions = []
+
+[[contributes.commands]]
+id = "patch"
+title = "Show as patch"
+when = "commit"

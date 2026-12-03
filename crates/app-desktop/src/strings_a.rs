@@ -193,6 +193,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("cmd.new_terminal", "New terminal", "Nueva terminal"),
     ("cmd.next-tab", "Next tab", "Pestaña siguiente"),
     ("cmd.palette", "Command palette", "Paleta de comandos"),
+    ("cmd.plugins", "Plugins…", "Plugins…"),
     ("cmd.prev-tab", "Previous tab", "Pestaña anterior"),
     ("cmd.pull", "Pull", "Pull"),
     ("cmd.pull-all", "Pull all (fast-forward)", "Pull de todos (fast-forward)"),

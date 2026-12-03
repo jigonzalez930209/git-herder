@@ -13,6 +13,16 @@ active view, the scroll position, search text and filters.
 A dot before the name (`• demo-app`) means the repository has uncommitted changes. The
 tab carries the repository's color.
 
+## Multiple windows
+
+**Open in a new window** (the button on the tab strip, or right-click a repository in
+the sidebar) moves the repository into **its own window** with its graph, metrics and
+inspector — handy on a second monitor. The main window goes on with the other tabs.
+
+- Opening the same repository again brings its window to the front.
+- Closing that window, or **Back to the main window**, puts it back as a tab.
+- Dialogs and the integrated console stay in the main window.
+
 ## Session
 
 Open tabs, the active tab, the layout (divider positions, sidebar and console visibility)

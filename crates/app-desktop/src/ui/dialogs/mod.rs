@@ -3,6 +3,7 @@
 //! safe-close prompt.
 mod ai;
 mod ai_settings;
+mod plugins;
 pub use ai_settings::ai_settings;
 mod bulk;
 mod repo_settings;
@@ -139,6 +140,11 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
     if app.quick_open {
         return items;
     }
+    items.push(PaletteItem {
+        label: format!("> {}", t("cmd.plugins")),
+        detail: String::new(),
+        value: Cmd::OpenPlugins,
+    });
     for (id, chord) in DEFAULT_SHORTCUTS {
         if let Some(cmd) = command_by_id(id) {
             items.push(PaletteItem {
@@ -195,6 +201,23 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
                 label: format!("> {}", t(k)),
                 detail: String::new(),
                 value: c,
+            });
+        }
+        // Plugin commands: repository-wide ones, and commit ones for the selected commit.
+        let selected = app.views.get(&id).and_then(|v| v.selected.clone());
+        for c in app.plugins.host.commands(plugin_host::When::Palette) {
+            let ctx = match c.when {
+                plugin_host::When::Palette | plugin_host::When::Repo => plugin_host::Context::default(),
+                plugin_host::When::Commit if selected.is_some() => plugin_host::Context {
+                    commit: selected.clone(),
+                    ..Default::default()
+                },
+                _ => continue,
+            };
+            items.push(PaletteItem {
+                label: format!("> {}: {}", c.plugin_name, c.title),
+                detail: t("plugins.palette_detail").to_owned(),
+                value: Cmd::PluginRun(id, c.plugin, c.id, ctx),
             });
         }
         if let Some(info) = app.views.get(&id).and_then(|v| v.info.as_ref()) {
@@ -304,6 +327,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     secrets::findings(app, &ctx, &mut cmds);
     simulation::simulation(app, &ctx, &mut cmds);
     ai::ai_windows(app, &ctx, &mut cmds);
+    plugins::plugin_windows(app, &ctx, &mut cmds);
     repo_settings::repo_settings(app, &ctx, &mut cmds);
 
     if let Some(b) = &app.bulk {

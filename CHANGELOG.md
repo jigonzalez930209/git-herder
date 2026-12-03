@@ -5,6 +5,41 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.4.0-rc.1] — 2026-12-02
+
+### Added
+- **Plugins** (*File → Plugins…*): small programs in any language, in their own folder
+  with a `plugin.toml`, talking JSON-RPC over standard input / output. They add commands
+  (palette, commit, branch, file and repository menus), badges in the graph, lines in
+  the Commit view, and reactions to commits, fetches, pulls, pushes, merges and
+  checkouts. A plugin is off until you turn it on (again after its command or
+  permissions change), never runs for untrusted repositories, asks Git Herder for
+  things only with the matching permission (`read-repo`, `write-repo`, `notify`,
+  `open-url`), and can only *propose* operations — you confirm them and they run
+  through the usual confirmations, preview and undo. A plugin that hangs is skipped
+  (badges after 2 s, commands after 30 s) and suspended after three timeouts in a row.
+  Two examples in `examples/plugins/`: *Ticket links* and *Copy as patch*.
+
+### Changed
+- **Commit graph drawn like Git Graph**: every branch keeps its lane and color for its
+  whole life. The first parent always continues straight down in the commit's own lane
+  and lines that wait for the same parent converge into it there, instead of one line
+  jumping into the other's lane early — `main` no longer switched lane and color below
+  the point where a feature branch started.
+- **Graph lines no longer break where branches cross**: a merge line joining a lane
+  that runs on (several branches open at once) cut that lane at the merge's height, and
+  a root commit at the tip of its own branch left a phantom line below it. Every line
+  is now continuous, checked on thousands of random histories, whole and page by page.
+- **crisol 1.16.3** (from 1.15): crisp text and icons at fractional scales (80 %, 110 %,
+  a 1.25 desktop factor); the window resizes from every edge and corner, with the
+  resize cursor on hover; on Windows the restored window no longer shows black bands on
+  the top and left.
+
+### Documentation
+- Branch diagrams in the Git Graph style (same lanes, colors and badges as the app) in
+  *Commit graph*, *Branches* (merge vs rebase) and *Tools* (range diff).
+- New sections for git notes, range diff and multiple windows; screenshots regenerated.
+
 ## [1.2.0-rc.1] — 2026-12-02
 
 Development line `1.2.0` (branch `release/1.2.0`): the post-1.0 backlog of the roadmap.

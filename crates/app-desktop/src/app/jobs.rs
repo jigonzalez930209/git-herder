@@ -345,6 +345,9 @@ impl App {
         let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
         // Bulk actions report per repository in their own table, not in toasts.
         let in_bulk = self.bulk_record(id, &o);
+        if o.ok {
+            self.plugin_after_op(id, &o.label);
+        }
         // New remote state: look for conflicts again (open tabs only).
         if o.ok && o.label.starts_with("Fetch") && self.store.data.session.open_tabs.contains(&id) {
             self.load_radar(id);
