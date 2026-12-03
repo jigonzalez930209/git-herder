@@ -4,7 +4,7 @@ Where work stopped, for whoever picks it up on another machine.
 
 ## State
 
-- Branch: `release/1.4.0` (pushed, clean). Last commit `b965b5c`.
+- Branch: `release/1.4.0`. Step 5 done in `fe4907d` + `5cc5393`, in review.
 - Released: `v1.4.0-rc.1` (tag on `main`, release workflow green, packages published).
 - `main` is frozen: features go on release branches; tags only on `main`, and only
   when the owner asks.
@@ -21,11 +21,14 @@ Where work stopped, for whoever picks it up on another machine.
 | 2 | history, refs, branches, tags, stashes, remotes | 7ed57fa |
 | 3 | diffs: commit, staged, work tree, untracked (incl. `-w`) | bfa09e9 |
 | 4 | status; submodules in work tree diffs | b965b5c |
-| **5** | **app integration — next** | — |
+| 5 | app integration: reader selection, banner, status bar, disabled controls, Needs Git in views, setting, docs, e2e | fe4907d, 5cc5393 |
 
-Step 5 to do: use `GixRepo` in the app for reads (fall back to the CLI reader on
-`NeedsGit`), a setting to turn it off, docs + CHANGELOG entry, e2e coverage.
-Stop for review after the step.
+Step 5 notes:
+- `engine/reader.rs` picks the reader: CLI with Git, `GixRepo` without it (or with
+  `GIT_HERDER_READ_ONLY=1`); setting `builtin_reader` turns it off (read at startup).
+- `Cmd::needs_git()` is the single list of commands refused without Git (`App::handle`);
+  `ui/read_only.rs` draws those controls disabled.
+- Not checked by hand yet: tooltips on disabled groups (`git_scope`) in the running app.
 
 ## Rules kept so far
 
