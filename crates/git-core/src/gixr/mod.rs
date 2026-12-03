@@ -20,7 +20,9 @@ use crate::{CancelToken, GitError, RepoRead};
 
 /// A repository read through gitoxide.
 pub struct GixRepo {
-    repo: gix::ThreadSafeRepository,
+    /// The open repository and the state of the config files it read: gix keeps the
+    /// configuration of when it was opened, so it is reopened when one of them changes.
+    repo: Mutex<(gix::ThreadSafeRepository, Vec<Stamp>)>,
     root: PathBuf,
     /// The commit graph of the last log, reused while the refs do not change.
     graph: Mutex<Option<history::Graph>>,
@@ -50,8 +52,9 @@ impl GixRepo {
     /// Opens the repository whose work tree (or bare directory) is `root`.
     pub fn open(root: &Path) -> Result<Self, GitError> {
         let repo = gix::open(root).map_err(fail)?;
+        let stamps = stamps(&repo);
         Ok(Self {
-            repo: repo.into_sync(),
+            repo: Mutex::new((repo.into_sync(), stamps)),
             root: root.to_owned(),
             graph: Mutex::new(None),
         })
@@ -62,7 +65,13 @@ impl GixRepo {
     }
 
     fn local(&self) -> gix::Repository {
-        self.repo.to_thread_local()
+        let mut slot = self.repo.lock();
+        if slot.1.iter().any(Stamp::changed)
+            && let Ok(fresh) = gix::open(&self.root)
+        {
+            *slot = (fresh.clone().into_sync(), stamps(&fresh));
+        }
+        slot.0.to_thread_local()
     }
 }
 
@@ -133,6 +142,36 @@ impl RepoRead for GixRepo {
     fn backend(&self) -> &'static str {
         "gix"
     }
+}
+
+/// A config file and its size and modification time when the repository was opened
+/// (`None`: it did not exist).
+struct Stamp(PathBuf, Option<(std::time::SystemTime, u64)>);
+
+impl Stamp {
+    fn of(path: PathBuf) -> Self {
+        let m = std::fs::metadata(&path)
+            .ok()
+            .and_then(|m| Some((m.modified().ok()?, m.len())));
+        Stamp(path, m)
+    }
+    fn changed(&self) -> bool {
+        Stamp::of(self.0.clone()).1 != self.1
+    }
+}
+
+/// Every config file the repository read, plus the repository's own ones even when
+/// they do not exist yet.
+fn stamps(r: &gix::Repository) -> Vec<Stamp> {
+    let mut paths: Vec<PathBuf> = vec![r.common_dir().join("config"), r.git_dir().join("config.worktree")];
+    for s in r.config_snapshot().plumbing().sections() {
+        if let Some(p) = s.meta().path.as_ref()
+            && !paths.contains(p)
+        {
+            paths.push(p.clone());
+        }
+    }
+    paths.into_iter().map(Stamp::of).collect()
 }
 
 /// `%s`: the first paragraph, each line without trailing white space, joined by spaces

@@ -30,6 +30,8 @@ pub(super) struct RefSnapshot {
     pub head_branch: Option<String>,
     /// HEADs of the other worktrees (`--all` includes them).
     pub worktree_heads: Vec<ObjectId>,
+    /// Replace refs are in use (`core.useReplaceRefs`, `GIT_NO_REPLACE_OBJECTS`).
+    pub replace_on: bool,
 }
 
 /// Peels `id` through tags; returns every object met and the final one's kind.
@@ -85,7 +87,10 @@ impl RefSnapshot {
                 worktree_heads.push(id.detach());
             }
         }
+        let replace_on = std::env::var_os("GIT_NO_REPLACE_OBJECTS").is_none()
+            && r.config_snapshot().boolean("core.useReplaceRefs") != Some(false);
         Ok(Self {
+            replace_on,
             refs,
             names,
             head,
@@ -119,7 +124,7 @@ impl RefSnapshot {
 
     /// Commit → its decorations, as `git log --decorate=full` shows them: branches,
     /// remote branches, tags (on every object they peel through) and the stash; HEAD first.
-    pub fn decorations(&self) -> HashMap<ObjectId, Vec<RefLabel>> {
+    pub fn decorations(&self, grafted: &[ObjectId]) -> HashMap<ObjectId, Vec<RefLabel>> {
         let mut by: HashMap<ObjectId, Vec<&str>> = HashMap::new();
         for x in &self.refs {
             let shown = ["refs/heads/", "refs/remotes/", "refs/tags/"]
@@ -131,13 +136,23 @@ impl RefSnapshot {
                     by.entry(*o).or_default().push(&x.name);
                 }
             }
+            // `git replace`: the replaced object shows "replaced".
+            if self.replace_on
+                && let Some(hex) = x.name.strip_prefix("refs/replace/")
+                && let Ok(o) = ObjectId::from_hex(hex.as_bytes())
+            {
+                by.entry(o).or_default().push(&x.name);
+            }
+        }
+        for g in grafted {
+            by.entry(*g).or_default();
         }
         if let Some(h) = self.head {
             by.entry(h).or_default();
         }
         let head = self.head.map(|h| (h, self.head_branch.as_deref()));
         by.into_iter()
-            .map(|(id, mut names)| (id, labels(head, id, &mut names)))
+            .map(|(id, mut names)| (id, labels(head, id, &mut names, grafted.contains(&id))))
             .filter(|(_, l)| !l.is_empty())
             .collect()
     }
@@ -322,10 +337,13 @@ impl GixRepo {
                 continue;
             };
             let url = |d| remote.url(d).map(|u| u.to_bstring().to_string());
-            let Some(fetch) = url(gix::remote::Direction::Fetch) else {
+            // A remote with only a push URL is listed with an empty fetch URL.
+            let fetch = url(gix::remote::Direction::Fetch).unwrap_or_default();
+            let Some(push) =
+                url(gix::remote::Direction::Push).or_else(|| (!fetch.is_empty()).then(|| fetch.clone()))
+            else {
                 continue;
             };
-            let push = url(gix::remote::Direction::Push).unwrap_or_else(|| fetch.clone());
             out.push(Remote {
                 name: n,
                 fetch_url: fetch,
@@ -341,7 +359,9 @@ fn commit_line(r: &gix::Repository, id: ObjectId) -> (i64, String) {
     match r.find_commit(id) {
         Ok(c) => (
             c.committer().map(|s| s.seconds()).unwrap_or(0),
-            subject(&String::from_utf8_lossy(c.message_raw_sloppy())),
+            super::history::message(&c)
+                .map(|m| subject(&m))
+                .unwrap_or_default(),
         ),
         Err(_) => (0, String::new()),
     }
@@ -349,6 +369,17 @@ fn commit_line(r: &gix::Repository, id: ObjectId) -> (i64, String) {
 
 /// The ref a local branch tracks (`branch.<name>.remote` / `.merge`), if configured.
 fn upstream(r: &gix::Repository, branch: &str) -> Option<String> {
+    // `branch.<name>.remote = .`: the upstream is a local branch, `merge` as is.
+    let short = branch.strip_prefix("refs/heads/")?;
+    let config = r.config_snapshot();
+    if config
+        .string(format!("branch.{short}.remote").as_str())
+        .is_some_and(|v| v.as_slice() == b".")
+    {
+        return config
+            .string(format!("branch.{short}.merge").as_str())
+            .map(|m| m.to_string());
+    }
     let name: &gix::refs::FullNameRef = branch.try_into().ok()?;
     let tracking = r
         .branch_remote_tracking_ref_name(name, gix::remote::Direction::Fetch)?

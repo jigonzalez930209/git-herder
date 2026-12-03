@@ -21,6 +21,39 @@ pub(super) struct Graph {
     pub nodes: Vec<Node>,
 }
 
+/// Parents as Git reports them: none for the commits at a shallow clone's boundary.
+pub(super) fn parents_of(c: &gix::Commit<'_>, shallow: &[ObjectId]) -> Vec<ObjectId> {
+    if shallow.contains(&c.id) {
+        Vec::new()
+    } else {
+        c.parent_ids().map(|p| p.detach()).collect()
+    }
+}
+
+pub(super) fn shallow(r: &gix::Repository) -> Vec<ObjectId> {
+    r.shallow_commits()
+        .ok()
+        .flatten()
+        .map(|s| s.iter().copied().collect())
+        .unwrap_or_default()
+}
+
+/// The commit message as UTF-8, re-encoded from its `encoding` header like Git does.
+pub(super) fn message(c: &gix::Commit<'_>) -> Result<String, GitError> {
+    let raw = c.message_raw_sloppy();
+    let enc = c
+        .decode()
+        .ok()
+        .and_then(|d| d.encoding.map(|e| e.to_string().to_ascii_lowercase()));
+    match enc.as_deref() {
+        None | Some("utf-8" | "utf8") => Ok(String::from_utf8_lossy(raw).into_owned()),
+        Some("iso-8859-1" | "latin1" | "latin-1" | "iso8859-1") => {
+            Ok(raw.iter().map(|&b| b as char).collect())
+        }
+        Some(other) => Err(needs(&format!("commit messages in {other}"))),
+    }
+}
+
 impl GixRepo {
     /// The graph for the current refs (built once per ref state).
     pub(super) fn graph_for<'a>(
@@ -40,8 +73,9 @@ impl GixRepo {
             index: HashMap::new(),
             nodes: Vec::new(),
         };
+        let shallow = shallow(&r);
         let mut stack: Vec<ObjectId> = snap.all_commits();
-        let mut parents_of: Vec<Vec<ObjectId>> = Vec::new();
+        let mut pending: Vec<Vec<ObjectId>> = Vec::new();
         while let Some(id) = stack.pop() {
             if g.index.contains_key(&id) {
                 continue;
@@ -51,7 +85,7 @@ impl GixRepo {
             }
             let c = r.find_commit(id).map_err(fail)?;
             let time = c.committer().map_err(fail)?.seconds();
-            let ps: Vec<ObjectId> = c.parent_ids().map(|p| p.detach()).collect();
+            let ps = parents_of(&c, &shallow);
             g.index.insert(id, g.oids.len());
             g.oids.push(id);
             g.nodes.push(Node {
@@ -59,9 +93,9 @@ impl GixRepo {
                 time,
             });
             stack.extend(ps.iter().copied());
-            parents_of.push(ps);
+            pending.push(ps);
         }
-        for (i, ps) in parents_of.into_iter().enumerate() {
+        for (i, ps) in pending.into_iter().enumerate() {
             // A parent missing from the object store (shallow clone) is not in the graph.
             g.nodes[i].parents = ps.iter().filter_map(|p| g.index.get(p).copied()).collect();
         }
@@ -82,6 +116,16 @@ impl GixRepo {
             return Err(needs("filtering history"));
         }
         let r = self.local();
+        {
+            let config = r.config_snapshot();
+            // Decoration settings that change `%D`: not reproduced, so refused.
+            if config.string("log.excludeDecoration").is_some()
+                || config.string("log.initialDecorationSet").is_some()
+                || r.git_dir().join("info/grafts").exists()
+            {
+                return Err(needs("log decoration settings"));
+            }
+        }
         let snap = RefSnapshot::read(&r)?;
         // The start commits, in the order Git queues them.
         let starts: Vec<ObjectId> = if !q.revisions.is_empty() {
@@ -128,20 +172,21 @@ impl GixRepo {
         let start_idx: Vec<usize> = starts.iter().filter_map(|s| g.index.get(s).copied()).collect();
         let generations = has_commit_graph(r.objects.store_ref().path(), core_commit_graph(&r));
         let order = date_order(&g.nodes, &start_idx, q.first_parent, generations);
-        let decorations = snap.decorations();
+        let decorations = snap.decorations(&shallow(&r));
         let page = order
             .into_iter()
             .skip(q.skip)
             .take(if q.limit > 0 { q.limit } else { usize::MAX });
+        let shallow = shallow(&r);
         let mut out = Vec::new();
         for i in page {
             let id = g.oids[i];
             let c = r.find_commit(id).map_err(fail)?;
             let (a, cm) = (c.author().map_err(fail)?, c.committer().map_err(fail)?);
-            let message = String::from_utf8_lossy(c.message_raw_sloppy()).into_owned();
+            let message = message(&c)?;
             out.push(Commit {
                 oid: id.to_string(),
-                parents: c.parent_ids().map(|p| p.to_string()).collect(),
+                parents: parents_of(&c, &shallow).iter().map(|p| p.to_string()).collect(),
                 author_name: a.name.to_string().trim().to_owned(),
                 author_email: a.email.to_string().trim().to_owned(),
                 author_time: a.seconds(),
@@ -168,9 +213,7 @@ impl GixRepo {
             .find("gpgsig")
             .or_else(|| decoded.extra_headers().find("gpgsig-sha256"))
             .is_some();
-        let message = String::from_utf8_lossy(c.message_raw_sloppy())
-            .trim_end()
-            .to_owned();
+        let message = message(&c)?.trim_end().to_owned();
         let snap = RefSnapshot::read(&r)?;
         let contained_in = {
             let mut slot = self.graph.lock();
@@ -179,7 +222,10 @@ impl GixRepo {
         };
         Ok(CommitDetails {
             oid: id.to_string(),
-            parents: c.parent_ids().map(|p| p.to_string()).collect(),
+            parents: parents_of(&c, &shallow(&r))
+                .iter()
+                .map(|p| p.to_string())
+                .collect(),
             author_name: a.name.to_string().trim().to_owned(),
             author_email: a.email.to_string().trim().to_owned(),
             author_time: a.seconds(),
@@ -286,8 +332,13 @@ pub(super) fn labels(
     head: Option<(ObjectId, Option<&str>)>,
     commit: ObjectId,
     names: &mut Vec<&str>,
+    grafted: bool,
 ) -> Vec<RefLabel> {
     names.sort_unstable_by(|a, b| b.cmp(a));
+    // Git registers shallow boundaries after the refs, so "grafted" comes first.
+    if grafted {
+        names.insert(0, "grafted");
+    }
     let mut out = Vec::new();
     if let Some((h, branch)) = head
         && h == commit
@@ -307,6 +358,8 @@ pub(super) fn labels(
         .map(|n| {
             if n.starts_with("refs/tags/") {
                 format!("tag: {n}")
+            } else if n.starts_with("refs/replace/") {
+                "replaced".to_owned()
             } else {
                 (*n).to_owned()
             }

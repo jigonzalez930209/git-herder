@@ -31,3 +31,7 @@ workspace = true
 [[test]]
 name = "gix_equivalence"
 required-features = ["gix"]
+
+[[test]]
+name = "gix_edge_cases"
+required-features = ["gix"]
