@@ -172,6 +172,32 @@ fn read_only_mode_shows_the_repository_and_refuses_changes() {
     let stage_all = buttons("Stage all");
     assert!(!stage_all.is_empty(), "Stage all shown");
     assert!(stage_all.iter().all(|d| *d), "Stage all disabled");
+
+    // A disabled group (the commit box) tells why on hover.
+    let at = h
+        .root()
+        .children_recursive()
+        .find(|n| n.accesskit_node().placeholder() == Some("Commit message (subject, blank line, body)"))
+        .and_then(|n| n.accesskit_node().bounding_box())
+        .expect("commit message field shown");
+    h.hover_at(egui::pos2(
+        ((at.x0 + at.x1) / 2.0) as f32,
+        ((at.y0 + at.y1) / 2.0) as f32,
+    ));
+    // Tooltips wait for the pointer to rest.
+    for _ in 0..40 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let tip = h.root().children_recursive().any(|n| {
+        n.accesskit_node()
+            .label()
+            .is_some_and(|l| l.contains("Needs Git"))
+            || n.accesskit_node()
+                .value()
+                .is_some_and(|l| l.contains("Needs Git"))
+    });
+    assert!(tip, "Needs Git tooltip over the commit box");
 }
 
 #[test]
@@ -211,6 +237,13 @@ fn turning_the_built_in_reader_off_keeps_the_views_empty() {
             .iter()
             .any(|b| b.text.contains("read-only mode")),
         "no read-only banner"
+    );
+    assert!(
+        h.state()
+            .banners
+            .iter()
+            .any(|b| b.text.contains("GIT_HERDER_READ_ONLY=1")),
+        "the app says why the views stay empty"
     );
     send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
     settle(&mut h);

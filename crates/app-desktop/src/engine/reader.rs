@@ -3,7 +3,7 @@
 //! With system Git the CLI stays the single source of truth. Without it (or with
 //! `GIT_HERDER_READ_ONLY=1`) the built-in gix reader serves the reads it can reproduce
 //! exactly; everything else answers [`GitError::NeedsGit`].
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,32 +23,61 @@ pub fn forced() -> bool {
 /// Open gix repositories by root: each keeps caches (config, commit graph) worth
 /// reusing between reads.
 #[derive(Default)]
-pub struct GixCache(Mutex<HashMap<PathBuf, Arc<GixRepo>>>);
+pub struct GixCache(Mutex<GixSlots>);
+
+#[derive(Default)]
+struct GixSlots {
+    open: HashMap<PathBuf, Arc<GixRepo>>,
+    /// Repositories that failed to open and were already reported: the next refresh
+    /// tries again but does not repeat the same error.
+    failed: HashSet<(PathBuf, &'static str)>,
+}
 
 impl GixCache {
-    fn get(&self, path: &Path) -> Result<Arc<GixRepo>, GitError> {
-        let mut map = self.0.lock();
-        if let Some(r) = map.get(path) {
+    /// The open repository, or the error to report to view `view` (`None` when that
+    /// view was already told).
+    fn get(&self, path: &Path, view: &'static str) -> Result<Arc<GixRepo>, Option<GitError>> {
+        let mut slots = self.0.lock();
+        if let Some(r) = slots.open.get(path) {
             return Ok(r.clone());
         }
-        let r = Arc::new(GixRepo::open(path)?);
-        map.insert(path.to_owned(), r.clone());
-        Ok(r)
+        match GixRepo::open(path) {
+            Ok(r) => {
+                let r = Arc::new(r);
+                slots.failed.retain(|(p, _)| p != path);
+                slots.open.insert(path.to_owned(), r.clone());
+                Ok(r)
+            }
+            Err(e) => Err(slots.failed.insert((path.to_owned(), view)).then_some(e)),
+        }
+    }
+
+    fn forget(&self, path: &Path) {
+        let mut slots = self.0.lock();
+        slots.open.remove(path);
+        slots.failed.retain(|(p, _)| p != path);
     }
 }
 
 impl Engine {
+    /// A repository left the workspace: close what the built-in reader keeps open.
+    pub fn forget_repo(&self, path: &Path) {
+        self.gix.forget(path);
+    }
+
     /// Read-only mode: no system Git, reads come from the built-in reader.
     pub fn read_only(&self) -> bool {
         self.git.is_none() && self.builtin_reader
     }
 
     /// The reader for a repository: the CLI when Git is available, gix otherwise.
-    /// When the built-in reader cannot open the repository, `failed` delivers why.
+    /// When the built-in reader cannot open the repository, `failed` tells view `view`
+    /// why (once, until it opens).
     pub(super) fn reader(
         &self,
         id: repo_store::ProjectId,
         path: &Path,
+        view: &'static str,
         failed: impl FnOnce(String) -> super::Job + Send + 'static,
     ) -> Option<Arc<dyn RepoRead>> {
         if let Some(repo) = self.repo(path) {
@@ -57,9 +86,10 @@ impl Engine {
         if !self.builtin_reader {
             return None;
         }
-        match self.gix.get(path) {
+        match self.gix.get(path, view) {
             Ok(r) => Some(r),
-            Err(e) => {
+            Err(None) => None,
+            Err(Some(e)) => {
                 tracing::warn!("read-only reader for {}: {e}", path.display());
                 let msg = super::err(e);
                 self.submit(
@@ -84,7 +114,7 @@ impl Engine {
         path: &Path,
         prio: git_scheduler::Priority,
     ) {
-        let Some(repo) = self.reader(id, path, move |e| super::Job::Info(id, Err(e))) else {
+        let Some(repo) = self.reader(id, path, "info", move |e| super::Job::Info(id, Err(e))) else {
             return;
         };
         let lfs =

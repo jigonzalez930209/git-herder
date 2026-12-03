@@ -292,6 +292,15 @@ impl App {
                 warn: true,
                 text: tf("banner.git_missing", &[e]),
             });
+        } else if engine.git.is_none() {
+            // Forced with GIT_HERDER_READ_ONLY=1 while the built-in reader is off.
+            banners.push(Banner {
+                warn: true,
+                text: tf(
+                    "banner.git_missing",
+                    &[&format!("{}=1", crate::engine::FORCE_ENV)],
+                ),
+            });
         }
         let plugins = crate::plugins::PluginsState::new(
             &dir,

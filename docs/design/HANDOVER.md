@@ -28,7 +28,8 @@ Step 5 notes:
   `GIT_HERDER_READ_ONLY=1`); setting `builtin_reader` turns it off (read at startup).
 - `Cmd::needs_git()` is the single list of commands refused without Git (`App::handle`);
   `ui/read_only.rs` draws those controls disabled.
-- Not checked by hand yet: tooltips on disabled groups (`git_scope`) in the running app.
+- The built-in reader's open repositories are dropped when a repository is removed;
+  an open failure is reported once per view until the repository opens.
 
 ## Rules kept so far
 

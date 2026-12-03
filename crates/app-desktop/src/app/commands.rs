@@ -71,6 +71,9 @@ impl App {
             Cmd::PrevTab => self.cycle_tab(-1),
             Cmd::OpenDashboard => self.activate(DASHBOARD),
             Cmd::RemoveProject(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.forget_repo(&path);
+                }
                 self.close_tab(id);
                 self.watcher.unwatch(id);
                 self.views.remove(&id);

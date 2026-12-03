@@ -265,7 +265,7 @@ impl Engine {
     }
 
     pub fn refresh_status(&self, id: ProjectId, path: &Path, prio: Priority) {
-        let Some(repo) = self.reader(id, path, move |e| Job::Status(id, Err(e))) else {
+        let Some(repo) = self.reader(id, path, "status", move |e| Job::Status(id, Err(e))) else {
             return;
         };
         let name = short_name(path);
@@ -316,7 +316,7 @@ impl Engine {
     }
 
     pub fn load_log(&self, id: ProjectId, path: &Path, query: LogQuery, generation: u64, prio: Priority) {
-        let Some(repo) = self.reader(id, path, move |e| Job::Log {
+        let Some(repo) = self.reader(id, path, "log", move |e| Job::Log {
             repo: id,
             generation,
             skip: query.skip,
@@ -340,7 +340,7 @@ impl Engine {
     }
 
     pub fn load_diff(&self, id: ProjectId, path: &Path, key: DiffKey, ignore_ws: bool) {
-        let Some(reader) = self.reader(id, path, {
+        let Some(reader) = self.reader(id, path, "diff", {
             let k = key.clone();
             move |e| Job::Diff(id, k, ignore_ws, Err(e))
         }) else {
@@ -371,7 +371,7 @@ impl Engine {
 
     pub fn load_details(&self, id: ProjectId, path: &Path, oid: String) {
         let o = oid.clone();
-        let Some(repo) = self.reader(id, path, move |e| Job::Details(id, o, Err(e))) else {
+        let Some(repo) = self.reader(id, path, "details", move |e| Job::Details(id, o, Err(e))) else {
             return;
         };
         self.submit(
