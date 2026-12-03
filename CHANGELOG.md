@@ -24,6 +24,10 @@ All notable changes to Git Herder. The format follows
   and lines that wait for the same parent converge into it there, instead of one line
   jumping into the other's lane early — `main` no longer switched lane and color below
   the point where a feature branch started.
+- **Graph lines no longer break where branches cross**: a merge line joining a lane
+  that runs on (several branches open at once) cut that lane at the merge's height, and
+  a root commit at the tip of its own branch left a phantom line below it. Every line
+  is now continuous, checked on thousands of random histories, whole and page by page.
 - **crisol 1.16.3** (from 1.15): crisp text and icons at fractional scales (80 %, 110 %,
   a 1.25 desktop factor); the window resizes from every edge and corner, with the
   resize cursor on hover; on Windows the restored window no longer shows black bands on

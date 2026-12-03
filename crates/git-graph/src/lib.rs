@@ -162,6 +162,10 @@ impl GraphLayout {
             self.lanes[l as usize] = None;
         }
         let parents = c.parent_ids();
+        if parents.is_empty() {
+            // A root ends its lane (a new one was reserved for a tip nothing waited for).
+            self.lanes[lane as usize] = None;
+        }
         let mut bottom = Vec::new();
         if let Some(first) = parents.first() {
             // As in Git Graph, the first parent always continues straight down in the
@@ -202,11 +206,13 @@ impl GraphLayout {
                 color: col,
             });
         }
-        // Pass-through lanes continue to the next row.
+        // Pass-through lanes continue to the next row — also when a merge line from
+        // this node joins one of them (it used to cut the lane at the node's height).
         for (i, s) in self.lanes.iter().enumerate() {
             let Some(s) = s else { continue };
             let i = i as Lane;
-            if i != lane && !bottom.iter().any(|e| e.to == i) {
+            let passes = top.iter().any(|e| e.from == i && e.to == i);
+            if i != lane && (passes || !bottom.iter().any(|e| e.to == i)) {
                 bottom.push(Edge {
                     from: i,
                     to: i,

@@ -69,7 +69,7 @@ const layout = computed(() => {
     }
     waiting.forEach((i) => (lanes[i] = null))
     const [first, ...rest] = cm.parents
-    if (first !== undefined) lanes[lane] = { want: first, c }
+    lanes[lane] = first !== undefined ? { want: first, c } : null
     const outs: { to: number; c: number }[] = []
     opened = new Set()
     for (const p of rest) {
