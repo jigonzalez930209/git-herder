@@ -274,6 +274,8 @@ impl GixRepo {
     }
 }
 
+const MAX_TREE_DEPTH: usize = 256;
+
 /// Every blob and submodule under `tree`, with full paths.
 pub(super) fn flatten(
     r: &gix::Repository,
@@ -281,7 +283,20 @@ pub(super) fn flatten(
     prefix: &str,
     out: &mut Entries,
 ) -> Result<(), GitError> {
+    flatten_depth(r, tree, prefix, out, 0)
+}
+
+fn flatten_depth(
+    r: &gix::Repository,
+    tree: Option<ObjectId>,
+    prefix: &str,
+    out: &mut Entries,
+    depth: usize,
+) -> Result<(), GitError> {
     let Some(tree) = tree else { return Ok(()) };
+    if depth >= MAX_TREE_DEPTH {
+        return Err(needs("deeply nested tree"));
+    }
     let t = r.find_tree(tree).map_err(fail)?;
     for e in t.iter() {
         let e = e.map_err(fail)?;
@@ -293,7 +308,7 @@ pub(super) fn flatten(
         };
         let mode = e.mode().value() as u32;
         if mode == TREE {
-            flatten(r, Some(e.oid().to_owned()), &path, out)?;
+            flatten_depth(r, Some(e.oid().to_owned()), &path, out, depth + 1)?;
         } else {
             out.insert(path, (mode, e.oid().to_owned()));
         }

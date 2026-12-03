@@ -9,6 +9,7 @@
 mod binary;
 mod cancel;
 mod error;
+mod proc_util;
 mod runner;
 
 pub mod blame;

@@ -20,6 +20,39 @@ const GITLINK: u32 = 0o160000;
 const LINK: u32 = 0o120000;
 const EXEC: u32 = 0o100755;
 const FILE: u32 = 0o100644;
+const MAX_WORKTREE_FILE: u64 = 64 * 1024 * 1024;
+
+/// Resolves `rel` under `root`, rejecting traversal or intermediate symlinks.
+pub(super) fn safe_worktree_path(root: &Path, rel: &str) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+    if rel.is_empty() {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    let mut comps = Vec::new();
+    for c in rel_path.components() {
+        match c {
+            Component::Normal(p) => comps.push(p),
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) | Component::ParentDir => return None,
+        }
+    }
+    if comps.is_empty() {
+        return None;
+    }
+    let mut cur = root.to_path_buf();
+    for (i, c) in comps.iter().enumerate() {
+        cur.push(c);
+        if i + 1 < comps.len()
+            && std::fs::symlink_metadata(&cur)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false)
+        {
+            return None;
+        }
+    }
+    Some(cur)
+}
 
 /// A file as Git would hash it from the work tree, or `None` when nothing is there.
 pub(super) struct OnDisk {
@@ -42,6 +75,12 @@ pub(super) fn read(
         let target = std::fs::read_link(path).map_err(fail)?;
         let data = gix::path::into_bstr(target).map_err(fail)?.into_owned().into();
         return Ok(Some(OnDisk { mode: LINK, data }));
+    }
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    if meta.len() > MAX_WORKTREE_FILE {
+        return Err(needs("large work tree file"));
     }
     let mode = if file_mode {
         exec_mode(&meta)
@@ -212,7 +251,9 @@ impl GixRepo {
         let Some(root) = r.workdir().map(Path::to_owned) else {
             return Ok(Vec::new());
         };
-        let full = root.join(path);
+        let Some(full) = safe_worktree_path(&root, path) else {
+            return Ok(Vec::new());
+        };
         let Ok(meta) = std::fs::symlink_metadata(&full) else {
             return Ok(Vec::new());
         };

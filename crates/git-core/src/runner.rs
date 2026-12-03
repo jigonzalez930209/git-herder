@@ -104,7 +104,8 @@ impl GitCommand {
     pub fn display(&self) -> String {
         let mut s = String::from("git");
         for a in &self.args {
-            let a = a.to_string_lossy();
+            let raw = a.to_string_lossy();
+            let a = crate::proc_util::scrub_url_creds(&raw);
             s.push(' ');
             if a.is_empty() || a.contains(|c: char| c.is_whitespace() || "'\"$`\\".contains(c)) {
                 s.push('\'');
@@ -373,14 +374,12 @@ impl Git {
                 break status;
             }
             if cancel.is_cancelled() {
-                let _ = child.kill();
-                let _ = child.wait();
+                crate::proc_util::kill_tree(&mut child);
                 let _ = (out_thread.join(), err_thread.join());
                 return Err(GitError::Cancelled);
             }
             if start.elapsed() > cmd.timeout {
-                let _ = child.kill();
-                let _ = child.wait();
+                crate::proc_util::kill_tree(&mut child);
                 let _ = (out_thread.join(), err_thread.join());
                 return Err(GitError::Timeout(cmd.timeout));
             }
