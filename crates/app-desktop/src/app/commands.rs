@@ -375,16 +375,22 @@ impl App {
                 self.engine.scan_root(path);
                 self.toasts.info(t("toast.scanning"));
             }
-            PickFor::Locate(id) => match self.store.relocate(id, &path) {
-                Ok(()) => {
-                    self.watcher.unwatch(id);
-                    self.watcher.watch(id, &path);
-                    self.view(id).missing = false;
-                    self.refresh(id, Priority::P0, true);
-                    self.reload_graph(id);
+            PickFor::Locate(id) => {
+                let old = self.path_of(id);
+                match self.store.relocate(id, &path) {
+                    Ok(()) => {
+                        if let Some(old) = old {
+                            self.engine.forget_repo(&old);
+                        }
+                        self.watcher.unwatch(id);
+                        self.watcher.watch(id, &path);
+                        self.view(id).missing = false;
+                        self.refresh(id, Priority::P0, true);
+                        self.reload_graph(id);
+                    }
+                    Err(e) => self.toast_err(e.to_string()),
                 }
-                Err(e) => self.toast_err(e.to_string()),
-            },
+            }
             PickFor::CloneDest => {
                 if let Some(c) = &mut self.clone {
                     c.dest = path.display().to_string();
