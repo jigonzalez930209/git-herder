@@ -1,6 +1,7 @@
 //! Read equivalence (design: `docs/design/gix-readonly.md` §3): every reader must answer
 //! every read exactly like system Git on the whole corpus. Here the harness checks
 //! itself: Git against Git (deterministic answers, every question answerable).
+#[allow(dead_code)]
 mod equivalence;
 
 use git_core::{CancelToken, Git, GitError, Repo, RepoRead};

@@ -1,6 +1,6 @@
 # Read-only mode without system Git (gix) — design (1.4.0)
 
-Status: **proposal**, to be reviewed before any code. Roadmap §8, "Partial `gix`-only
+Status: **in progress** — steps 1–2 done. Roadmap §8, "Partial `gix`-only
 mode (no system `git` dependency) for read-only use".
 
 ## 1. Goal and non-goals
@@ -56,7 +56,7 @@ never "close enough". The harness runs in CI on Linux, Windows and macOS.
   `diff_untracked`, `branches`, `tags`, `remotes`, `stashes`, `show_file`, `head_oid`,
   `rev_parse`, `file_history`.
 - `impl RepoRead for Repo` (the CLI, unchanged behaviour) and a new
-  `git-core::gix_read::GixRepo` behind a cargo feature `gix` (on in the app).
+  `git-core::gixr::GixRepo` behind a cargo feature `gix` (on in the app).
 - The engine asks for a reader: the CLI when Git is available, `GixRepo` otherwise.
   Everything else keeps using `Repo` and, without Git, fails with a typed
   `GitError::NeedsGit` the UI shows as *"Needs Git"*.
@@ -93,3 +93,14 @@ Each step is mergeable alone; until step 5 nothing is visible to users.
 - **Dependency weight**: +150 crates, +1.9 MB. Acceptable for a desktop app; reviewed
   by `cargo deny` like every dependency.
 - **gix API churn**: pinned to one minor version; updates are deliberate.
+
+## 8. Notes from step 2
+
+- `walk::date_order` reproduces Git's two passes (`limit_list` + `sort_in_topological_order`);
+  with a commit-graph file and `--first-parent`, Git's generation walk counts only
+  first-parent edges, so the reader does the same. Checked against Git on random
+  histories (fast-import, many equal dates, octopus merges), with and without a
+  commit-graph, including commits newer than the graph file.
+- Signatures: the reader reports *cannot check* (verifying needs gpg / ssh).
+- Log filters (author, grep, path, dates, pickaxe, collapse) and revision ranges answer
+  `NeedsGit`.

@@ -13,12 +13,15 @@ mod runner;
 
 pub mod blame;
 pub mod diff;
+#[cfg(feature = "gix")]
+pub mod gixr;
 pub mod log;
 pub mod model;
 pub mod read;
 pub mod refname;
 pub mod repo;
 pub mod status;
+pub mod walk;
 pub mod worktree;
 
 pub use binary::{GitBinary, GitVersion, MIN_GIT_VERSION};

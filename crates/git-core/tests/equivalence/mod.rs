@@ -2,6 +2,7 @@
 //! compared with system Git's answer. Shared by `read_equivalence.rs` (and the built-in
 //! reader's tests when it exists).
 pub mod corpus;
+pub mod random;
 
 use std::collections::BTreeMap;
 
@@ -170,8 +171,9 @@ pub fn explain(rep: &Report) -> String {
         .position(|(x, y)| x != y)
         .unwrap_or(al.len().min(bl.len()));
     let from = at.saturating_sub(6);
+    let all: Vec<&String> = rep.different.keys().collect();
     format!(
-        "{} reads differ; first: {q}\n--- git (from line {from})\n{}\n--- candidate\n{}",
+        "{} reads differ: {all:?}\nfirst: {q}\n--- git (from line {from})\n{}\n--- candidate\n{}",
         rep.different.len(),
         al[from..(at + 6).min(al.len())].join("\n"),
         bl[from..(at + 6).min(bl.len())].join("\n"),

@@ -125,6 +125,62 @@ fn worktree() -> TestRepo {
     r
 }
 
+/// Names and refs that need care: a tag named like a branch (ambiguous short names),
+/// a multi-line subject, a note, nested tags, a tag on a tree, notes and other refs that
+/// `--all` walks but does not decorate.
+fn names() -> TestRepo {
+    let mut r = TestRepo::new();
+    r.commit_file("a", "1", "first line\nsecond line   \n\nthe body");
+    r.git(&["tag", "feature"]);
+    r.branch("feature");
+    r.git(&["notes", "add", "-m", "deployed\n\nto prod  ", "HEAD"]);
+    r.git(&["tag", "-a", "inner", "-m", "inner tag"]);
+    r.git(&["tag", "-a", "outer", "-m", "tag of a tag", "inner"]);
+    let tree = r.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+    r.git(&["tag", "tree-tag", &tree]);
+    r.commit_file("b", "2", "\n\nleading blank lines");
+    r.git(&["update-ref", "refs/custom/pinned", "HEAD~1"]);
+    r
+}
+
+/// Remotes in a non-alphabetical order, a URL rewritten by `insteadOf`, a push URL, an
+/// upstream that was deleted (`gone`), an upstream ahead and behind.
+fn remotes() -> (TestRepo, Vec<tempfile::TempDir>) {
+    let mut r = TestRepo::new();
+    r.commit_file("a", "1", "base");
+    let bare = r.add_bare_remote();
+    r.git(&["remote", "add", "zeta", "https://example.com/zeta.git"]);
+    r.git(&["remote", "add", "alpha", "gh:me/alpha.git"]);
+    r.git(&["config", "url.https://github.com/.insteadOf", "gh:"]);
+    r.git(&["config", "remote.zeta.pushurl", "ssh://git@example.com/zeta.git"]);
+    r.checkout_new("topic");
+    r.commit_file("t", "1", "topic");
+    r.git(&["push", "-q", "-u", "origin", "topic"]);
+    r.git(&["push", "-q", "origin", "--delete", "topic"]);
+    r.git(&["fetch", "-q", "--prune", "origin"]);
+    r.checkout("main");
+    r.commit_file("m", "1", "local ahead");
+    r.git(&["update-ref", "refs/remotes/origin/main", "HEAD~1"]);
+    (r, vec![bare])
+}
+
+/// A linked worktree with a detached HEAD on a commit no ref points to.
+fn linked() -> (TestRepo, Vec<tempfile::TempDir>) {
+    let mut r = TestRepo::new();
+    r.commit_file("a", "1", "base");
+    let wt = tempfile::Builder::new().prefix("gh-wt-").tempdir().unwrap();
+    let path = wt.path().join("wt");
+    r.git(&["worktree", "add", "-q", "--detach", path.to_str().unwrap()]);
+    let mut w = std::process::Command::new("git");
+    w.current_dir(&path)
+        .env("GIT_COMMITTER_DATE", "1900000000 +0000")
+        .env("GIT_AUTHOR_DATE", "1900000000 +0000")
+        .args(["commit", "-q", "--allow-empty", "-m", "only in the worktree"]);
+    assert!(w.status().unwrap().success());
+    r.commit_file("b", "2", "main again");
+    (r, vec![wt])
+}
+
 pub fn all() -> Vec<Case> {
     let mut v = vec![
         case("merges", merges()),
@@ -132,7 +188,20 @@ pub fn all() -> Vec<Case> {
         case("dates", dates()),
         case("files", files()),
         case("worktree", worktree()),
+        case("names", names()),
     ];
+    let (repo, keep) = remotes();
+    v.push(Case {
+        name: "remotes",
+        repo,
+        _keep: keep,
+    });
+    let (repo, keep) = linked();
+    v.push(Case {
+        name: "linked-worktree",
+        repo,
+        _keep: keep,
+    });
     for (name, s) in [
         ("empty", Scenario::Empty),
         ("clean", Scenario::Clean),

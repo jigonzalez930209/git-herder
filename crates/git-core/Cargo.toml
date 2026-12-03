@@ -13,6 +13,12 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 similar = "2"
+# Read-only mode without system Git (docs/design/gix-readonly.md).
+gix = { version = "0.91", optional = true, default-features = false, features = ["revision", "sha1", "parallel"] }
+parking_lot = { workspace = true, optional = true }
+
+[features]
+gix = ["dep:gix", "dep:parking_lot"]
 
 [dev-dependencies]
 proptest.workspace = true
@@ -21,3 +27,7 @@ test-fixtures.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "gix_equivalence"
+required-features = ["gix"]
