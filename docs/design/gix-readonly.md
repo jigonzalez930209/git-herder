@@ -1,6 +1,6 @@
 # Read-only mode without system Git (gix) — design (1.4.0)
 
-Status: **in progress** — steps 1–4 done, step 5 in review. Roadmap §8, "Partial `gix`-only
+Status: **done** — steps 1–5 done. Roadmap §8, "Partial `gix`-only
 mode (no system `git` dependency) for read-only use".
 
 ## 1. Goal and non-goals
