@@ -5,6 +5,8 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.4.0-rc.1] — 2026-12-02
+
 ### Added
 - **Plugins** (*File → Plugins…*): small programs in any language, in their own folder
   with a `plugin.toml`, talking JSON-RPC over standard input / output. They add commands
