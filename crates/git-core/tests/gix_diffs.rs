@@ -37,11 +37,7 @@ fn diffs_equal_git_on_random_file_histories() {
             "seed {seed}: {}",
             equivalence::explain(&rep)
         );
-        let refused: Vec<_> = rep
-            .refused
-            .iter()
-            .filter(|(q, _)| !q.starts_with("status"))
-            .collect();
+        let refused: Vec<_> = rep.refused.iter().filter(|(q, _)| !q.is_empty()).collect();
         assert!(refused.is_empty(), "seed {seed}: refused {refused:?}");
         let repo = Repo::new(git.clone(), dir.path());
         let c = CancelToken::new();

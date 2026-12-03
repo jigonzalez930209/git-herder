@@ -12,6 +12,7 @@ mod patch;
 mod patch_tests;
 mod refs;
 mod rename;
+mod status;
 mod worktree;
 
 use std::path::{Path, PathBuf};
@@ -152,14 +153,15 @@ impl RepoRead for GixRepo {
         cancel: &CancelToken,
     ) -> Result<Vec<FileDiff>, GitError> {
         check(cancel)?;
-        self.diff_worktree_impl(path, ignore_ws)
+        self.diff_worktree_impl(path, ignore_ws, cancel)
     }
     fn diff_untracked(&self, path: &str, cancel: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
         check(cancel)?;
         self.diff_untracked_impl(path)
     }
-    fn status(&self, _: &CancelToken) -> Result<RepoStatus, GitError> {
-        Err(needs("working tree status"))
+    fn status(&self, cancel: &CancelToken) -> Result<RepoStatus, GitError> {
+        check(cancel)?;
+        self.status_impl(cancel)
     }
     fn backend(&self) -> &'static str {
         "gix"

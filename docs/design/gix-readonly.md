@@ -1,6 +1,6 @@
 # Read-only mode without system Git (gix) — design (1.4.0)
 
-Status: **in progress** — steps 1–3 done. Roadmap §8, "Partial `gix`-only
+Status: **in progress** — steps 1–4 done. Roadmap §8, "Partial `gix`-only
 mode (no system `git` dependency) for read-only use".
 
 ## 1. Goal and non-goals
@@ -117,9 +117,33 @@ Each step is mergeable alone; until step 5 nothing is visible to users.
   first, 100 candidates), unique-basename pairs at 75 %, then the 4-candidate matrix
   with Git's `spanhash` similarity and `diff.renameLimit`.
 - `NeedsGit`: diff drivers (`diff=<name>`), filters / `ident` / encodings, CRLF
-  conversion of a file that has CR, populated submodules in the work tree (dirty state
-  comes with step 4), `diff.*` settings that change the output, glob pathspecs.
+  conversion of a file that has CR, `diff.*` settings that change the output, glob
+  pathspecs. (Populated submodules were refused here until step 4.)
   Unmerged paths are skipped, as the CLI reader's parser skips Git's combined diffs.
 - Tests: corpus, 1 000 random file histories (each rule counted, so the generator is
   known to reach it), 30 000 hunk comparisons with `git diff --no-index` (with and
   without `-w`), every commit of this repository, edge cases (`gix_diff_edges`).
+
+## 10. Notes from step 4 (status)
+
+- Collected as `wt-status.c` does: the work tree against the index (`diff-files`), the
+  index against HEAD (`diff-index --cached`, with renames — `status.renames` /
+  `diff.renames` off are honoured, `copies` refused), unmerged paths by stage mask
+  (`DD AU UD UA DU AA UU`), untracked files with gix's directory walk (`-uall`; a nested
+  repository is shown as `dir/`, ignore rules from `.gitignore`, `info/exclude`,
+  `core.excludesFile`).
+- Header as `--branch --show-stash`: unborn and detached HEAD, upstream (shown without
+  counts when it is gone or the branch has no commit), ahead / behind, stash count;
+  the operation in progress from the same `detect_operation` the CLI reader uses.
+- Submodules: a populated submodule's own status is read (recursively) and split into
+  modified and untracked content as `is_submodule_modified` reads the porcelain lines;
+  `status` shows either, `git diff` only modified content (`-dirty`) and new commits.
+  Any `ignore` setting for submodules (`.gitmodules`, config, `diff.ignoreSubmodules`)
+  answers `NeedsGit`.
+- Speed: stat data is trusted unless racily clean (then the content is hashed), `lstat`
+  runs on several threads like `core.preloadIndex`, and a valid cache tree equal to
+  HEAD's tree skips the index comparison. On 20 000 files: as fast as `git status`.
+- Tests: corpus and every random file history now include status; `gix_status` covers
+  ignore rules, nested repositories, every unmerged shape, merge and rebase stopped on
+  conflicts, renames on / off, racy edits, unborn / detached / gone upstream / stash,
+  dirty submodules in each state, and a 3 000-file tree on the parallel path.

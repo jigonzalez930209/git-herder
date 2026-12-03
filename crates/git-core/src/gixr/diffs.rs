@@ -4,8 +4,8 @@
 //! by the same [`parse_diff`] the CLI reader uses.
 //!
 //! Anything that would make Git print something else and is not reproduced — diff
-//! drivers, filters, CRLF conversion of a file that has CR, unmerged entries, populated
-//! submodules in the work tree, diff options in the config — answers `NeedsGit`.
+//! drivers, filters, CRLF conversion of a file that has CR, diff options in the config
+//! — answers `NeedsGit`. Unmerged entries are skipped, as the CLI reader's parser does.
 use std::collections::BTreeMap;
 
 use gix::ObjectId;
@@ -21,7 +21,7 @@ const TREE: u32 = 0o040000;
 const GITLINK: u32 = 0o160000;
 
 /// path → (mode, blob / commit id)
-type Entries = BTreeMap<String, (u32, ObjectId)>;
+pub(super) type Entries = BTreeMap<String, (u32, ObjectId)>;
 
 /// Diff settings read once per call.
 pub(super) struct Settings {
@@ -122,7 +122,12 @@ impl GixRepo {
         Ok(r.find_object(id).map_err(fail)?.detach().data)
     }
 
-    fn spec(&self, r: &gix::Repository, path: &str, side: Option<(u32, ObjectId)>) -> Result<Spec, GitError> {
+    pub(super) fn spec(
+        &self,
+        r: &gix::Repository,
+        path: &str,
+        side: Option<(u32, ObjectId)>,
+    ) -> Result<Spec, GitError> {
         Ok(match side {
             None => Spec::absent(path),
             Some((mode, oid)) => Spec {
@@ -270,7 +275,7 @@ impl GixRepo {
 }
 
 /// Every blob and submodule under `tree`, with full paths.
-fn flatten(
+pub(super) fn flatten(
     r: &gix::Repository,
     tree: Option<ObjectId>,
     prefix: &str,

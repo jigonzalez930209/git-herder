@@ -26,7 +26,7 @@ fn same(name: &str, path: &std::path::Path, refused: &[&str]) {
         .refused
         .keys()
         .map(String::as_str)
-        .filter(|q| !q.starts_with("status"))
+        .filter(|q| !q.is_empty())
         .collect();
     for q in &got {
         assert!(
@@ -208,7 +208,7 @@ fn special_commits() {
     r.git(&["-C", "sub", "-c", "protocol.file.allow=always", "pull", "-q"]);
     r.git(&["add", "sub"]);
     r.commit_all("bump sub");
-    same("special", r.path(), &["worktree"]);
+    same("special", r.path(), &[]);
     // Shallow clone: the boundary commit is diffed against nothing.
     let d = tempfile::tempdir().unwrap();
     test_fixtures::git(

@@ -22,12 +22,16 @@ const EXEC: u32 = 0o100755;
 const FILE: u32 = 0o100644;
 
 /// A file as Git would hash it from the work tree, or `None` when nothing is there.
-struct OnDisk {
-    mode: u32,
-    data: Vec<u8>,
+pub(super) struct OnDisk {
+    pub mode: u32,
+    pub data: Vec<u8>,
 }
 
-fn read(path: &Path, file_mode: bool, index_mode: Option<u32>) -> Result<Option<OnDisk>, GitError> {
+pub(super) fn read(
+    path: &Path,
+    file_mode: bool,
+    index_mode: Option<u32>,
+) -> Result<Option<OnDisk>, GitError> {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return Ok(None);
     };
@@ -67,12 +71,17 @@ fn exec_mode(_: &std::fs::Metadata) -> u32 {
     FILE
 }
 
-fn hash(data: &[u8]) -> Result<ObjectId, GitError> {
+pub(super) fn hash(data: &[u8]) -> Result<ObjectId, GitError> {
     gix::objs::compute_hash(gix::hash::Kind::Sha1, gix::object::Kind::Blob, data).map_err(fail)
 }
 
 /// Refuses content Git would convert before comparing.
-fn convertible(attrs: &mut Attrs<'_>, autocrlf: bool, path: &str, data: &[u8]) -> Result<(), GitError> {
+pub(super) fn convertible(
+    attrs: &mut Attrs<'_>,
+    autocrlf: bool,
+    path: &str,
+    data: &[u8],
+) -> Result<(), GitError> {
     let has_cr = data.contains(&b'\r');
     for (name, state) in attrs.of(path)? {
         match name.as_str() {
@@ -91,7 +100,7 @@ fn convertible(attrs: &mut Attrs<'_>, autocrlf: bool, path: &str, data: &[u8]) -
     Ok(())
 }
 
-fn autocrlf(r: &gix::Repository) -> bool {
+pub(super) fn autocrlf(r: &gix::Repository) -> bool {
     let c = r.config_snapshot();
     match c.string("core.autocrlf") {
         Some(v) => !matches!(
@@ -107,6 +116,7 @@ impl GixRepo {
         &self,
         spec: Option<&str>,
         ignore_ws: bool,
+        cancel: &crate::CancelToken,
     ) -> Result<Vec<FileDiff>, GitError> {
         super::diffs::check_spec(spec)?;
         let r = self.local();
@@ -139,10 +149,31 @@ impl GixRepo {
             let (mode, id) = (e.mode.bits(), e.id);
             let full = root.join(gix::path::from_bstr(e.path(&index)).map_err(fail)?);
             if mode == GITLINK {
-                // A populated submodule may be dirty: that is the status reader's job.
-                if full.join(".git").exists() {
-                    return Err(needs("submodules in the work tree"));
+                // `Subproject commit <head>[-dirty]`; nothing for an unpopulated one.
+                match std::fs::symlink_metadata(&full) {
+                    Err(_) => {
+                        pairs.push((self.spec(&r, &path, Some((mode, id)))?, Spec::absent(&path)));
+                        continue;
+                    }
+                    Ok(m) if !m.is_dir() => return Err(needs("a file where a submodule was")),
+                    Ok(_) => {}
                 }
+                let Some(sub) = super::status::submodule(&full, cancel)? else {
+                    continue;
+                };
+                let head = sub.head.unwrap_or(id);
+                // Untracked content alone is not shown by `git diff`.
+                if head == id && !sub.modified {
+                    continue;
+                }
+                let dirty = if sub.modified { "-dirty" } else { "" };
+                let new = Spec {
+                    path: path.clone(),
+                    mode: GITLINK,
+                    oid: head,
+                    data: format!("Subproject commit {head}{dirty}\n").into_bytes(),
+                };
+                pairs.push((self.spec(&r, &path, Some((mode, id)))?, new));
                 continue;
             }
             let ita = e.flags.contains(Flags::INTENT_TO_ADD);

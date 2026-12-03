@@ -11,7 +11,8 @@ use test_fixtures::hermetic_env;
 /// Questions the reader may still refuse (later steps of the plan): status, and the work tree of a repository with a populated submodule (it may be
 /// dirty, which only the status reader can tell).
 fn not_yet(case: &str, q: &str) -> bool {
-    q.starts_with("status") || (case == "submodule" && q.starts_with("worktree"))
+    let _ = (case, q);
+    false
 }
 
 #[test]
