@@ -1,12 +1,63 @@
-//! Reflog, tree browsing and exporting a file as it was at a commit, on the scheduler.
+//! File views (blame, history, conflict versions, rebase plan), reflog, tree browsing
+//! and exporting a file as it was at a commit, on the scheduler.
 use super::*;
 
 /// Entries of the reflog shown in the Tools view.
 pub const REFLOG_LIMIT: usize = 200;
 
 impl Engine {
+    pub fn load_blame(&self, id: ProjectId, path: &Path, file: String) {
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Blame(id, file, Err(e)));
+        };
+        self.submit(
+            Some(id),
+            Priority::P0,
+            Some(format!("blame:{id}")),
+            format!("blame {file}"),
+            move |c| Job::Blame(id, file.clone(), repo.blame(&file, Some("HEAD"), c).map_err(err)),
+        );
+    }
+
+    pub fn load_history(&self, id: ProjectId, path: &Path, file: String) {
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::History(id, file, Err(e)));
+        };
+        self.submit(
+            Some(id),
+            Priority::P0,
+            Some(format!("history:{id}")),
+            format!("history {file}"),
+            move |c| Job::History(id, file.clone(), repo.file_history(&file, 500, c).map_err(err)),
+        );
+    }
+
+    pub fn load_conflict(&self, id: ProjectId, path: &Path, file: String) {
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Conflict(id, file, Err(e)));
+        };
+        self.submit(
+            Some(id),
+            Priority::P0,
+            None,
+            format!("conflict {file}"),
+            move |c| Job::Conflict(id, file.clone(), repo.conflict_versions(&file, c).map_err(err)),
+        );
+    }
+
+    pub fn load_rebase_plan(&self, id: ProjectId, path: &Path, base: String) {
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::RebasePlan(id, base, Err(e)));
+        };
+        self.submit(Some(id), Priority::P0, None, "rebase plan".into(), move |c| {
+            Job::RebasePlan(id, base.clone(), repo.rebase_plan(&base, c).map_err(err))
+        });
+    }
+
     pub fn load_reflog(&self, id: ProjectId, path: &Path) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Reflog(id, Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P1,
@@ -42,7 +93,9 @@ impl Engine {
     }
 
     pub fn load_range_diff(&self, id: ProjectId, path: &Path, ranges: Vec<String>) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::RangeDiff(id, Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P1,
@@ -53,7 +106,9 @@ impl Engine {
     }
 
     pub fn load_tree(&self, id: ProjectId, path: &Path, rev: String, dir: String) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Tree(id, rev, dir, Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P1,
@@ -76,7 +131,9 @@ impl Engine {
         dest: PathBuf,
         open: bool,
     ) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Exported(Err(e), open));
+        };
         self.submit(
             Some(id),
             Priority::P1,

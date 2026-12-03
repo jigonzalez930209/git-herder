@@ -161,7 +161,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         // Deleted on one side: only whole-file choices make sense.
         ui.label(tf("conflict.deleted_side", &[&path]));
         ui.horizontal(|ui| {
-            if ui.button(t("conflict.take_ours")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("conflict.take_ours")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::ResolveSide {
@@ -170,7 +170,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     },
                 ));
             }
-            if ui.button(t("conflict.take_theirs")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("conflict.take_theirs")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::ResolveSide {
@@ -204,7 +204,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             if ui.button(t("conflict.close")).clicked() {
                 v.conflict = None;
             }
-            if ui.button(t("conflict.take_theirs")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("conflict.take_theirs")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::ResolveSide {
@@ -213,7 +213,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                     },
                 ));
             }
-            if ui.button(t("conflict.take_ours")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("conflict.take_ours")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::ResolveSide {

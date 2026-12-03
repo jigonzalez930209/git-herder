@@ -80,6 +80,12 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
             }
             1 => {
                 settings_section(ui, t("settings.scheduler"), t("settings.scheduler_hint"));
+                settings_switch(
+                    ui,
+                    t("settings.builtin_reader"),
+                    t("settings.builtin_reader_hint"),
+                    &mut s.builtin_reader,
+                );
                 settings_row(
                     ui,
                     t("settings.max_in_flight"),
@@ -342,7 +348,10 @@ pub(crate) fn previews(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     _ => None,
                 };
                 if let Some(op) = op
-                    && crisol::primary_button(ui, t("preview.run"), false).clicked()
+                    && crate::ui::read_only::git_scope(ui, |ui| {
+                        crisol::primary_button(ui, t("preview.run"), false)
+                    })
+                    .clicked()
                 {
                     cmds.push(Cmd::Git(id, op));
                     v.preview = None;

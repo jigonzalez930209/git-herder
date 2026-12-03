@@ -6,7 +6,7 @@ impl App {
     /// Why `op` is refused on this repository's protected branch, if it is.
     pub(crate) fn policy_refusal(&self, id: ProjectId, op: &GitOp) -> Option<String> {
         // Read-only mode: every change needs system Git.
-        if self.engine.read_only() {
+        if self.engine.git.is_none() {
             return Some(t("error.needs_git").to_owned());
         }
         let p = &self.store.project(id)?.overrides.policy;

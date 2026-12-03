@@ -263,6 +263,11 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
             }
         }
     }
+    if app.engine.git.is_none() {
+        for it in items.iter_mut().filter(|it| it.value.needs_git()) {
+            it.detail = t("error.needs_git").to_owned();
+        }
+    }
     items
 }
 

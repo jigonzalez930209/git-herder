@@ -13,6 +13,7 @@ pub mod highlight;
 pub mod inspector;
 pub mod metrics;
 pub mod probe;
+pub mod read_only;
 pub mod sidebar;
 pub mod sidebar_views;
 pub mod style;

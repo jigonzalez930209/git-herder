@@ -94,7 +94,9 @@ pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
             });
             ui.label(crate::ui::muted(ui, t("sim.safe")));
             ui.horizontal(|ui| {
-                if crisol::primary_button(ui, t("sim.run"), false).clicked() {
+                if crate::ui::read_only::git_scope(ui, |ui| crisol::primary_button(ui, t("sim.run"), false))
+                    .clicked()
+                {
                     cmds.push(Cmd::RunPreviewed);
                 }
                 if ui.button(t("common.cancel")).clicked() {

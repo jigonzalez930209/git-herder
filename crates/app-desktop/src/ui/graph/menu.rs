@@ -20,7 +20,7 @@ pub(crate) fn context_menu(
         }
     }
     let mut item = |ui: &mut Ui, key: &str, cmd: Cmd| {
-        if ui.button(t(key)).clicked() {
+        if crate::ui::read_only::cmd_button(ui, t(key), &cmd).clicked() {
             cmds.push(cmd);
             ui.close();
         }
@@ -276,7 +276,7 @@ fn plugin_items(
     ui.separator();
     ui.menu_button(t("plugins.menu"), |ui| {
         for (label, ctx, p) in items {
-            if ui.button(label).clicked() {
+            if crate::ui::read_only::git_button(ui, label).clicked() {
                 cmds.push(Cmd::PluginRun(id, p.plugin.clone(), p.id.clone(), ctx));
                 ui.close();
             }

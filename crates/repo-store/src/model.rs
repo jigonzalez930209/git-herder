@@ -155,6 +155,9 @@ pub struct Settings {
     /// the widest lane, as before 1.0.0-rc.6).
     pub graph_follow_lanes: bool,
     // Git engine
+    /// Without system Git, read repositories with the built-in reader (read-only mode).
+    /// Off: the views stay empty until Git is installed. Read at startup.
+    pub builtin_reader: bool,
     pub max_in_flight: usize,
     pub command_timeout_secs: u64,
     pub watcher_debounce_ms: u64,
@@ -204,6 +207,7 @@ impl Default for Settings {
             preview_risky: true,
             ai: AiSettings::default(),
             graph_follow_lanes: true,
+            builtin_reader: true,
             max_in_flight: 1,
             command_timeout_secs: 120,
             watcher_debounce_ms: 600,

@@ -38,7 +38,9 @@ pub type Rehearsal = Result<(usize, Option<RehearsalStop>), String>;
 
 impl Engine {
     pub fn radar(&self, id: ProjectId, path: &Path, upstream: Option<String>) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Radar(id, Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P3,

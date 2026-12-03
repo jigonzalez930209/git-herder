@@ -277,6 +277,8 @@ impl App {
             .filter(|p| p.overrides.trusted)
             .map(|p| p.path.clone())
             .collect();
+        engine.builtin_reader = store.data.settings.builtin_reader;
+        crate::ui::read_only::set(engine.git.is_none());
         if engine.read_only() {
             if let Some(e) = &engine.git_error {
                 tracing::warn!("{}", tf("banner.git_missing", &[e]));
@@ -284,6 +286,11 @@ impl App {
             banners.push(Banner {
                 warn: true,
                 text: t("banner.read_only").to_owned(),
+            });
+        } else if let Some(e) = &engine.git_error {
+            banners.push(Banner {
+                warn: true,
+                text: tf("banner.git_missing", &[e]),
             });
         }
         let plugins = crate::plugins::PluginsState::new(

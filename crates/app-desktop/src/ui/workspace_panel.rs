@@ -39,8 +39,7 @@ pub fn show(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                         };
                         ui.label(format!("{mark} {}{txt}", name(app, *id)));
                     }
-                    if ui
-                        .button(t("ws.undo_last"))
+                    if crate::ui::read_only::git_button(ui, t("ws.undo_last"))
                         .on_hover_text(t("ws.undo_last_hint"))
                         .clicked()
                     {
@@ -75,7 +74,7 @@ fn deps(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
 fn snapshots(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("ws.snapshots")).strong());
-        if ui.small_button(t("ws.snapshot_take")).clicked() {
+        if crate::ui::read_only::git_small_button(ui, t("ws.snapshot_take")).clicked() {
             cmds.push(Cmd::WsSnapshotPrompt);
         }
     });
@@ -92,8 +91,7 @@ fn snapshots(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                     tf("ws.repos", &[&s.repos.len()])
                 ),
             ));
-            if ui
-                .small_button(t("ws.restore"))
+            if crate::ui::read_only::git_small_button(ui, t("ws.restore"))
                 .on_hover_text(t("ws.restore_hint"))
                 .clicked()
             {
@@ -221,7 +219,7 @@ fn change_sets(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 (CsStep::Push, "ws.cs_push"),
                 (CsStep::PullRequests, "ws.cs_prs"),
             ] {
-                if ui.small_button(t(key)).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t(key)).clicked() {
                     cmds.push(Cmd::WsChangeSet(i, step));
                 }
             }
@@ -298,7 +296,7 @@ fn release(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 ui.label(RichText::new(notes).monospace().small());
             });
         }
-        if ui.button(tf("ws.release_run", &[tag])).clicked() {
+        if crate::ui::read_only::git_button(ui, tf("ws.release_run", &[tag])).clicked() {
             cmds.push(Cmd::WsRelease);
         }
     }

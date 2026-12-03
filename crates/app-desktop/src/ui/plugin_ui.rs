@@ -26,7 +26,7 @@ pub fn plugin_menu(
     ui.separator();
     ui.menu_button(crate::i18n::t("plugins.menu"), |ui| {
         for c in items {
-            if ui.button(format!("{}: {}", c.plugin_name, c.title)).clicked() {
+            if crate::ui::read_only::git_button(ui, format!("{}: {}", c.plugin_name, c.title)).clicked() {
                 cmds.push(crate::app::Cmd::PluginRun(id, c.plugin, c.id, ctx.clone()));
                 ui.close();
             }

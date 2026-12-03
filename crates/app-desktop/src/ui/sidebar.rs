@@ -346,7 +346,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                     ("cmd.dashboard", Cmd::OpenDashboard),
                     ("cmd.refresh-all", Cmd::RefreshAll),
                 ] {
-                    if ui.button(t(k)).clicked() {
+                    if crate::ui::read_only::cmd_button(ui, t(k), &c).clicked() {
                         cmds.push(c);
                         ui.close();
                     }
@@ -387,7 +387,7 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             if ui.button(t("cmd.scan")).clicked() {
                 cmds.push(Cmd::ScanFolder);
             }
-            if ui.button(t("cmd.clone")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("cmd.clone")).clicked() {
                 cmds.push(Cmd::CloneDialog);
             }
         });

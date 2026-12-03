@@ -9,7 +9,7 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
         return;
     };
     ui.horizontal(|ui| {
-        if ui.button(t("cmd.new_branch")).clicked() {
+        if crate::ui::read_only::git_button(ui, t("cmd.new_branch")).clicked() {
             cmds.push(Cmd::BranchPrompt(id, None));
         }
     });
@@ -71,7 +71,7 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
                         ));
                         r.context_menu(|ui| {
                             let mut it = |ui: &mut Ui, k: &str, c: Cmd| {
-                                if ui.button(t(k)).clicked() {
+                                if crate::ui::read_only::cmd_button(ui, t(k), &c).clicked() {
                                     cmds.push(c);
                                     ui.close();
                                 }
@@ -181,7 +181,7 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
 pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
     let now = crate::app::now_secs();
-    if ui.button(t("cmd.stash")).clicked() {
+    if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
         cmds.push(Cmd::Git(
             id,
             GitOp::StashPush {
@@ -199,7 +199,7 @@ pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
             ui.label(RichText::new(format!("stash@{{{}}}", s.index)).monospace());
             ui.add(egui::Label::new(&s.message).truncate());
             ui.label(crate::ui::muted(ui, crate::ui::relative_time(s.time, now)));
-            if ui.small_button(t("stashes.apply")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("stashes.apply")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::StashApply {
@@ -208,7 +208,7 @@ pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
                     },
                 ));
             }
-            if ui.small_button(t("stashes.pop")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("stashes.pop")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::StashApply {
@@ -220,7 +220,7 @@ pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
             if ui.small_button(t("stashes.show")).clicked() {
                 cmds.push(Cmd::SelectCommit(id, s.oid.clone()));
             }
-            if ui.small_button(t("stashes.drop")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("stashes.drop")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::StashDrop { index: s.index }));
             }
         });
@@ -254,7 +254,7 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
                             ),
                         ));
                     }
-                    if ui.small_button(t("tags.delete")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("tags.delete")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::DeleteTag(tg.name.clone())));
                     }
                 });
@@ -264,14 +264,14 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
 
 pub(crate) fn remotes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
-    if ui.button(t("remotes.add")).clicked() {
+    if crate::ui::read_only::git_button(ui, t("remotes.add")).clicked() {
         cmds.push(Cmd::RemotePrompt(id));
     }
     for r in &info.remotes {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&r.name).strong());
-                if ui.small_button(t("cmd.fetch")).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t("cmd.fetch")).clicked() {
                     cmds.push(Cmd::Git(
                         id,
                         GitOp::Fetch {
@@ -280,10 +280,10 @@ pub(crate) fn remotes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
                         },
                     ));
                 }
-                if ui.small_button(t("remotes.prune")).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t("remotes.prune")).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::RemotePrune(r.name.clone())));
                 }
-                if ui.small_button(t("remotes.remove")).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t("remotes.remove")).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::RemoteRemove(r.name.clone())));
                 }
             });
@@ -298,10 +298,10 @@ pub(crate) fn remotes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
 pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
     ui.horizontal(|ui| {
-        if ui.button(t("worktrees.add")).clicked() {
+        if crate::ui::read_only::git_button(ui, t("worktrees.add")).clicked() {
             cmds.push(Cmd::WorktreePrompt(id, None));
         }
-        if ui.button(t("worktrees.prune")).clicked() {
+        if crate::ui::read_only::git_button(ui, t("worktrees.prune")).clicked() {
             cmds.push(Cmd::Git(id, GitOp::WorktreePrune));
         }
     });
@@ -326,7 +326,7 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
                 if ui.small_button(t("worktrees.open")).clicked() {
                     cmds.push(Cmd::OpenWorktree(w.path.clone()));
                 }
-                if ui.small_button(t("worktrees.remove")).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t("worktrees.remove")).clicked() {
                     cmds.push(Cmd::Git(
                         id,
                         GitOp::WorktreeRemove {
@@ -342,10 +342,10 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
         ui.separator();
         ui.horizontal(|ui| {
             crate::ui::style::section(ui, t("submodules.title"));
-            if ui.small_button(t("submodules.update")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("submodules.update")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::SubmoduleUpdate { init: true }));
             }
-            if ui.small_button(t("submodules.sync")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("submodules.sync")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::SubmoduleSync));
             }
         });

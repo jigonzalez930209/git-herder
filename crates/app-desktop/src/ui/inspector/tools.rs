@@ -53,7 +53,9 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
         }
         let mut close = false;
         ui.horizontal(|ui| {
-            if crisol::primary_button(ui, t("rebase.start"), false).clicked() {
+            if crate::ui::read_only::git_scope(ui, |ui| crisol::primary_button(ui, t("rebase.start"), false))
+                .clicked()
+            {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::RebaseInteractive {
@@ -91,11 +93,11 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
                 ("bisect.bad", BisectMark::Bad),
                 ("bisect.skip", BisectMark::Skip),
             ] {
-                if ui.button(t(k)).clicked() {
+                if crate::ui::read_only::git_button(ui, t(k)).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::BisectMark(m)));
                 }
             }
-            if ui.button(t("bisect.reset")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("bisect.reset")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::BisectReset));
             }
         });
@@ -111,7 +113,7 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
             ui.add(egui::TextEdit::singleline(&mut v.bisect_good).desired_width(90.0));
             if ui
                 .add_enabled(
-                    !v.bisect_good.trim().is_empty(),
+                    !v.bisect_good.trim().is_empty() && !crate::ui::read_only::active(),
                     egui::Button::new(t("bisect.start")),
                 )
                 .clicked()

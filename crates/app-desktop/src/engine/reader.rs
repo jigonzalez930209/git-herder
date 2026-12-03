@@ -40,18 +40,35 @@ impl GixCache {
 impl Engine {
     /// Read-only mode: no system Git, reads come from the built-in reader.
     pub fn read_only(&self) -> bool {
-        self.git.is_none()
+        self.git.is_none() && self.builtin_reader
     }
 
     /// The reader for a repository: the CLI when Git is available, gix otherwise.
-    pub fn reader(&self, path: &Path) -> Option<Arc<dyn RepoRead>> {
+    /// When the built-in reader cannot open the repository, `failed` delivers why.
+    pub(super) fn reader(
+        &self,
+        id: repo_store::ProjectId,
+        path: &Path,
+        failed: impl FnOnce(String) -> super::Job + Send + 'static,
+    ) -> Option<Arc<dyn RepoRead>> {
         if let Some(repo) = self.repo(path) {
             return Some(Arc::new(repo));
+        }
+        if !self.builtin_reader {
+            return None;
         }
         match self.gix.get(path) {
             Ok(r) => Some(r),
             Err(e) => {
                 tracing::warn!("read-only reader for {}: {e}", path.display());
+                let msg = super::err(e);
+                self.submit(
+                    Some(id),
+                    git_scheduler::Priority::P0,
+                    None,
+                    "open".into(),
+                    move |_| failed(msg),
+                );
                 None
             }
         }
@@ -67,7 +84,9 @@ impl Engine {
         path: &Path,
         prio: git_scheduler::Priority,
     ) {
-        let Some(repo) = self.reader(path) else { return };
+        let Some(repo) = self.reader(id, path, move |e| super::Job::Info(id, Err(e))) else {
+            return;
+        };
         let lfs =
             std::fs::read_to_string(path.join(".gitattributes")).is_ok_and(|s| s.contains("filter=lfs"));
         self.submit(
@@ -88,6 +107,25 @@ impl Engine {
                 })();
                 super::Job::Info(id, r.map(Box::new).map_err(super::err))
             },
+        );
+    }
+}
+
+impl Engine {
+    /// Without Git, a view that needs it gets its answer at once — *Needs Git* — instead
+    /// of waiting forever: the error is shown where the result would be.
+    pub(super) fn needs_git(
+        &self,
+        id: repo_store::ProjectId,
+        job: impl FnOnce(String) -> super::Job + Send + 'static,
+    ) {
+        let msg = crate::i18n::t("error.needs_git").to_owned();
+        self.submit(
+            Some(id),
+            git_scheduler::Priority::P0,
+            None,
+            "needs git".into(),
+            move |_| job(msg),
         );
     }
 }

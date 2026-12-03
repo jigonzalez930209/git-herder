@@ -401,11 +401,11 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
                 .context_menu(|ui| context_menu(ui, id, v, &c, &px.commands, &mut cmds));
             } else if oid == WORKTREE_ROW {
                 resp.context_menu(|ui| {
-                    if ui.button(t("cmd.stage_all")).clicked() {
+                    if crate::ui::read_only::git_button(ui, t("cmd.stage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::StageAll));
                         ui.close();
                     }
-                    if ui.button(t("cmd.stash")).clicked() {
+                    if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
                         cmds.push(Cmd::Git(
                             id,
                             GitOp::StashPush {

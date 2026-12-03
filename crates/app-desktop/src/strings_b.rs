@@ -299,6 +299,8 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("settings.auto_fetch", "Automatic fetch", "Fetch automático"),
     ("settings.auto_fetch_hint", "Off by default. Runs sequentially in the background.", "Desactivado por defecto. Se ejecuta en segundo plano de forma secuencial."),
     ("settings.auto_fetch_minutes", "Fetch interval", "Intervalo de fetch"),
+    ("settings.builtin_reader", "Read-only mode when Git is missing", "Modo de solo lectura si falta Git"),
+    ("settings.builtin_reader_hint", "Without system Git, browse repositories with the built-in reader. Applies after a restart.", "Sin Git en el sistema, explora los repositorios con el lector integrado. Se aplica al reiniciar."),
     ("settings.commits", "Commits", "Commits"),
     ("settings.conventional", "Lint Conventional Commits", "Validar Conventional Commits"),
     ("settings.debounce", "File watcher debounce", "Retardo del vigilante de archivos"),

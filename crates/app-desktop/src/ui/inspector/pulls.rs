@@ -59,7 +59,7 @@ pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, ai: bool, 
             }
             None => {
                 ui.horizontal(|ui| {
-                    if ui.button(tf("forge.create_for", &[b])).clicked() {
+                    if crate::ui::read_only::git_button(ui, tf("forge.create_for", &[b])).clicked() {
                         cmds.push(Cmd::CreatePrPrompt(id, b.clone()));
                     }
                     if ai
@@ -104,7 +104,7 @@ pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, ai: bool, 
                     if let Some(r) = &p.review {
                         ui.label(crate::ui::muted(ui, r.to_lowercase().replace('_', " ")));
                     }
-                    if ui.small_button(t("forge.checkout")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("forge.checkout")).clicked() {
                         cmds.push(Cmd::CheckoutPr(id, p.number));
                     }
                     if !p.url.is_empty() && ui.small_button(t("forge.open")).clicked() {

@@ -64,12 +64,12 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
         crisol::banner(ui, warn, &text, |ui| {
             use git_core::repo::SequencerAction as A;
             if op == git_core::InProgressOp::Bisect {
-                if ui.button(t("action.bisect_reset")).clicked() {
+                if crate::ui::read_only::git_button(ui, t("action.bisect_reset")).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::BisectReset));
                 }
                 return;
             }
-            if conflicts == 0 && ui.button(t("action.continue")).clicked() {
+            if conflicts == 0 && crate::ui::read_only::git_button(ui, t("action.continue")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::Sequencer {
@@ -78,10 +78,12 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
                     },
                 ));
             }
-            if op != git_core::InProgressOp::Merge && ui.button(t("action.skip")).clicked() {
+            if op != git_core::InProgressOp::Merge
+                && crate::ui::read_only::git_button(ui, t("action.skip")).clicked()
+            {
                 cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: A::Skip }));
             }
-            if ui.button(t("action.abort")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("action.abort")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: A::Abort }));
             }
         });

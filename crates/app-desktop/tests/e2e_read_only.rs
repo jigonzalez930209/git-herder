@@ -7,9 +7,11 @@
 use std::time::{Duration, Instant};
 
 use egui_kittest::Harness;
+use egui_kittest::kittest::NodeT;
 use git_herder::app::{App, Cmd, Options};
 use git_herder::engine::DiffKey;
 use git_herder::ops::GitOp;
+use git_herder::state::InspectorTab;
 use test_fixtures::{TestRepo, hermetic_env};
 
 fn settle(h: &mut Harness<'_, App>) {
@@ -30,22 +32,25 @@ fn send(h: &mut Harness<'_, App>, cmd: Cmd) {
     h.state_mut().handle(&ctx, cmd);
 }
 
-const NAME: &str = "read_only_mode_shows_the_repository_and_refuses_changes";
+/// Runs test `name` again in a child process with read-only mode forced.
+fn child(name: &str) {
+    let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args([name, "--exact", "--nocapture"])
+        .env(git_herder::engine::FORCE_ENV, "1")
+        .output()
+        .expect("run the test in read-only mode");
+    assert!(
+        out.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
 
 #[test]
 fn read_only_mode_shows_the_repository_and_refuses_changes() {
     if std::env::var_os(git_herder::engine::FORCE_ENV).is_none() {
-        let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .args([NAME, "--exact", "--nocapture"])
-            .env(git_herder::engine::FORCE_ENV, "1")
-            .output()
-            .expect("run the test in read-only mode");
-        assert!(
-            out.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        child("read_only_mode_shows_the_repository_and_refuses_changes");
         return;
     }
     hermetic_env();
@@ -138,4 +143,80 @@ fn read_only_mode_shows_the_repository_and_refuses_changes() {
     settle(&mut h);
     assert_eq!(h.state().views[&id].running_ops, 0);
     assert_eq!(r.git(&["rev-parse", "HEAD"]).trim(), second);
+
+    // A dialog for a change does not open either.
+    send(&mut h, Cmd::BranchPrompt(id, None));
+    h.run_steps(2);
+    assert!(h.state().prompt.is_none(), "no branch prompt in read-only mode");
+
+    // A view that needs Git says so instead of loading forever.
+    send(&mut h, Cmd::Analytics(id, true));
+    settle(&mut h);
+    let v = &h.state().views[&id];
+    assert!(!v.analytics_loading);
+    assert_eq!(
+        v.analytics_error.as_deref(),
+        Some("Needs Git — install it to make changes")
+    );
+
+    // Controls that change the repository are drawn disabled, the rest are not.
+    send(&mut h, Cmd::ShowView(id, InspectorTab::Changes));
+    h.run_steps(4);
+    let buttons = |label: &str| -> Vec<bool> {
+        h.root()
+            .children_recursive()
+            .filter(|n| n.accesskit_node().label().as_deref() == Some(label))
+            .map(|n| n.accesskit_node().is_disabled())
+            .collect()
+    };
+    let stage_all = buttons("Stage all");
+    assert!(!stage_all.is_empty(), "Stage all shown");
+    assert!(stage_all.iter().all(|d| *d), "Stage all disabled");
+}
+
+#[test]
+fn turning_the_built_in_reader_off_keeps_the_views_empty() {
+    if std::env::var_os(git_herder::engine::FORCE_ENV).is_none() {
+        child("turning_the_built_in_reader_off_keeps_the_views_empty");
+        return;
+    }
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "one\n", "init");
+    let dir = tempfile::tempdir().expect("tempdir").keep();
+    {
+        let (mut store, _) = repo_store::Store::open(&dir.join("workspace.json")).expect("store");
+        store.data.settings.builtin_reader = false;
+        store.save().expect("save settings");
+    }
+    let mut h = Harness::builder()
+        .with_size([1200.0, 800.0])
+        .build_eframe(move |cc| {
+            App::new(
+                &cc.egui_ctx,
+                Options {
+                    config_dir: dir,
+                    open: None,
+                    remote_rx: None,
+                    ephemeral: false,
+                },
+            )
+        });
+    assert!(!h.state().store.data.settings.builtin_reader, "setting loaded");
+    assert!(!h.state().engine.read_only());
+    assert!(
+        !h.state()
+            .banners
+            .iter()
+            .any(|b| b.text.contains("read-only mode")),
+        "no read-only banner"
+    );
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    settle(&mut h);
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    settle(&mut h);
+    let v = &h.state().views[&id];
+    assert!(v.commits.is_empty() && v.status.is_none());
 }

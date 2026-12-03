@@ -243,7 +243,7 @@ pub(crate) fn file_diff(
                 } else {
                     t("diff.stage_hunk")
                 };
-                if ui.small_button(label).clicked() {
+                if crate::ui::read_only::git_small_button(ui, label).clicked() {
                     cmds.push(Cmd::Git(
                         id,
                         GitOp::StageLines {
@@ -261,7 +261,7 @@ pub(crate) fn file_diff(
                         t("diff.stage_lines")
                     };
                     let text = crate::i18n::tn(label, picked.len(), &[&picked.len()]);
-                    if ui.small_button(text).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, text).clicked() {
                         cmds.push(Cmd::Git(
                             id,
                             GitOp::StageLines {
@@ -273,7 +273,7 @@ pub(crate) fn file_diff(
                         ));
                     }
                 }
-                if !reverse && ui.small_button(t("diff.discard_hunk")).clicked() {
+                if !reverse && crate::ui::read_only::git_small_button(ui, t("diff.discard_hunk")).clicked() {
                     let lines = if picked.is_empty() { all } else { picked };
                     cmds.push(Cmd::Git(
                         id,

@@ -38,7 +38,13 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let action = super::title_bar::show_title_bar(ui, &mut app.icons, title, maximized, |ui| {
         title_menu(ui, t("menu.file"), 240.0, |ui| {
             let mut item = |label: &str, c: Cmd| {
-                if MenuButton::new(label).show(ui) {
+                let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
+                let clicked = if c.needs_git() {
+                    crate::ui::read_only::git_scope(ui, show)
+                } else {
+                    show(ui)
+                };
+                if clicked {
                     cmds.push(c);
                 }
             };
@@ -54,7 +60,13 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         title_menu(ui, t("menu.repo"), 260.0, |ui| {
             if let Some(id) = active {
                 let mut item = |label: &str, c: Cmd| {
-                    if MenuButton::new(label).show(ui) {
+                    let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
+                    let clicked = if c.needs_git() {
+                        crate::ui::read_only::git_scope(ui, show)
+                    } else {
+                        show(ui)
+                    };
+                    if clicked {
                         cmds.push(c);
                     }
                 };
@@ -99,7 +111,13 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 item(t("window.detach"), Cmd::DetachTab(id));
             }
             let mut item = |label: &str, c: Cmd| {
-                if MenuButton::new(label).show(ui) {
+                let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
+                let clicked = if c.needs_git() {
+                    crate::ui::read_only::git_scope(ui, show)
+                } else {
+                    show(ui)
+                };
+                if clicked {
                     cmds.push(c);
                 }
             };

@@ -49,10 +49,12 @@ pub(crate) fn reflog_section(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds:
                         });
                         ui.horizontal(|ui| {
                             ui.add_space(12.0);
-                            if ui.small_button(t("reflog.branch_here")).clicked() {
+                            if crate::ui::read_only::git_small_button(ui, t("reflog.branch_here")).clicked() {
                                 cmds.push(Cmd::BranchPrompt(id, Some(e.oid.clone())));
                             }
-                            if ui.small_button(t("graph.checkout_detached")).clicked() {
+                            if crate::ui::read_only::git_small_button(ui, t("graph.checkout_detached"))
+                                .clicked()
+                            {
                                 cmds.push(Cmd::Git(id, GitOp::CheckoutDetached(e.oid.clone())));
                             }
                             if ui.small_button(t("tree.browse")).clicked() {

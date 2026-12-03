@@ -12,14 +12,13 @@ pub(crate) fn lfs_section(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
         if ui.small_button(t("lfs.refresh")).clicked() {
             cmds.push(Cmd::LoadLfs(id));
         }
-        if ui
-            .small_button(t("lfs.pull"))
+        if crate::ui::read_only::git_small_button(ui, t("lfs.pull"))
             .on_hover_text(t("lfs.pull_hint"))
             .clicked()
         {
             cmds.push(Cmd::Git(id, GitOp::LfsPull));
         }
-        if ui.small_button(t("lfs.lock_prompt")).clicked() {
+        if crate::ui::read_only::git_small_button(ui, t("lfs.lock_prompt")).clicked() {
             cmds.push(Cmd::LfsLockPrompt(id));
         }
     });
@@ -46,7 +45,7 @@ pub(crate) fn lfs_section(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
         ui.horizontal(|ui| {
             ui.label(RichText::new(&k.path).monospace());
             ui.label(crate::ui::muted(ui, tf("lfs.locked_by", &[&k.owner])));
-            if ui.small_button(t("lfs.unlock")).clicked() {
+            if crate::ui::read_only::git_small_button(ui, t("lfs.unlock")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::LfsUnlock {
@@ -55,8 +54,7 @@ pub(crate) fn lfs_section(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
                     },
                 ));
             }
-            if ui
-                .small_button(t("lfs.force_unlock"))
+            if crate::ui::read_only::git_small_button(ui, t("lfs.force_unlock"))
                 .on_hover_text(t("lfs.force_unlock_hint"))
                 .clicked()
             {

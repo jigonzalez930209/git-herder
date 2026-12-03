@@ -189,7 +189,7 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
             ));
         }
         crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
-            if ui.button(t("sync.force_with_lease")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("sync.force_with_lease")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::Push {
@@ -202,7 +202,7 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
                 ));
                 ui.close();
             }
-            if ui.button(t("sync.push_tags")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("sync.push_tags")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::Push {
@@ -220,12 +220,12 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
                 ("pull.merge", PullStrategy::Merge),
                 ("pull.rebase", PullStrategy::Rebase),
             ] {
-                if ui.button(format!("{} ({})", t("cmd.pull"), t(k))).clicked() {
+                if crate::ui::read_only::git_button(ui, format!("{} ({})", t("cmd.pull"), t(k))).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::Pull(st)));
                     ui.close();
                 }
             }
-            if ui.button(t("cmd.stash")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::StashPush {
@@ -236,7 +236,7 @@ pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrat
                 ));
                 ui.close();
             }
-            if ui.button(t("cmd.undo")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("cmd.undo")).clicked() {
                 cmds.push(Cmd::UndoLast(id));
                 ui.close();
             }
@@ -251,7 +251,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
     let pull = app.pull_strategy(id);
     let root = app.store.project(id).map(|p| p.path.clone()).unwrap_or_default();
     let v = app.view(id);
-    sync_bar(ui, v, id, pull, cmds);
+    crate::ui::read_only::git_scope(ui, |ui| sync_bar(ui, v, id, pull, cmds));
     let Some(s) = v.status.clone() else {
         ui.spinner();
         return;
@@ -267,7 +267,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
                     ("seq.skip", SequencerAction::Skip),
                     ("seq.abort", SequencerAction::Abort),
                 ] {
-                    if ui.button(t(k)).clicked() {
+                    if crate::ui::read_only::git_button(ui, t(k)).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: a }));
                     }
                 }
@@ -375,7 +375,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
                     }
                 });
             let top = ui.cursor().top();
-            commit_box(ui, v, id, conventional, signoff, ai, cmds);
+            crate::ui::read_only::git_scope(ui, |ui| commit_box(ui, v, id, conventional, signoff, ai, cmds));
             let h = ui.cursor().top() - top;
             ui.data_mut(|d| d.insert_temp(box_id, h));
         },

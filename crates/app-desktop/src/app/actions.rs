@@ -107,7 +107,7 @@ impl App {
     }
 
     pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {
-        if self.engine.read_only() {
+        if self.engine.git.is_none() {
             self.toasts.error(crate::i18n::t("error.needs_git").to_owned());
             return;
         }

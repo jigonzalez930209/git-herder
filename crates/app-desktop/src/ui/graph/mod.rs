@@ -158,7 +158,7 @@ pub(super) fn toolbar(
         if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
             cmds.push(Cmd::Refresh(id));
         }
-        sync::sync_buttons(ui, v, id, pull, cmds);
+        crate::ui::read_only::git_scope(ui, |ui| sync::sync_buttons(ui, v, id, pull, cmds));
         let go = ui.add(
             egui::TextEdit::singleline(&mut v.goto)
                 .hint_text(t("graph.goto"))

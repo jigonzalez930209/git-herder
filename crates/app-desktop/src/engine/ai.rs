@@ -13,7 +13,9 @@ impl Engine {
         task: AiTask,
         upstream: Option<String>,
     ) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Ai(id, task, Err(e)));
+        };
         let t = task.clone();
         self.submit(
             Some(id),

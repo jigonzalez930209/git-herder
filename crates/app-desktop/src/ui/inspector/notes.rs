@@ -55,7 +55,7 @@ pub(crate) fn note_section(
                 if ui.small_button(t("note.edit")).clicked() {
                     v.note_edit = Some((d.oid.clone(), note.clone()));
                 }
-                if ui.small_button(t("note.remove")).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t("note.remove")).clicked() {
                     cmds.push(Cmd::Git(id, GitOp::RemoveNote(d.oid.clone())));
                 }
             });

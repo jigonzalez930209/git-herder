@@ -18,10 +18,13 @@ changes* instead.
 ## What needs Git
 
 Every change to a repository: commit, stage, checkout, fetch, pull, push, merge, rebase,
-stash, tags, notes… Trying one shows *Needs Git — install it to make changes* and nothing
-runs. Some views built on Git commands also stay empty: comparing two commits, blame,
-file history, the conflict radar, range diff, bisect, hooks, LFS, maintenance and disk
-metrics.
+stash, tags, notes… Their buttons and menu items are greyed out, with *Needs Git —
+install it to make changes* as tooltip; in the command palette they carry the same note,
+and their shortcuts do nothing but show it. Plugins cannot run commands either.
+
+Views built on Git commands show *Needs Git* where their content would be: comparing two
+commits, blame, file history, the conflict radar, range diff, the reflog, hooks,
+metrics, the semantic summary and the AI assistant.
 
 ## How you know
 
@@ -30,6 +33,12 @@ metrics.
 
 Install Git 2.36+ (see [Installation](../getting-started/installation.md)) and restart
 the app to go back to the full app.
+
+## Turning it off
+
+**Settings → Git → Read-only mode when Git is missing** (on by default). Off, the app
+without Git shows *Git was not found or is too old* and stays empty, as before 1.4.0.
+The change applies after a restart.
 
 ## Trying it with Git installed
 

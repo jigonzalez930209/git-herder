@@ -265,7 +265,7 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                         for b in &a.health.merged_branches {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(b).monospace());
-                                if ui.small_button(t("metrics.delete")).clicked() {
+                                if crate::ui::read_only::git_small_button(ui, t("metrics.delete")).clicked() {
                                     cmds.push(Cmd::Git(
                                         id,
                                         crate::ops::GitOp::DeleteBranch {

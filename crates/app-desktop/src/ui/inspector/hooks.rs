@@ -40,7 +40,7 @@ pub(crate) fn hooks_section(
             if *pre_commit {
                 ui.horizontal(|ui| {
                     ui.label(t("hooks.pre_commit"));
-                    if ui.small_button(t("hooks.run_pre_commit")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("hooks.run_pre_commit")).clicked() {
                         cmds.push(Cmd::RunInTerminal(id, "pre-commit run --all-files".into()));
                     }
                 });

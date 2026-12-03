@@ -179,6 +179,8 @@ pub struct Engine {
     pub no_hooks_dir: PathBuf,
     /// Open repositories of the built-in reader (read-only mode).
     gix: reader::GixCache,
+    /// Without Git, read with the built-in reader (setting, read at startup).
+    pub builtin_reader: bool,
 }
 
 fn err(e: GitError) -> String {
@@ -215,6 +217,7 @@ impl Engine {
             symbols: Default::default(),
             no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
             gix: Default::default(),
+            builtin_reader: true,
         }
     }
 
@@ -262,7 +265,9 @@ impl Engine {
     }
 
     pub fn refresh_status(&self, id: ProjectId, path: &Path, prio: Priority) {
-        let Some(repo) = self.reader(path) else { return };
+        let Some(repo) = self.reader(id, path, move |e| Job::Status(id, Err(e))) else {
+            return;
+        };
         let name = short_name(path);
         self.submit(
             Some(id),
@@ -311,7 +316,14 @@ impl Engine {
     }
 
     pub fn load_log(&self, id: ProjectId, path: &Path, query: LogQuery, generation: u64, prio: Priority) {
-        let Some(repo) = self.reader(path) else { return };
+        let Some(repo) = self.reader(id, path, move |e| Job::Log {
+            repo: id,
+            generation,
+            skip: query.skip,
+            result: Err(e),
+        }) else {
+            return;
+        };
         let skip = query.skip;
         self.submit(
             Some(id),
@@ -328,7 +340,12 @@ impl Engine {
     }
 
     pub fn load_diff(&self, id: ProjectId, path: &Path, key: DiffKey, ignore_ws: bool) {
-        let Some(reader) = self.reader(path) else { return };
+        let Some(reader) = self.reader(id, path, {
+            let k = key.clone();
+            move |e| Job::Diff(id, k, ignore_ws, Err(e))
+        }) else {
+            return;
+        };
         let cli = self.repo(path);
         let k = key.clone();
         self.submit(
@@ -353,7 +370,10 @@ impl Engine {
     }
 
     pub fn load_details(&self, id: ProjectId, path: &Path, oid: String) {
-        let Some(repo) = self.reader(path) else { return };
+        let o = oid.clone();
+        let Some(repo) = self.reader(id, path, move |e| Job::Details(id, o, Err(e))) else {
+            return;
+        };
         self.submit(
             Some(id),
             Priority::P0,
@@ -369,48 +389,10 @@ impl Engine {
         );
     }
 
-    pub fn load_blame(&self, id: ProjectId, path: &Path, file: String) {
-        let Some(repo) = self.repo(path) else { return };
-        self.submit(
-            Some(id),
-            Priority::P0,
-            Some(format!("blame:{id}")),
-            format!("blame {file}"),
-            move |c| Job::Blame(id, file.clone(), repo.blame(&file, Some("HEAD"), c).map_err(err)),
-        );
-    }
-
-    pub fn load_history(&self, id: ProjectId, path: &Path, file: String) {
-        let Some(repo) = self.repo(path) else { return };
-        self.submit(
-            Some(id),
-            Priority::P0,
-            Some(format!("history:{id}")),
-            format!("history {file}"),
-            move |c| Job::History(id, file.clone(), repo.file_history(&file, 500, c).map_err(err)),
-        );
-    }
-
-    pub fn load_conflict(&self, id: ProjectId, path: &Path, file: String) {
-        let Some(repo) = self.repo(path) else { return };
-        self.submit(
-            Some(id),
-            Priority::P0,
-            None,
-            format!("conflict {file}"),
-            move |c| Job::Conflict(id, file.clone(), repo.conflict_versions(&file, c).map_err(err)),
-        );
-    }
-
-    pub fn load_rebase_plan(&self, id: ProjectId, path: &Path, base: String) {
-        let Some(repo) = self.repo(path) else { return };
-        self.submit(Some(id), Priority::P0, None, "rebase plan".into(), move |c| {
-            Job::RebasePlan(id, base.clone(), repo.rebase_plan(&base, c).map_err(err))
-        });
-    }
-
     pub fn preview(&self, id: ProjectId, path: &Path, what: &'static str) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Preview(id, what.to_owned(), Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P0,

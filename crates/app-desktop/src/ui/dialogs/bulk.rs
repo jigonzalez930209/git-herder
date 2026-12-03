@@ -14,13 +14,15 @@ pub fn bulk_menu(ui: &mut Ui, scope: BulkScope, has_report: bool, cmds: &mut Vec
         (BulkOp::Push, "bulk.hint.push"),
         (BulkOp::Stash, "bulk.hint.stash"),
     ] {
-        if ui.button(op.name()).on_hover_text(t(hint)).clicked() {
+        if crate::ui::read_only::git_button(ui, op.name())
+            .on_hover_text(t(hint))
+            .clicked()
+        {
             cmds.push(Cmd::Bulk(op, scope));
             ui.close();
         }
     }
-    if ui
-        .button(t("bulk.op.checkout_prompt"))
+    if crate::ui::read_only::git_button(ui, t("bulk.op.checkout_prompt"))
         .on_hover_text(t("bulk.hint.checkout"))
         .clicked()
     {
@@ -145,7 +147,8 @@ pub(crate) fn bulk_report(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd
             table(ui, &b, cmds);
             ui.separator();
             ui.horizontal(|ui| {
-                if failed > 0 && ui.button(tf("bulk.retry", &[&failed])).clicked() {
+                if failed > 0 && crate::ui::read_only::git_button(ui, tf("bulk.retry", &[&failed])).clicked()
+                {
                     cmds.push(Cmd::BulkRetry);
                 }
                 if ui.button(t("common.close")).clicked() {

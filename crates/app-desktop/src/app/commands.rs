@@ -5,6 +5,11 @@ impl App {
     // ------------------------------------------------------------------ commands
 
     pub fn handle(&mut self, ctx: &egui::Context, cmd: Cmd) {
+        // Read-only mode: palette, shortcuts, menus and buttons all end here.
+        if self.engine.git.is_none() && cmd.needs_git() {
+            self.toasts.error(t("error.needs_git").to_owned());
+            return;
+        }
         match cmd {
             Cmd::Quit => crisol::apply_window_action(ctx, crisol::WindowAction::Close),
             Cmd::ToggleSidebar => {

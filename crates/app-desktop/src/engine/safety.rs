@@ -48,7 +48,9 @@ pub type HooksInfo = (PathBuf, Vec<git_core::repo::Hook>, bool);
 
 impl Engine {
     pub fn load_hooks(&self, id: ProjectId, path: &Path) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Hooks(id, Err(e)));
+        };
         self.submit(
             Some(id),
             Priority::P1,

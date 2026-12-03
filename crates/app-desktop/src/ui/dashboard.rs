@@ -28,14 +28,13 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     ui.horizontal(|ui| {
         ui.heading(t("dashboard.title"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .button(t("cmd.pull-all"))
+            if crate::ui::read_only::git_button(ui, t("cmd.pull-all"))
                 .on_hover_text(t("dashboard.pull_all_hint"))
                 .clicked()
             {
                 cmds.push(Cmd::PullAllFf);
             }
-            if ui.button(t("cmd.fetch-all")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("cmd.fetch-all")).clicked() {
                 cmds.push(Cmd::FetchAll);
             }
             if ui.button(t("cmd.refresh-all")).clicked() {
@@ -282,7 +281,9 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                             if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
                                 cmds.push(Cmd::Refresh(p.id));
                             }
-                            if crate::ui::style::icon_button(ui, "download", t("cmd.fetch")) {
+                            if crate::ui::read_only::git_scope(ui, |ui| {
+                                crate::ui::style::icon_button(ui, "download", t("cmd.fetch"))
+                            }) {
                                 cmds.push(Cmd::Git(
                                     p.id,
                                     crate::ops::GitOp::Fetch {

@@ -40,7 +40,7 @@ pub(crate) fn findings(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
                     }
                     if commit {
                         ui.horizontal(|ui| {
-                            if ui.small_button(t("secrets.unstage")).clicked() {
+                            if crate::ui::read_only::git_small_button(ui, t("secrets.unstage")).clicked() {
                                 cmds.push(Cmd::Git(*id, GitOp::Unstage(vec![f.path.clone()])));
                             }
                             if ui
@@ -67,10 +67,12 @@ pub(crate) fn findings(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
                 if ui.button(t("common.cancel")).clicked() {
                     cmds.push(Cmd::DismissFindings);
                 }
-                if ui
-                    .button(RichText::new(t("secrets.continue")).color(ui.visuals().error_fg_color))
-                    .on_hover_text(t("secrets.continue_hint"))
-                    .clicked()
+                if crate::ui::read_only::git_button(
+                    ui,
+                    RichText::new(t("secrets.continue")).color(ui.visuals().error_fg_color),
+                )
+                .on_hover_text(t("secrets.continue_hint"))
+                .clicked()
                 {
                     cmds.push(Cmd::GitSkipScan(*id, op.clone()));
                 }
