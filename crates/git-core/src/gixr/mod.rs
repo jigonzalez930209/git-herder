@@ -4,8 +4,15 @@
 //!
 //! It never runs a program: no hooks, no filter drivers, no `textconv`, no credential
 //! helpers — only files of the repository are read.
+mod diffs;
 mod history;
+mod indent;
+mod patch;
+#[cfg(test)]
+mod patch_tests;
 mod refs;
+mod rename;
+mod worktree;
 
 use std::path::{Path, PathBuf};
 
@@ -124,17 +131,32 @@ impl RepoRead for GixRepo {
             _ => Err(needs("showing a tree")),
         }
     }
-    fn diff_commit(&self, _: &str, _: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
-        Err(needs("diffs"))
+    fn diff_commit(&self, oid: &str, cancel: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
+        validate_revision(oid).map_err(GitError::InvalidArgument)?;
+        check(cancel)?;
+        self.diff_commit_impl(oid)
     }
-    fn diff_staged(&self, _: Option<&str>, _: bool, _: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
-        Err(needs("diffs"))
+    fn diff_staged(
+        &self,
+        path: Option<&str>,
+        ignore_ws: bool,
+        cancel: &CancelToken,
+    ) -> Result<Vec<FileDiff>, GitError> {
+        check(cancel)?;
+        self.diff_staged_impl(path, ignore_ws)
     }
-    fn diff_worktree(&self, _: Option<&str>, _: bool, _: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
-        Err(needs("diffs"))
+    fn diff_worktree(
+        &self,
+        path: Option<&str>,
+        ignore_ws: bool,
+        cancel: &CancelToken,
+    ) -> Result<Vec<FileDiff>, GitError> {
+        check(cancel)?;
+        self.diff_worktree_impl(path, ignore_ws)
     }
-    fn diff_untracked(&self, _: &str, _: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
-        Err(needs("diffs"))
+    fn diff_untracked(&self, path: &str, cancel: &CancelToken) -> Result<Vec<FileDiff>, GitError> {
+        check(cancel)?;
+        self.diff_untracked_impl(path)
     }
     fn status(&self, _: &CancelToken) -> Result<RepoStatus, GitError> {
         Err(needs("working tree status"))

@@ -1,6 +1,6 @@
 # Read-only mode without system Git (gix) — design (1.4.0)
 
-Status: **in progress** — steps 1–2 done. Roadmap §8, "Partial `gix`-only
+Status: **in progress** — steps 1–3 done. Roadmap §8, "Partial `gix`-only
 mode (no system `git` dependency) for read-only use".
 
 ## 1. Goal and non-goals
@@ -104,3 +104,22 @@ Each step is mergeable alone; until step 5 nothing is visible to users.
 - Signatures: the reader reports *cannot check* (verifying needs gpg / ssh).
 - Log filters (author, grep, path, dates, pickaxe, collapse) and revision ranges answer
   `NeedsGit`.
+
+## 9. Notes from step 3 (diffs)
+
+- The reader writes the patch text Git would print and parses it with the CLI reader's
+  `parse_diff`: one path for headers, `index` abbreviations, modes and hunks.
+- Hunks: imara-diff's Myers plus Git's indent heuristic, ported position by position
+  from `xdiffi.c` (imara's own heuristic differs from Git when only blank lines follow
+  a split, and cannot work with `-w`, where equal lines may be indented differently).
+  Hunk grouping, context and the `@@` function line follow `xemit.c`.
+- Renames: `diffcore-rename.c` step by step — exact (unused source, same basename
+  first, 100 candidates), unique-basename pairs at 75 %, then the 4-candidate matrix
+  with Git's `spanhash` similarity and `diff.renameLimit`.
+- `NeedsGit`: diff drivers (`diff=<name>`), filters / `ident` / encodings, CRLF
+  conversion of a file that has CR, populated submodules in the work tree (dirty state
+  comes with step 4), `diff.*` settings that change the output, glob pathspecs.
+  Unmerged paths are skipped, as the CLI reader's parser skips Git's combined diffs.
+- Tests: corpus, 1 000 random file histories (each rule counted, so the generator is
+  known to reach it), 30 000 hunk comparisons with `git diff --no-index` (with and
+  without `-w`), every commit of this repository, edge cases (`gix_diff_edges`).

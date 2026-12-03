@@ -8,11 +8,10 @@ use git_core::gixr::GixRepo;
 use git_core::{Git, Repo, RepoRead};
 use test_fixtures::hermetic_env;
 
-/// Questions the reader may still refuse (later steps of the plan).
-fn not_yet(q: &str) -> bool {
-    ["status", "staged", "worktree", "untracked/", "diff/"]
-        .iter()
-        .any(|p| q.starts_with(p))
+/// Questions the reader may still refuse (later steps of the plan): status, and the work tree of a repository with a populated submodule (it may be
+/// dirty, which only the status reader can tell).
+fn not_yet(case: &str, q: &str) -> bool {
+    q.starts_with("status") || (case == "submodule" && q.starts_with("worktree"))
 }
 
 #[test]
@@ -30,7 +29,7 @@ fn equals_git_on_the_corpus() {
         if !rep.different.is_empty() {
             failures.push(format!("[{}] {}", case.name, equivalence::explain(&rep)));
         }
-        for q in rep.refused.keys().filter(|q| !not_yet(q)) {
+        for q in rep.refused.keys().filter(|q| !not_yet(case.name, q)) {
             failures.push(format!("[{}] refused {q}: {}", case.name, rep.refused[q]));
         }
     }
@@ -50,7 +49,7 @@ fn assert_equal(name: &str, path: &std::path::Path) -> usize {
         "[{name}] {}",
         equivalence::explain(&rep)
     );
-    let unexpected: Vec<&String> = rep.refused.keys().filter(|q| !not_yet(q)).collect();
+    let unexpected: Vec<&String> = rep.refused.keys().filter(|q| !not_yet(name, q)).collect();
     assert!(unexpected.is_empty(), "[{name}] refused {unexpected:?}");
     rep.asked
 }
