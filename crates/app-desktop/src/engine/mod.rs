@@ -5,6 +5,8 @@ mod background;
 pub mod forge;
 mod history;
 pub mod radar;
+mod reader;
+pub use reader::FORCE_ENV;
 mod safety;
 pub mod semantic;
 mod simulate;
@@ -175,18 +177,27 @@ pub struct Engine {
     pub symbols: semantic::SymbolCache,
     /// Empty folder used as `core.hooksPath` for untrusted repositories.
     pub no_hooks_dir: PathBuf,
+    /// Open repositories of the built-in reader (read-only mode).
+    gix: reader::GixCache,
 }
 
-fn err(e: impl std::fmt::Display) -> String {
-    e.to_string()
+fn err(e: GitError) -> String {
+    match e {
+        GitError::NeedsGit(_) => crate::i18n::t("error.needs_git").to_owned(),
+        e => e.to_string(),
+    }
 }
 
 impl Engine {
     pub fn new(journal: Journal, cache: Option<AnalyticsCache>, max_in_flight: usize) -> Self {
         let log = CommandLog::new(5_000);
-        let (git, git_error) = match Git::discover() {
-            Ok(g) => (Some(g.with_observer(Arc::new(log.clone()))), None),
-            Err(e) => (None, Some(e.to_string())),
+        let (git, git_error) = if reader::forced() {
+            (None, None)
+        } else {
+            match Git::discover() {
+                Ok(g) => (Some(g.with_observer(Arc::new(log.clone()))), None),
+                Err(e) => (None, Some(e.to_string())),
+            }
         };
         Self {
             git,
@@ -203,6 +214,7 @@ impl Engine {
             trusted: Default::default(),
             symbols: Default::default(),
             no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
+            gix: Default::default(),
         }
     }
 
@@ -250,7 +262,7 @@ impl Engine {
     }
 
     pub fn refresh_status(&self, id: ProjectId, path: &Path, prio: Priority) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.reader(path) else { return };
         let name = short_name(path);
         self.submit(
             Some(id),
@@ -262,7 +274,9 @@ impl Engine {
     }
 
     pub fn refresh_info(&self, id: ProjectId, path: &Path, prio: Priority) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.refresh_info_read_only(id, path, prio);
+        };
         let name = short_name(path);
         self.submit(
             Some(id),
@@ -297,7 +311,7 @@ impl Engine {
     }
 
     pub fn load_log(&self, id: ProjectId, path: &Path, query: LogQuery, generation: u64, prio: Priority) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.reader(path) else { return };
         let skip = query.skip;
         self.submit(
             Some(id),
@@ -314,7 +328,8 @@ impl Engine {
     }
 
     pub fn load_diff(&self, id: ProjectId, path: &Path, key: DiffKey, ignore_ws: bool) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(reader) = self.reader(path) else { return };
+        let cli = self.repo(path);
         let k = key.clone();
         self.submit(
             Some(id),
@@ -323,11 +338,14 @@ impl Engine {
             format!("diff {}", short_name(path)),
             move |c| {
                 let r = match &k {
-                    DiffKey::Unstaged(p) => repo.diff_worktree(Some(p), ignore_ws, c),
-                    DiffKey::Staged(p) => repo.diff_staged(Some(p), ignore_ws, c),
-                    DiffKey::Untracked(p) => repo.diff_untracked(p, c),
-                    DiffKey::Commit(oid) => repo.diff_commit(oid, c),
-                    DiffKey::Compare(a, b) => repo.diff_range(a, b.as_deref(), c),
+                    DiffKey::Unstaged(p) => reader.diff_worktree(Some(p), ignore_ws, c),
+                    DiffKey::Staged(p) => reader.diff_staged(Some(p), ignore_ws, c),
+                    DiffKey::Untracked(p) => reader.diff_untracked(p, c),
+                    DiffKey::Commit(oid) => reader.diff_commit(oid, c),
+                    DiffKey::Compare(a, b) => match &cli {
+                        Some(repo) => repo.diff_range(a, b.as_deref(), c),
+                        None => Err(GitError::NeedsGit("compare".into())),
+                    },
                 };
                 Job::Diff(id, k, ignore_ws, r.map_err(err))
             },
@@ -335,7 +353,7 @@ impl Engine {
     }
 
     pub fn load_details(&self, id: ProjectId, path: &Path, oid: String) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.reader(path) else { return };
         self.submit(
             Some(id),
             Priority::P0,

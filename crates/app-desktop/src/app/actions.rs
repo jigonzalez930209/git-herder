@@ -107,6 +107,10 @@ impl App {
     }
 
     pub(crate) fn run_op(&mut self, id: ProjectId, op: GitOp) {
+        if self.engine.read_only() {
+            self.toasts.error(crate::i18n::t("error.needs_git").to_owned());
+            return;
+        }
         let Some(path) = self.path_of(id) else { return };
         // Commits and pushes are scanned for secrets first (unless the user continued).
         let scanned = matches!(op, GitOp::Commit { .. } | GitOp::Push { .. });

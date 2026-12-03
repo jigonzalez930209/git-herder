@@ -467,6 +467,13 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             crate::app::git_version_label(g)
         )));
     }
+    if app.engine.read_only() {
+        right.push(
+            StatusItem::new(t("status.read_only"))
+                .tooltip(t("status.read_only_tip"))
+                .warning(),
+        );
+    }
     crisol::show_status_bar(ui, &left, &right);
     let _ = RichText::new("");
     Vec::new()

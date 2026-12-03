@@ -5,6 +5,15 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Read-only mode without Git**: when system Git is missing or too old, Git Herder no
+  longer stays empty. A built-in reader shows the graph, branches, tags, stashes,
+  remotes, commits with their diffs and the working tree's changes, exactly as Git
+  shows them. Every change is refused with *Needs Git — install it to make changes*.
+  A banner and **Read-only (no Git)** in the status bar tell you; the built-in reader
+  never runs hooks, filters or any other program. `GIT_HERDER_READ_ONLY=1` forces the
+  mode on a machine that has Git.
+
 ## [1.4.0-rc.1] — 2026-12-02
 
 ### Added

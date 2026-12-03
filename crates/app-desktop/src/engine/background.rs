@@ -41,7 +41,7 @@ impl Engine {
                 {
                     let _ = cache.lock().put(id, "analytics", &head, &json);
                 }
-                Job::Analytics(id, head, r.map(Box::new).map_err(err))
+                Job::Analytics(id, head, r.map(Box::new).map_err(|e| e.to_string()))
             },
         );
     }

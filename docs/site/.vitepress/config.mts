@@ -92,6 +92,7 @@ export default defineConfig({
           { text: 'Appearance and accessibility', link: '/app/appearance' },
           { text: 'Command line', link: '/app/cli' },
           { text: 'Privacy and files', link: '/app/privacy' },
+          { text: 'Read-only mode (without Git)', link: '/app/read-only' },
           { text: 'Troubleshooting', link: '/app/troubleshooting' },
         ],
       },

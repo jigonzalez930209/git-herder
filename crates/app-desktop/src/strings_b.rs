@@ -410,6 +410,8 @@ pub static STRINGS_B: &[(&str, &str, &str)] = &[
     ("status.queue_idle", "Git queue: idle", "Cola de Git: inactiva"),
     ("status.queue_paused", "Git queue: paused ({})", "Cola de Git: en pausa ({})"),
     ("status.queue_tip", "{} commands run · max {} at once", "{} comandos ejecutados · máx. {} a la vez"),
+    ("status.read_only", "Read-only (no Git)", "Solo lectura (sin Git)"),
+    ("status.read_only_tip", "System Git was not found: views are read by the built-in reader and every change is disabled.", "No se encontró Git en el sistema: las vistas se leen con el lector integrado y todos los cambios están desactivados."),
     ("status.shallow", "shallow", "superficial"),
     ("status.signing", "Signing:", "Firma:"),
     ("status.signing_tip", "New commits are signed with your Git configuration (commit.gpgsign).", "Los commits nuevos se firman con tu configuración de Git (commit.gpgsign)."),
