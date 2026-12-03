@@ -122,7 +122,12 @@ fn resolve_git_dir(root: &Path) -> (PathBuf, PathBuf) {
     let git_dir = if dot_git.is_file() {
         std::fs::read_to_string(&dot_git)
             .ok()
-            .and_then(|s| s.lines().next().and_then(|l| l.strip_prefix("gitdir:")).map(|p| p.trim().to_owned()))
+            .and_then(|s| {
+                s.lines()
+                    .next()
+                    .and_then(|l| l.strip_prefix("gitdir:"))
+                    .map(|p| p.trim().to_owned())
+            })
             .map(|p| {
                 let rel = PathBuf::from(p);
                 if rel.is_absolute() { rel } else { root.join(rel) }

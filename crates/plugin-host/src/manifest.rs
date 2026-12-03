@@ -134,9 +134,8 @@ fn valid_id(s: &str) -> bool {
 }
 
 fn has_unsafe_chars(s: &str) -> bool {
-    s.chars().any(|c| {
-        c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    })
+    s.chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
 fn check_field(label: &str, value: &str, max: usize) -> Result<(), ManifestError> {

@@ -169,11 +169,9 @@ fn scrub(t: &str) -> String {
         return format!("{k}{sep}{}", scrub(v));
     }
     let is_jwt = t.starts_with("eyJ") && t.len() >= 30 && t.matches('.').count() == 2;
-    let known_prefix = [
-        "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "AKIA",
-    ]
-    .iter()
-    .any(|p| t.starts_with(p) && t.len() >= 16);
+    let known_prefix = ["sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "AKIA"]
+        .iter()
+        .any(|p| t.starts_with(p) && t.len() >= 16);
     if is_jwt || known_prefix {
         return "<token>".into();
     }

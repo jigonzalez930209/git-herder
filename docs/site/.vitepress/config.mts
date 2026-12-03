@@ -78,6 +78,7 @@ export default defineConfig({
           { text: 'Simulate before you act', link: '/safety/simulate' },
           { text: 'Trusted repositories', link: '/safety/trust' },
           { text: 'Authentication', link: '/safety/authentication' },
+          { text: 'Security audits', link: '/safety/audits' },
         ],
       },
       {

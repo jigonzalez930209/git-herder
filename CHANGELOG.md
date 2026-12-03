@@ -5,6 +5,15 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.0] — 2026-12-03
+
+### Security
+- **Comprehensive security & resource-leak audit** (documented in [Security audits](docs/site/safety/audits.md)):
+  - Preserved case-sensitive subsection matching in untrusted-repository config neutralization, added `gpg.ssh.defaultKeyCommand` / `uploadpack.packObjectsHook` / `submodule.*.update`, and fixed linked-worktree/bare cache invalidation.
+  - Hardened `plugin-host` and app plugin integration: enforced `write-repo` on `command/run` `ops`, bounded concurrent JSON-RPC host calls, rejected BiDi/control characters in manifests and URLs, scrubbed sensitive environment variables, bounded channels/caches, throttled `ui/open-url`, fixed spawn races and exit shutdown, and cleaned trust on repository removal/relocation.
+  - Hardened the built-in `gix` reader: rejected path traversal, intermediate symlinks, FIFOs/devices and oversized worktree files; bounded submodule and tree recursion depths; fixed a TOCTOU panic in status; capped `GixCache`.
+  - Hardened AI, Forge, diagnostics, terminal, and file opening: added secret scanning and size limits to `ExplainConflict`, rejected `curl -K` newline injection and non-HTTP(S) AI URLs, fixed pipe-buffer deadlocks in AI and Forge CLIs, killed full process groups and scrubbed URL credentials in `git-core`, improved secret redaction in diagnostics, checked symlink targets in `is_launchable` and reaped detached processes, and fixed `term-pty` bracketed-paste sanitization and `Drop` ordering.
+
 ### Added
 - **Read-only mode without Git**: when system Git is missing or too old, Git Herder no
   longer stays empty. A built-in reader shows the graph, branches, tags, stashes,

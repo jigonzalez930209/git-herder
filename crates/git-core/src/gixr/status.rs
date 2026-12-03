@@ -37,31 +37,31 @@ pub(super) struct SubState {
 
 const MAX_SUBMODULE_DEPTH: usize = 16;
 
+struct SubGuard(usize, std::collections::HashSet<std::path::PathBuf>);
+
 /// `is_submodule_modified` (and the submodule's HEAD); `None` when not populated.
 pub(super) fn submodule(dir: &Path, cancel: &CancelToken) -> Result<Option<SubState>, GitError> {
-    let mut visited = std::collections::HashSet::new();
-    submodule_at(dir, cancel, 0, &mut visited)
+    submodule_at(dir, cancel, &mut SubGuard(0, Default::default()))
 }
 
 fn submodule_at(
     dir: &Path,
     cancel: &CancelToken,
-    depth: usize,
-    visited: &mut std::collections::HashSet<std::path::PathBuf>,
+    guard: &mut SubGuard,
 ) -> Result<Option<SubState>, GitError> {
     if !dir.join(".git").exists() {
         return Ok(None);
     }
-    if depth >= MAX_SUBMODULE_DEPTH {
-        return Err(needs("nested or circular submodules"));
-    }
     let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !visited.insert(canon) {
+    if guard.0 >= MAX_SUBMODULE_DEPTH || !guard.1.insert(canon) {
         return Err(needs("nested or circular submodules"));
     }
     let sub = GixRepo::open(dir)?;
     let head = sub.local().head_id().ok().map(|id| id.detach());
-    let (st, only_untracked) = sub.collect_at(cancel, depth + 1, visited)?;
+    guard.0 += 1;
+    let res = sub.collect_at(cancel, guard);
+    guard.0 -= 1;
+    let (st, only_untracked) = res?;
     let (mut modified, mut untracked) = (false, false);
     // As `is_submodule_modified` reads the submodule's porcelain v2 lines.
     for (e, only) in st.entries.iter().zip(only_untracked) {
@@ -133,16 +133,14 @@ fn letter(p: &Pair) -> char {
 
 impl GixRepo {
     pub(super) fn status_impl(&self, cancel: &CancelToken) -> Result<RepoStatus, GitError> {
-        let mut visited = std::collections::HashSet::new();
-        Ok(self.collect_at(cancel, 0, &mut visited)?.0)
+        Ok(self.collect_at(cancel, &mut SubGuard(0, Default::default()))?.0)
     }
 
     /// The status, and per entry whether its submodule token is `S..U`.
     fn collect_at(
         &self,
         cancel: &CancelToken,
-        depth: usize,
-        visited: &mut std::collections::HashSet<std::path::PathBuf>,
+        guard: &mut SubGuard,
     ) -> Result<(RepoStatus, Vec<bool>), GitError> {
         let r = self.local();
         let Some(root) = r.workdir().map(Path::to_owned) else {
@@ -157,7 +155,7 @@ impl GixRepo {
         let index = r.index_or_empty().map_err(fail)?;
         let mut changes: BTreeMap<String, Change> = BTreeMap::new();
         let mut tokens = Vec::new();
-        self.worktree_changes(&r, &root, &index, &mut changes, cancel, depth, visited)?;
+        self.worktree_changes(&r, &root, &index, &mut changes, cancel, guard)?;
         self.index_changes(&r, &index, &mut changes)?;
         for (path, ch) in changes {
             if ch.stagemask != 0 {
@@ -232,8 +230,7 @@ impl GixRepo {
         index: &gix::index::File,
         out: &mut BTreeMap<String, Change>,
         cancel: &CancelToken,
-        depth: usize,
-        visited: &mut std::collections::HashSet<std::path::PathBuf>,
+        guard: &mut SubGuard,
     ) -> Result<(), GitError> {
         use gix::index::entry::Flags;
         let file_mode = r.config_snapshot().boolean("core.fileMode").unwrap_or(true);
@@ -259,7 +256,7 @@ impl GixRepo {
                 match meta {
                     Err(_) => Some('D'),
                     Ok(m) if !m.is_dir() => Some('T'),
-                    Ok(_) => match submodule_at(&full, cancel, depth, visited)? {
+                    Ok(_) => match submodule_at(&full, cancel, guard)? {
                         Some(s) if s.modified || s.untracked || s.head != Some(id) => {
                             let only = !s.modified && s.head == Some(id);
                             out.entry(path.clone()).or_default().only_untracked = only;
