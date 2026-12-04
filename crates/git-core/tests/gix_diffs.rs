@@ -56,14 +56,16 @@ fn diffs_equal_git_on_random_file_histories() {
     }
 }
 
-const KINDS: [&str; 12] = [
+const KINDS: &[&str] = &[
     "rename exact",
     "rename similar",
     "rename across dirs",
     "added",
     "deleted",
     "binary",
+    #[cfg(unix)]
     "mode change",
+    #[cfg(unix)]
     "symlink",
     "no final newline",
     "function context",

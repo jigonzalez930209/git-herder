@@ -36,7 +36,10 @@ const NAMES: [&str; 14] = [
     "docs/a.txt",
     "deep/er/x.py",
     "sp ace.txt",
+    #[cfg(unix)]
     "q\"uote.txt",
+    #[cfg(not(unix))]
+    "q'uote.txt",
     "ünï.txt",
     "bin.dat",
     "empty",
