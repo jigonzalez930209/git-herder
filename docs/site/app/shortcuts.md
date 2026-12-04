@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
-`Ctrl` means `Cmd` on macOS. **Help → Keyboard shortcuts** (`Ctrl+K`) shows the list
-inside the app, with where each one applies.
+`Ctrl` means `Cmd` on macOS. **Help → Keyboard shortcuts** (`Ctrl+K`) opens *Settings →
+Shortcuts* inside the app, showing where each shortcut applies.
 
 ![Keyboard shortcuts](/images/dialog-shortcuts.png)
 
@@ -30,6 +30,7 @@ inside the app, with where each one applies.
 
 | Shortcut | Action |
 |---|---|
+| `Ctrl+1`..`Ctrl+7` | Switch active view (Changes, Commit, Refs, Pull Requests, Radar, General, Tools) |
 | `Ctrl+F` | Search commits |
 | `Ctrl+Shift+H` | Jump to HEAD |
 | `↑` / `↓` | Previous / next commit (after clicking in the graph) |

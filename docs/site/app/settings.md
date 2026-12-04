@@ -1,7 +1,8 @@
 # Settings
 
-Open with `Ctrl+,` (*File → Settings*). Changes apply immediately and are saved with the
-workspace.
+Open with `Ctrl+,` (*File → Settings*). The unified Settings window has seven tabs:
+**General**, **Git**, **Terminal**, **AI**, **Plugins**, **Privacy**, and **Shortcuts**.
+Changes apply immediately and are saved with the workspace.
 
 ![Settings](/images/dialog-settings.png)
 
@@ -60,6 +61,14 @@ workspace.
 | **Shell** | (login shell) | Program for the integrated terminal, e.g. `/bin/zsh`, `pwsh`, `bash`. Empty uses your login shell. |
 | **Scrollback lines** | 10 000 | Lines kept per terminal (100–200 000). |
 
+## AI
+
+Configure optional AI commit message and conflict explanation helpers (see [AI helpers](ai.md)).
+
+## Plugins
+
+Manage installed plugins, inspect permissions, and enable or reload them (see [Plugins](../guide/plugins.md)).
+
 ## Privacy
 
 | Setting | Default | What it does |
@@ -76,7 +85,8 @@ Also here:
 ## Shortcuts
 
 Every shortcut can be changed: click a command and type a chord such as `Ctrl+Shift+P`.
-Invalid chords are shown in red. See [Keyboard shortcuts](shortcuts.md).
+Invalid chords are shown in red. Pressing `Ctrl+K` opens Settings directly on this tab.
+See [Keyboard shortcuts](shortcuts.md).
 
 ## Advanced (workspace file)
 

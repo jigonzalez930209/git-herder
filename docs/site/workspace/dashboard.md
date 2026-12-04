@@ -1,7 +1,9 @@
 # Workspace dashboard
 
-The **Workspace** tab (`Ctrl+Shift+D`, *Repository → Workspace dashboard*) shows every
-repository in one table and runs actions across all of them.
+The **Workspace** tab (`Ctrl+Shift+D`, *Repository → Workspace dashboard*) is organized into
+three tabs — **Overview** (summary, repositories table, needs attention), **Search &
+Activity** (global commit search and *My activity*), and **Workspace** (workspace
+systems cards) — and runs actions across all repositories.
 
 ![Workspace dashboard](/images/screen-dashboard.png)
 
@@ -66,7 +68,7 @@ ready for a stand-up or a weekly report:
 | **Fetch all** | `Ctrl+Shift+F` | Fetches every repository, one after another. |
 | **Pull all (fast-forward)** | — | Pulls every repository with `--ff-only`. Repositories that would need a merge are **skipped**, never merged. |
 | **Refresh all** | `F5` | Re-reads the status of every repository. |
-| **Bulk actions ▾** | — | Fetch, fetch and prune, pull (fast-forward), push, stash changes or checkout a branch in **every** repository. The same menu is on each group's right-click menu (**Actions on this group**) to act only on that group. |
+| **Bulk actions ▾** | — | Fetch, fetch and prune, pull (fast-forward), push, stash changes or checkout a branch in **every** repository. Available from the dashboard, the **Command palette** (`Ctrl+Shift+P`), and each group's right-click menu (**Actions on this group**). |
 
 Bulk actions run sequentially through the [Git queue](../app/queue.md). When they end,
 each repository has a result: **Done**, **Skipped** with the reason (nothing to push,

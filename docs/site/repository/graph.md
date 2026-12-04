@@ -33,13 +33,12 @@ color alone.
 | Hollow dot | A merge commit (more than one parent). |
 | Hollow circle at the top | **Uncommitted changes (N)**: the working tree. Click it to open the Changes view. |
 | Colored lines | Lanes. Each branch line keeps its color; curves show where branches fork and merge. |
-| Green badge with branch icon | The checked-out branch (`HEAD`). |
-| Blue badge | Another local branch. |
+| Green badge with branch icon | The checked-out branch (`HEAD`). Always shown leftmost; double-click any branch pill to check it out. |
+| Blue badge | Another local branch (leftmost alongside `HEAD`). |
 | Grey outlined badge with a cloud | A remote-tracking branch, e.g. `origin/main`. |
-| Yellow badge with a tag icon | A tag. |
+| Icon-only badges (tag, stash, PR/CI, radar, plugins) | Compact icon pills showing full details (tag/release name, stash, PR/CI, etc.) in a hover tooltip. |
 | Red `HEAD` badge | Detached `HEAD` (no branch checked out). |
-| `stash` badge | A stash entry. |
-| Columns | Summary, short hash, author, relative date. |
+| Columns | Summary, short hash, author, relative date (auto-hides below 620 px unless pinned). |
 
 Each commit's text starts **right after its own branch lines**: where many branches run
 side by side the text moves right, where there are fewer it moves back left. Prefer one
@@ -75,9 +74,9 @@ The vertical scroll bar shows where things are in the whole history: **green** =
 `HEAD`, **amber** = tags, **yellow** = search matches, **blue** = the selected commit.
 Click a marker to jump to it.
 
-When a commit carries more branches and tags than fit next to its message, the extra
-badges **wrap onto additional lines** and the row grows taller; the pane never gets
-wider.
+When a commit carries more branches and tags than fit next to its message, in relaxed
+mode badges are clipped cleanly so they never overlap columns, while in **Compact** mode
+they wrap up to 5 lines within 100 px with a vertical scroll bar when needed.
 
 ![Many refs on one commit at the minimum window size](/images/size-minimum-refs.png)
 
@@ -87,7 +86,7 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 
 | Action | How |
 |---|---|
-| Select a commit | Click it. Its details unfold **under the row** (hash, parents, author, branches, message and changed files; click a file to preview its changes there and open its full diff in the Commit view) and the Commit view shows the same commit. |
+| Select a commit | Click it. Its details unfold **under the row** (hash, parents, author, branches, message and changed files; click a file to open its full diff in the right-hand Commit view) and the Commit view shows the same commit. |
 | Fold the details | Click the commit again, press `Esc` or click **×**. `Enter` folds / unfolds. Turn it off in *Filters → Open details under the commit*. |
 | Move the selection | `↑` / `↓` after clicking in the graph. |
 | Jump to the checked-out commit | `Ctrl+Shift+H` or the **⌖** button in the toolbar. |
@@ -98,16 +97,15 @@ Hover a commit to see its full hash, author with e-mail, and exact date.
 
 | Control | What it does |
 |---|---|
-| **Search** (`Ctrl+F`) | Highlights commits whose message, hash or author contain the text; the others are dimmed. |
-| **Filters** | Opens the filter panel (below). |
-| **Compact** | Only the graph and the message: hides the hash, author and date columns. |
-| **Collapse merged** | Only `HEAD` and the branches not merged into it yet; merged branches fold into their merge commit. |
-| **Go to…** | Type a tag, branch, hash prefix or date (`YYYY-MM-DD`) and press `Enter`: the commit is selected and scrolled into view (within the loaded history). |
+| **Search** (`Ctrl+F`) | Highlights commits whose message, hash or author contain the text, or jumps to a tag, branch, hash prefix or date (`YYYY-MM-DD`) on `Enter`. |
+| **Filters** | Opens the filter panel (below) and shows an active-filter count badge. |
+| **Compact** (icon toggle) | Only the graph and the message: hides the hash, author and date columns. |
+| **Collapse merged** (icon toggle) | Only `HEAD` and the branches not merged into it yet; merged branches fold into their merge commit. |
 | **Focus: *branch* ×** | Shown while a branch is focused; click to see every branch again. |
 | **Branch filter** | *All branches*, or only the history reachable from one branch. |
 | **⌖ Jump to HEAD** | Scrolls to and selects `HEAD`. |
 | **⟳ Refresh** | Re-reads status, refs and history. |
-| **Fetch / Pull / Push** | Sync with the remotes, with count badges. See [Fetch, pull and push](sync.md). |
+| **Fetch / Fetch all & update / Pull / Push / ⋯** | Sync with the remotes, with count badges and overflow actions. See [Fetch, pull and push](sync.md). |
 
 ### Filters
 

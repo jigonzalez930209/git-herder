@@ -2,11 +2,12 @@
 
 ## The sync buttons
 
-The graph toolbar has three icon buttons next to **Refresh**:
+The graph toolbar has four sync buttons next to **Refresh**, plus a **⋯** (*More actions*) overflow menu:
 
 | Button | What it does | Equivalent Git |
 |---|---|---|
 | ☁↓ **Fetch** | Downloads new commits and branches from every remote, and prunes deleted remote branches. Does not change your files. | `git fetch --all --prune` |
+| ⟳ **Fetch all & update all branches** | Fetches all remotes and fast-forwards every local branch that tracks an upstream (asks for confirmation first). | `git fetch --all --prune` + fast-forward local branches |
 | ⤓ **Pull** | Brings the upstream's new commits into the current branch, using your pull strategy. | `git pull` (see strategies) |
 | ⤒ **Push** | Uploads the current branch's commits. If the branch has no upstream yet, the icon becomes a cloud and the button **publishes** the branch. | `git push` / `git push --set-upstream origin <branch>` |
 
@@ -43,13 +44,13 @@ fetches automatically (below).
 | **Merge** | Creates a merge commit when the branches diverged. | `git pull --no-rebase` |
 | **Rebase** | Replays your local commits on top of the upstream. | `git pull --rebase` |
 
-Set the default in **Settings → Remotes → Default pull strategy**. For a one-off pull
-with another strategy use the **…** menu in the Changes view (**Pull (Fast-forward
+Set the default in **Settings → Git → Default pull strategy**. For a one-off pull
+with another strategy use the **⋯** menu on the graph sync toolbar (**Pull (Fast-forward
 only)**, **Pull (Merge)**, **Pull (Rebase)**).
 
 ## More push options
 
-In the **…** (*More actions*) menu of the Changes view:
+In the **⋯** (*More actions*) menu on the graph sync toolbar:
 
 | Item | What it does | Equivalent Git |
 |---|---|---|
