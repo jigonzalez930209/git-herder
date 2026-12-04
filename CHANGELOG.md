@@ -5,6 +5,15 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.2] — 2026-12-04
+
+### Fixed
+- **Windows build**: a Unix-only import no longer breaks compilation with `-D warnings`.
+- **Windows tests**: the diff equivalence test no longer demands quoted paths (impossible
+  there), and the shell-quoting test expects `cmd.exe` double quotes.
+- **Release (Linux)**: the packaging job frees runner disk space and builds tests without
+  debug info, so the runner no longer dies during the test step.
+
 ## [1.5.0-rc.1] — 2026-12-04
 
 ### Security
