@@ -128,7 +128,18 @@ jobs:
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_TEST_DEBUG: "0"
-        run: cargo test --workspace -- --test-threads=1
+        run: |
+          # DIAG: memory/disk watchdog that stops the tests before the runner starves.
+          git --version; nproc; free -m; df -h /
+          cargo test --workspace --no-run 2>&1 | tail -3
+          df -h /; free -m
+          ( while sleep 30; do
+              echo "::group::watch $(date +%T)"; free -m | sed -n 2,3p; df -h / | tail -1
+              ps -eo pid,rss,etime,args --sort=-rss | head -6 | cut -c1-200; echo "::endgroup::"
+              avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+              if [ "$avail" -lt 1200 ]; then echo "::error::LOW MEMORY ${avail}MB"; ps -eo pid,rss,args --sort=-rss | head -15 | cut -c1-250; pkill -9 -f 'target/debug/deps/' ; fi
+            done ) &
+          timeout --signal=KILL 45m cargo test --workspace --no-fail-fast -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
       - name: Package
@@ -215,6 +226,7 @@ jobs:
         run: gh release upload "$TAG" dist/* --clobber
 
   windows:
+    if: false  # DIAG: Linux only
     needs: release
     name: Windows (.exe, .msi)
     runs-on: windows-latest
@@ -359,6 +371,7 @@ jobs:
         run: gh release upload "$TAG" dist/* --clobber
 
   macos:
+    if: false  # DIAG: Linux only
     needs: release
     name: macOS (.dmg, .tar.gz, universal)
     runs-on: macos-latest
