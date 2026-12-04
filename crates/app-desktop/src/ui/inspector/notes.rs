@@ -132,76 +132,73 @@ fn entry_row(ui: &mut Ui, e: &RangeDiffEntry, i: usize, id: ProjectId) {
 
 /// Range diff: two versions of a series of commits, side by side.
 pub(crate) fn range_diff_section(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
-    egui::CollapsingHeader::new(RichText::new(t("rangediff.title")).strong())
-        .id_salt(("range-diff", id))
+    ui.label(RichText::new(t("rangediff.title")).strong());
+    ui.label(crate::ui::muted(ui, t("rangediff.hint")));
+    let (old, new) = &mut v.range_inputs;
+    egui::Grid::new(("range-inputs", id))
+        .num_columns(2)
         .show(ui, |ui| {
-            ui.label(crate::ui::muted(ui, t("rangediff.hint")));
-            let (old, new) = &mut v.range_inputs;
-            egui::Grid::new(("range-inputs", id))
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label(t("rangediff.old"));
-                    let r = ui.add(egui::TextEdit::singleline(old).hint_text("main..topic@{1}"));
-                    crate::ui::style::a11y_name(ui.ctx(), r.id, t("rangediff.old"));
-                    ui.end_row();
-                    ui.label(t("rangediff.new"));
-                    let r = ui.add(egui::TextEdit::singleline(new).hint_text("main..topic"));
-                    crate::ui::style::a11y_name(ui.ctx(), r.id, t("rangediff.new"));
-                    ui.end_row();
-                });
-            ui.horizontal(|ui| {
-                let ranges: Vec<String> = [old.trim(), new.trim()]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-                if ui
-                    .add_enabled(!ranges.is_empty(), egui::Button::new(t("rangediff.compare")))
-                    .clicked()
-                {
-                    cmds.push(Cmd::LoadRangeDiff(id, ranges));
-                }
-                if ui
-                    .button(t("rangediff.upstream"))
-                    .on_hover_text(t("rangediff.upstream_hint"))
-                    .clicked()
-                {
-                    *old = "@{u}...HEAD".to_owned();
-                    new.clear();
-                    cmds.push(Cmd::LoadRangeDiff(id, vec!["@{u}...HEAD".to_owned()]));
-                }
-                if v.range_diff_loading {
-                    ui.spinner();
-                }
-            });
-            match &v.range_diff {
-                None => {}
-                Some(Err(e)) => {
-                    ui.colored_label(ui.visuals().error_fg_color, e);
-                }
-                Some(Ok(entries)) if entries.is_empty() => {
-                    ui.label(crate::ui::muted(ui, t("rangediff.empty")));
-                }
-                Some(Ok(entries)) => {
-                    let n = |k| entries.iter().filter(|e| e.kind == k).count();
-                    ui.label(tf(
-                        "rangediff.summary",
-                        &[
-                            &n(RangeDiffKind::Same),
-                            &n(RangeDiffKind::Changed),
-                            &n(RangeDiffKind::Added),
-                            &n(RangeDiffKind::Removed),
-                        ],
-                    ));
-                    egui::ScrollArea::vertical()
-                        .id_salt(("range-diff-list", id))
-                        .max_height(360.0)
-                        .show(ui, |ui| {
-                            for (i, e) in entries.iter().enumerate() {
-                                entry_row(ui, e, i, id);
-                            }
-                        });
-                }
-            }
+            ui.label(t("rangediff.old"));
+            let r = ui.add(egui::TextEdit::singleline(old).hint_text("main..topic@{1}"));
+            crate::ui::style::a11y_name(ui.ctx(), r.id, t("rangediff.old"));
+            ui.end_row();
+            ui.label(t("rangediff.new"));
+            let r = ui.add(egui::TextEdit::singleline(new).hint_text("main..topic"));
+            crate::ui::style::a11y_name(ui.ctx(), r.id, t("rangediff.new"));
+            ui.end_row();
         });
+    ui.horizontal(|ui| {
+        let ranges: Vec<String> = [old.trim(), new.trim()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if ui
+            .add_enabled(!ranges.is_empty(), egui::Button::new(t("rangediff.compare")))
+            .clicked()
+        {
+            cmds.push(Cmd::LoadRangeDiff(id, ranges));
+        }
+        if ui
+            .button(t("rangediff.upstream"))
+            .on_hover_text(t("rangediff.upstream_hint"))
+            .clicked()
+        {
+            *old = "@{u}...HEAD".to_owned();
+            new.clear();
+            cmds.push(Cmd::LoadRangeDiff(id, vec!["@{u}...HEAD".to_owned()]));
+        }
+        if v.range_diff_loading {
+            ui.spinner();
+        }
+    });
+    match &v.range_diff {
+        None => {}
+        Some(Err(e)) => {
+            ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+        Some(Ok(entries)) if entries.is_empty() => {
+            ui.label(crate::ui::muted(ui, t("rangediff.empty")));
+        }
+        Some(Ok(entries)) => {
+            let n = |k| entries.iter().filter(|e| e.kind == k).count();
+            ui.label(tf(
+                "rangediff.summary",
+                &[
+                    &n(RangeDiffKind::Same),
+                    &n(RangeDiffKind::Changed),
+                    &n(RangeDiffKind::Added),
+                    &n(RangeDiffKind::Removed),
+                ],
+            ));
+            egui::ScrollArea::vertical()
+                .id_salt(("range-diff-list", id))
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    for (i, e) in entries.iter().enumerate() {
+                        entry_row(ui, e, i, id);
+                    }
+                });
+        }
+    }
 }

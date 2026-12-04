@@ -100,7 +100,6 @@ fn reset(h: &mut Harness<'_, App>) {
     s.palette.open = false;
     s.quick_open = false;
     s.settings_open = false;
-    s.shortcuts_open = false;
     s.about_open = false;
     s.prompt = None;
     s.clone = None;

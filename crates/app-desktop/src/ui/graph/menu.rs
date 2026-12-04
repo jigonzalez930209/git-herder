@@ -74,6 +74,24 @@ pub(crate) fn context_menu(
                 "graph.rebase_current_onto",
                 Cmd::Git(id, GitOp::Rebase { onto: (*b).into() }),
             );
+            ui.menu_button(t("sim.menu"), |ui| {
+                item(
+                    ui,
+                    "graph.merge_into_current",
+                    Cmd::Simulate(
+                        id,
+                        GitOp::Merge {
+                            rev: (*b).into(),
+                            mode: MergeMode::Default,
+                        },
+                    ),
+                );
+                item(
+                    ui,
+                    "graph.rebase_current_onto",
+                    Cmd::Simulate(id, GitOp::Rebase { onto: (*b).into() }),
+                );
+            });
             item(
                 ui,
                 "graph.rename_branch",
@@ -202,6 +220,35 @@ pub(crate) fn context_menu(
                 ),
             );
         }
+    });
+    ui.menu_button(t("sim.menu"), |ui| {
+        item(
+            ui,
+            "graph.merge_commit",
+            Cmd::Simulate(
+                id,
+                GitOp::Merge {
+                    rev: oid.clone(),
+                    mode: MergeMode::NoFastForward,
+                },
+            ),
+        );
+        item(
+            ui,
+            "graph.rebase_onto",
+            Cmd::Simulate(id, GitOp::Rebase { onto: oid.clone() }),
+        );
+        item(
+            ui,
+            "graph.reset_hard",
+            Cmd::Simulate(
+                id,
+                GitOp::Reset {
+                    rev: oid.clone(),
+                    mode: ResetMode::Hard,
+                },
+            ),
+        );
     });
     ui.separator();
     if v.compare.as_deref() == Some(oid.as_str()) {

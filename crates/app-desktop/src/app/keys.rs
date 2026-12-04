@@ -25,6 +25,13 @@ pub fn command_by_id(id: &str) -> Option<Cmd> {
         "jump-head" => Cmd::JumpToHead,
         "search" => Cmd::FocusSearch,
         "high-contrast" => Cmd::ToggleHighContrast,
+        "view-1" => Cmd::ActiveView(crate::state::InspectorTab::Changes),
+        "view-2" => Cmd::ActiveView(crate::state::InspectorTab::Commit),
+        "view-3" => Cmd::ActiveView(crate::state::InspectorTab::Branches),
+        "view-4" => Cmd::ActiveView(crate::state::InspectorTab::PullRequests),
+        "view-5" => Cmd::ActiveView(crate::state::InspectorTab::Radar),
+        "view-6" => Cmd::ActiveView(crate::state::InspectorTab::General),
+        "view-7" => Cmd::ActiveView(crate::state::InspectorTab::Tools),
         "quit" => Cmd::Quit,
         _ => return None,
     })
@@ -52,6 +59,13 @@ pub const DEFAULT_SHORTCUTS: &[(&str, &str)] = &[
     ("jump-head", "Ctrl+Shift+H"),
     ("search", "Ctrl+F"),
     ("high-contrast", "Ctrl+Shift+C"),
+    ("view-1", "Ctrl+1"),
+    ("view-2", "Ctrl+2"),
+    ("view-3", "Ctrl+3"),
+    ("view-4", "Ctrl+4"),
+    ("view-5", "Ctrl+5"),
+    ("view-6", "Ctrl+6"),
+    ("view-7", "Ctrl+7"),
     ("quit", "Ctrl+Q"),
 ];
 
@@ -89,7 +103,8 @@ pub struct KeyContext {
 /// The `when` clause of each command id.
 pub fn when_for(id: &str) -> When {
     match id {
-        "jump-head" | "search" | "close-tab" => When::RepoTab,
+        "jump-head" | "search" | "close-tab" | "view-1" | "view-2" | "view-3" | "view-4" | "view-5"
+        | "view-6" | "view-7" => When::RepoTab,
         "refresh-all" => When::NotTyping,
         _ => When::Always,
     }

@@ -6,8 +6,8 @@ use crate::i18n::t;
 
 pub const ACTIVITY_W: f32 = 44.0;
 
-/// Icon-only view switcher (General, Changes … Tools). Hover shows the name and a short
-/// explanation; the selected view gets an accent bar on its inner edge.
+/// Icon-only view switcher grouped into Primary (Changes, Commit, Refs, PRs, Radar) and
+/// Secondary (Overview, Tools) clusters. Hover shows the name and a short explanation.
 pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store::ProjectId) {
     use crate::state::InspectorTab;
     let v = app.view(id);
@@ -16,21 +16,34 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
         .as_ref()
         .filter(|s| s.is_dirty())
         .map(|s| s.entries.len());
+    let prs = v.forge.as_ref().map(|f| f.prs.len()).filter(|&n| n > 0);
+    let radar = v
+        .radar
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .map(|r| r.hits.len())
+        .filter(|&n| n > 0);
     let accent = ui.visuals().selection.stroke.color;
-    // 40 pt per icon, less when the window is short: every view stays reachable.
-    let step = ((rect.height() - 8.0) / InspectorTab::ALL.len() as f32).clamp(24.0, 40.0);
+    let err_color = ui.visuals().error_fg_color;
+    let total = InspectorTab::PRIMARY.len() + InspectorTab::SECONDARY.len();
+    let div_h = 8.0;
+    let step = ((rect.height() - 8.0 - div_h) / total as f32).clamp(24.0, 40.0);
     let mut y = rect.top() + 4.0;
-    for tab in InspectorTab::ALL {
+    let mut draw_tab = |tab: InspectorTab, y: f32| {
         let r = egui::Rect::from_min_size(egui::pos2(rect.left(), y), egui::vec2(ACTIVITY_W, step));
-        y += step;
+        let (title_key, hint_key) = if tab == InspectorTab::Branches {
+            ("tab.refs", "tab.hint.refs")
+        } else {
+            (tab.key(), tab.hint_key())
+        };
         crate::ui::probe::record(ui.ctx(), "activity", tab.key(), r);
         let resp = ui.interact(
             r,
             ui.scope_id().with(("activity", tab.key())),
             egui::Sense::click(),
         );
-        let selected = v.tab == tab;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, t(tab.key())));
+        let selected = v.tab.group() == tab;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, t(title_key)));
         if resp.hovered() && !selected {
             ui.painter()
                 .rect_filled(r.shrink(3.0), 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
@@ -48,24 +61,43 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
             ui.visuals().weak_text_color()
         };
         crate::ui::style::paint_icon(ui, tab.icon(), r.center(), (step / 2.0).min(20.0), color);
-        if tab == InspectorTab::Changes
-            && let Some(n) = changes
-        {
+        let badge = match tab {
+            InspectorTab::Changes => changes.map(|n| (n, accent)),
+            InspectorTab::PullRequests => prs.map(|n| (n, accent)),
+            InspectorTab::Radar => radar.map(|n| (n, err_color)),
+            _ => None,
+        };
+        if let Some((n, fill)) = badge {
             let label = if n > 99 { "99+".to_owned() } else { n.to_string() };
             let font = egui::FontId::proportional(9.0);
             let galley = ui.painter().layout_no_wrap(label, font, egui::Color32::WHITE);
             let size = egui::vec2((galley.size().x + 6.0).max(14.0), 14.0);
-            let badge = egui::Rect::from_min_size(egui::pos2(r.center().x + 2.0, r.top() + 5.0), size);
-            ui.painter().rect_filled(badge, 7.0, accent);
+            let b = egui::Rect::from_min_size(egui::pos2(r.center().x + 2.0, r.top() + 5.0), size);
+            ui.painter().rect_filled(b, 7.0, fill);
             ui.painter()
-                .galley(badge.center() - galley.size() / 2.0, galley, egui::Color32::WHITE);
+                .galley(b.center() - galley.size() / 2.0, galley, egui::Color32::WHITE);
         }
         let resp = resp.on_hover_ui(|ui| {
-            ui.label(RichText::new(t(tab.key())).strong());
-            ui.label(t(tab.hint_key()));
+            ui.label(RichText::new(t(title_key)).strong());
+            ui.label(t(hint_key));
         });
-        if resp.clicked() {
+        if resp.clicked() && v.tab.group() != tab {
             v.tab = tab;
+            v.tab_chosen = true;
         }
+    };
+    for tab in InspectorTab::PRIMARY {
+        draw_tab(tab, y);
+        y += step;
+    }
+    ui.painter().hline(
+        rect.left() + 10.0..=rect.right() - 10.0,
+        y + div_h / 2.0,
+        ui.visuals().widgets.noninteractive.bg_stroke,
+    );
+    y += div_h;
+    for tab in InspectorTab::SECONDARY {
+        draw_tab(tab, y);
+        y += step;
     }
 }

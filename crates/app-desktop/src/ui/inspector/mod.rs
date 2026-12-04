@@ -42,15 +42,15 @@ pub use tools::*;
 
 use crisol::egui::{self, Color32, RichText, Sense, Ui, text::LayoutJob};
 use git_core::diff::{FileDiff, LineKind};
-use git_core::repo::{SequencerAction, SignatureStatus};
-use git_core::{BisectMark, FileEntry, PullStrategy, RebaseAction};
+use git_core::repo::SignatureStatus;
+use git_core::{BisectMark, FileEntry, RebaseAction};
 use repo_store::ProjectId;
 
 use crate::app::{App, Cmd};
 use crate::engine::DiffKey;
 use crate::i18n::{t, tf};
 use crate::ops::GitOp;
-use crate::state::{InspectorTab, RepoView, WORKTREE_ROW};
+use crate::state::{InspectorTab, RepoView, ToolsSubTab, WORKTREE_ROW};
 
 pub(crate) const ADD: Color32 = Color32::from_rgb(60, 170, 90);
 pub(crate) const DEL: Color32 = Color32::from_rgb(220, 80, 70);
@@ -67,6 +67,45 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         return super::conflict::show(app, ui, id);
     }
     let v = app.view(id);
+    if v.tab.group() == InspectorTab::Branches {
+        ui.horizontal_wrapped(|ui| {
+            for sub in [
+                InspectorTab::Branches,
+                InspectorTab::Tags,
+                InspectorTab::Stashes,
+                InspectorTab::Remotes,
+            ] {
+                if ui.selectable_label(v.tab == sub, t(sub.key())).clicked() {
+                    v.tab = sub;
+                    v.tab_chosen = true;
+                }
+            }
+        });
+        ui.separator();
+    } else if v.tab.group() == InspectorTab::Tools {
+        ui.horizontal_wrapped(|ui| {
+            for (sub, label) in [
+                (ToolsSubTab::Reflog, t("reflog.title")),
+                (ToolsSubTab::RebaseBisect, t("tools.rebase_bisect")),
+                (ToolsSubTab::RangeDiff, t("rangediff.title")),
+                (ToolsSubTab::Hooks, t("hooks.title")),
+            ] {
+                let on = v.tab == InspectorTab::Tools && v.tools_sub == sub;
+                if ui.selectable_label(on, label).clicked() {
+                    v.tab = InspectorTab::Tools;
+                    v.tools_sub = sub;
+                    v.tab_chosen = true;
+                }
+            }
+            for tab in [InspectorTab::Worktrees, InspectorTab::File] {
+                if ui.selectable_label(v.tab == tab, t(tab.key())).clicked() {
+                    v.tab = tab;
+                    v.tab_chosen = true;
+                }
+            }
+        });
+        ui.separator();
+    }
     match v.tab {
         InspectorTab::General => {}
         InspectorTab::Changes => changes_tab(app, ui, id, &mut cmds),
@@ -77,12 +116,15 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         InspectorTab::Remotes => remotes_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::Worktrees => worktrees_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::File => file_tab(ui, app.view(id), id, &mut cmds),
-        InspectorTab::Tools => {
-            let trusted = app.store.project(id).is_some_and(|p| p.overrides.trusted);
-            hooks_section(ui, app.view(id), id, trusted, &mut cmds);
-            ui.separator();
-            tools_tab(ui, app.view(id), id, &mut cmds)
-        }
+        InspectorTab::Tools => match v.tools_sub {
+            ToolsSubTab::Reflog => reflog_section(ui, app.view(id), id, &mut cmds),
+            ToolsSubTab::RebaseBisect => tools_tab(ui, app.view(id), id, &mut cmds),
+            ToolsSubTab::RangeDiff => range_diff_section(ui, app.view(id), id, &mut cmds),
+            ToolsSubTab::Hooks => {
+                let trusted = app.store.project(id).is_some_and(|p| p.overrides.trusted);
+                hooks_section(ui, app.view(id), id, trusted, &mut cmds);
+            }
+        },
         InspectorTab::Radar => radar_tab(ui, app.view(id), id, &mut cmds),
         InspectorTab::PullRequests => {
             let ai = app.store.data.settings.ai.enabled;

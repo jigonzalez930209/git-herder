@@ -34,7 +34,7 @@ impl App {
         }
         // File watcher -> coalesced refreshes.
         for (id, change) in self.watcher.poll() {
-            let active = self.active() == Some(id);
+            let active = self.active() == Some(id) || self.detached.contains(&id);
             let prio = if active { Priority::P1 } else { Priority::P2 };
             self.refresh(id, prio, change == Change::Git);
             if change == Change::Git && active {
@@ -109,10 +109,15 @@ impl App {
             }
         }
         // Keep repainting while work is in flight so results appear promptly.
-        if !self.engine.sched.is_idle() || self.watcher.has_pending() || self.console.is_active() {
-            ctx.request_repaint_after(Duration::from_millis(50));
+        let delay = if !self.engine.sched.is_idle() || self.watcher.has_pending() || self.console.is_active()
+        {
+            Duration::from_millis(50)
         } else {
-            ctx.request_repaint_after(Duration::from_millis(500));
+            Duration::from_millis(500)
+        };
+        ctx.request_repaint_after(delay);
+        for &id in &self.detached {
+            ctx.request_repaint_after_for(delay, crate::ui::detached::viewport_id(id));
         }
     }
 

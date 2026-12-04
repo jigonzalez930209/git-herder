@@ -49,7 +49,7 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
                             cmds.push(Cmd::Git(id, op));
                         }
                         if r.clicked() {
-                            cmds.push(Cmd::SelectCommit(id, b.oid.clone()));
+                            v.selected = Some(b.oid.clone());
                             v.scroll_to_row = v.layout.row_of(&b.oid);
                         }
                         if b.ahead > 0 {
@@ -160,6 +160,24 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
                                 "graph.rebase_current_onto",
                                 Cmd::Git(id, GitOp::Rebase { onto: b.name.clone() }),
                             );
+                            ui.menu_button(t("sim.menu"), |ui| {
+                                it(
+                                    ui,
+                                    "graph.merge_into_current",
+                                    Cmd::Simulate(
+                                        id,
+                                        GitOp::Merge {
+                                            rev: b.name.clone(),
+                                            mode: git_core::MergeMode::Default,
+                                        },
+                                    ),
+                                );
+                                it(
+                                    ui,
+                                    "graph.rebase_current_onto",
+                                    Cmd::Simulate(id, GitOp::Rebase { onto: b.name.clone() }),
+                                );
+                            });
                             it(
                                 ui,
                                 "graph.new_branch",

@@ -130,6 +130,36 @@ pub fn icon_button_at(ui: &mut Ui, icon: &str, tooltip: &str) -> (bool, Rect) {
     (resp.on_hover_text(tooltip).clicked(), rect)
 }
 
+/// Square icon-only toggle button with a short accessible `label` and hover `tooltip`.
+pub fn icon_toggle_button(ui: &mut Ui, icon: &str, selected: bool, label: &str, tooltip: &str) -> bool {
+    const SIZE: f32 = 21.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SIZE), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+    if selected {
+        ui.painter()
+            .rect_filled(rect, 4.0, ui.visuals().selection.bg_fill);
+        ui.painter()
+            .rect_stroke(rect, 4.0, ui.visuals().selection.stroke, egui::StrokeKind::Inside);
+    } else if resp.is_pointer_button_down_on() || resp.hovered() {
+        let w = &ui.visuals().widgets;
+        let fill = if resp.is_pointer_button_down_on() {
+            w.active.weak_bg_fill
+        } else {
+            w.hovered.weak_bg_fill
+        };
+        ui.painter().rect_filled(rect, 4.0, fill);
+    }
+    let color = if selected {
+        ui.visuals().selection.stroke.color
+    } else {
+        ui.visuals().text_color()
+    };
+    with_icons(&ui.ctx().clone(), |icons| {
+        icons.paint(ui, icon, rect.center(), SIZE - 5.0, color)
+    });
+    resp.on_hover_text(tooltip).clicked()
+}
+
 /// Button with a leading icon and a text label.
 pub fn icon_text_button(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let color = ui.visuals().text_color();
@@ -182,12 +212,19 @@ pub enum BadgeKind {
 
 /// The one badge of the app: fixed height, icon + text, never colour-only.
 fn badge_size(icon: bool, text_w: f32) -> f32 {
-    let icon_w = if icon { ICON_SMALL + BADGE_ICON_GAP } else { 0.0 };
+    let icon_w = if icon {
+        ICON_SMALL + if text_w > 0.0 { BADGE_ICON_GAP } else { 0.0 }
+    } else {
+        0.0
+    };
     (BADGE_PAD_X * 2.0 + icon_w + text_w).round()
 }
 
 /// Width [`badge`] takes for `text` (to lay badges out before drawing them).
 pub fn badge_width(ui: &Ui, icon: bool, text: &str) -> f32 {
+    if text.is_empty() {
+        return badge_size(icon, 0.0);
+    }
     let font = FontId::proportional(11.0);
     let w = ui
         .painter()
@@ -197,7 +234,24 @@ pub fn badge_width(ui: &Ui, icon: bool, text: &str) -> f32 {
     badge_size(icon, w)
 }
 
+/// Width [`badge_clamped`] takes, capped at `max_w`.
+pub fn badge_width_clamped(ui: &Ui, icon: bool, text: &str, max_w: f32) -> f32 {
+    badge_width(ui, icon, text).min(max_w)
+}
+
 pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: BadgeKind) -> Response {
+    badge_clamped(ui, icon, text, text, f32::INFINITY, color, kind)
+}
+
+pub fn badge_clamped(
+    ui: &mut Ui,
+    icon: Option<&str>,
+    text: &str,
+    tip: &str,
+    max_w: f32,
+    color: Color32,
+    kind: BadgeKind,
+) -> Response {
     let font = FontId::proportional(11.0);
     let (fg, bg, stroke) = match kind {
         BadgeKind::Solid => (on(color), color, Stroke::NONE),
@@ -208,10 +262,28 @@ pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: 
         ),
         BadgeKind::Outline => (color, Color32::TRANSPARENT, Stroke::new(1.0, color)),
     };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let size = Vec2::new(badge_size(icon.is_some(), galley.size().x), BADGE_H);
+    let (size, galley, truncated) = if text.is_empty() {
+        (Vec2::new(badge_size(icon.is_some(), 0.0), BADGE_H), None, true)
+    } else {
+        let full = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), fg);
+        let full_w = badge_size(icon.is_some(), full.size().x);
+        if full_w <= max_w {
+            (Vec2::new(full_w, BADGE_H), Some(full), false)
+        } else {
+            let overhead = badge_size(icon.is_some(), 1.0) - 1.0;
+            let mut job =
+                egui::text::LayoutJob::single_section(text.to_owned(), egui::TextFormat::simple(font, fg));
+            job.wrap = egui::text::TextWrapping::truncate_at_width((max_w - overhead).max(8.0));
+            let g = ui.painter().layout_job(job);
+            (
+                Vec2::new(badge_size(icon.is_some(), g.size().x).min(max_w), BADGE_H),
+                Some(g),
+                true,
+            )
+        }
+    };
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tip));
     let rect = Rect::from_min_size(rect.min.round(), rect.size());
     ui.painter()
         .rect(rect, BADGE_RADIUS, bg, stroke, egui::StrokeKind::Inside);
@@ -228,9 +300,15 @@ pub fn badge(ui: &mut Ui, icon: Option<&str>, text: &str, color: Color32, kind: 
         });
         x += ICON_SMALL + BADGE_ICON_GAP;
     }
-    let y = (rect.center().y - galley.size().y / 2.0).round();
-    ui.painter().galley(egui::pos2(x, y), galley, fg);
-    resp
+    if let Some(galley) = galley {
+        let y = (rect.center().y - galley.size().y / 2.0).round();
+        ui.painter().galley(egui::pos2(x, y), galley, fg);
+    }
+    if truncated || tip != text {
+        resp.on_hover_text(tip)
+    } else {
+        resp
+    }
 }
 
 /// A fixed-width right-aligned text cell (tables, graph columns).

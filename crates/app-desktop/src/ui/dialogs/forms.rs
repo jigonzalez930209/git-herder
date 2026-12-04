@@ -27,16 +27,57 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
         _ => None,
     };
     if let Some(label2) = second {
-        egui::Area::new(egui::Id::unique("prompt-second"))
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 110.0))
-            .order(egui::Order::Foreground)
+        let mut open = true;
+        let mut submit = false;
+        let mut cancel = false;
+        let focus_id = egui::Id::unique(("prompt-multi-focus", title));
+        let first_frame = ctx.data(|d| !d.get_temp::<bool>(focus_id).unwrap_or(false));
+        egui::Window::new(title)
+            .id(egui::Id::unique("prompt-multi"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .open(&mut open)
             .show(ctx, |ui| {
-                crisol::popover_frame(ui).show(ui, |ui| {
-                    ui.label(label2);
-                    let r = crisol::text_field(ui, &mut p.second, "", 320.0);
-                    crate::ui::style::a11y_name(ui.ctx(), r.id, label2);
+                egui::Grid::new("prompt-multi-grid")
+                    .num_columns(2)
+                    .spacing([8.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label(label);
+                        let r1 = crisol::text_field(ui, &mut p.value, "", 320.0);
+                        crate::ui::style::a11y_name(ui.ctx(), r1.id, label);
+                        if first_frame {
+                            r1.request_focus();
+                            ctx.data_mut(|d| d.insert_temp(focus_id, true));
+                        }
+                        ui.end_row();
+                        ui.label(label2);
+                        let r2 = crisol::text_field(ui, &mut p.second, "", 320.0);
+                        crate::ui::style::a11y_name(ui.ctx(), r2.id, label2);
+                        ui.end_row();
+                    });
+                if let Some(err) = &p.error {
+                    ui.colored_label(ui.visuals().error_fg_color, err);
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if crisol::primary_button(ui, t("common.ok"), false).clicked()
+                        || ctx.input(|i| i.key_pressed(Key::Enter))
+                    {
+                        submit = true;
+                    }
+                    if ui.button(t("common.cancel")).clicked() || ctx.input(|i| i.key_pressed(Key::Escape)) {
+                        cancel = true;
+                    }
                 });
             });
+        if submit {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SUBMIT_ID), true));
+        } else if cancel || !open {
+            ctx.data_mut(|d| d.remove_temp::<bool>(focus_id));
+            app.prompt = None;
+        }
+        return;
     }
     let error = p.error.clone();
     let mut np = NamePrompt {

@@ -137,7 +137,8 @@ fn hooks_are_managed_only_in_trusted_repositories() {
     let (mut h, id) = open(&r);
     send(&mut h, Cmd::ShowView(id, git_herder::state::InspectorTab::Tools));
     h.run_steps(2);
-    h.get_by_label("Hooks").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Hooks")
+        .click();
     h.run_steps(2);
     // Untrusted: explained, nothing listed or run.
     h.get_by_label_contains("never runs the hooks of an untrusted repository");

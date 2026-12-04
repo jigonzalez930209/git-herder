@@ -10,6 +10,8 @@ pub enum Cmd {
     OpenPalette,
     QuickOpen,
     OpenSettings,
+    OpenSettingsTab(usize),
+    OpenBottomTab(crate::app::BottomTab),
     ShowShortcuts,
     About,
     AddRepository,
@@ -123,6 +125,8 @@ pub enum Cmd {
     BulkConfirm(bool),
     /// Show one view of a repository's activity bar (Changes, Branches, Stashes…).
     ShowView(ProjectId, InspectorTab),
+    /// Switch the active repository tab's inspector view (used by `Ctrl+1..7`).
+    ActiveView(InspectorTab),
     ShowBulkReport(bool),
     /// Cancel one scheduled or running Git task (kills the process).
     CancelTask(u64),

@@ -10,6 +10,7 @@ use crate::i18n::{t, tf};
 /// Gap after each column.
 pub(super) const GAP: f32 = 12.0;
 pub(super) const HEADER_H: f32 = 20.0;
+pub(super) const AUTO_HIDE_DATE_W: f32 = 620.0;
 const MIN_W: f32 = 40.0;
 const MAX_W: f32 = 400.0;
 
@@ -83,6 +84,17 @@ pub(super) fn columns(p: &GraphPrefs) -> Vec<Col> {
         .collect()
 }
 
+/// Visible columns adapted to the pane width: auto-hides `Date` below `AUTO_HIDE_DATE_W`
+/// unless the user explicitly pinned column widths.
+pub(super) fn columns_for_width(p: &GraphPrefs, avail_w: f32) -> Vec<Col> {
+    let mut cols = columns(p);
+    let pinned = p.col_widths.iter().any(|&w| w > 0);
+    if avail_w < AUTO_HIDE_DATE_W && !pinned {
+        cols.retain(|c| c.kind != ColKind::Date);
+    }
+    cols
+}
+
 pub(super) fn total(cols: &[Col]) -> f32 {
     cols.iter().map(|c| c.w + GAP).sum()
 }
@@ -107,8 +119,8 @@ fn move_col(p: &mut GraphPrefs, k: ColKind, delta: isize) {
 }
 
 /// Draws the header in `rect` (above the table), the columns starting at `cols_left`.
-pub(super) fn show(ui: &mut Ui, rect: Rect, cols_left: f32, prefs: &mut GraphPrefs) {
-    let cols = columns(prefs);
+pub(super) fn show(ui: &mut Ui, rect: Rect, cols_left: f32, prefs: &mut GraphPrefs, avail_w: f32) {
+    let cols = columns_for_width(prefs, avail_w);
     let painter = ui.painter_at(rect);
     let weak = ui.visuals().weak_text_color();
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
@@ -196,5 +208,26 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(kinds(&q), vec![ColKind::Date, ColKind::Hash, ColKind::Author]);
+    }
+
+    #[test]
+    fn responsive_date_column() {
+        let mut p = GraphPrefs::default();
+        let kinds =
+            |p: &GraphPrefs, w: f32| columns_for_width(p, w).iter().map(|c| c.kind).collect::<Vec<_>>();
+        assert_eq!(
+            kinds(&p, AUTO_HIDE_DATE_W),
+            vec![ColKind::Hash, ColKind::Author, ColKind::Date]
+        );
+        assert_eq!(
+            kinds(&p, AUTO_HIDE_DATE_W - 1.0),
+            vec![ColKind::Hash, ColKind::Author]
+        );
+        // Pinned widths keep Date even on narrow panes.
+        set_width(&mut p, ColKind::Author, 120.0);
+        assert_eq!(
+            kinds(&p, AUTO_HIDE_DATE_W - 1.0),
+            vec![ColKind::Hash, ColKind::Author, ColKind::Date]
+        );
     }
 }

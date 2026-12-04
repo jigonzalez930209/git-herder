@@ -2,14 +2,25 @@
 use crisol::components::prelude::*;
 use crisol::egui::{self, RichText, Ui};
 use crisol::{
-    StatusItem, TabEvent, TabIcon, TabItem, ThemeId, apply_window_action, is_maximized, show_tab_strip,
-    title_menu,
+    TabEvent, TabIcon, TabItem, ThemeId, apply_window_action, is_maximized, show_tab_strip, title_menu,
 };
 use git_core::PullStrategy;
 
 use crate::app::{App, Cmd, DASHBOARD};
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::ops::GitOp;
+
+fn menu_item(ui: &mut Ui, label: &str, c: Cmd, cmds: &mut Vec<Cmd>) {
+    let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
+    let clicked = if c.needs_git() {
+        crate::ui::read_only::git_scope(ui, show)
+    } else {
+        show(ui)
+    };
+    if clicked {
+        cmds.push(c);
+    }
+}
 
 pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let mut cmds = Vec::new();
@@ -37,17 +48,7 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let hc = app.high_contrast;
     let action = super::title_bar::show_title_bar(ui, &mut app.icons, title, maximized, |ui| {
         title_menu(ui, t("menu.file"), 240.0, |ui| {
-            let mut item = |label: &str, c: Cmd| {
-                let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
-                let clicked = if c.needs_git() {
-                    crate::ui::read_only::git_scope(ui, show)
-                } else {
-                    show(ui)
-                };
-                if clicked {
-                    cmds.push(c);
-                }
-            };
+            let mut item = |label: &str, c: Cmd| menu_item(ui, label, c, &mut cmds);
             item(t("cmd.add_repo"), Cmd::AddRepository);
             item(t("cmd.scan"), Cmd::ScanFolder);
             item(t("cmd.clone"), Cmd::CloneDialog);
@@ -58,18 +59,8 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             item(t("cmd.quit"), Cmd::Quit);
         });
         title_menu(ui, t("menu.repo"), 260.0, |ui| {
+            let mut item = |label: &str, c: Cmd| menu_item(ui, label, c, &mut cmds);
             if let Some(id) = active {
-                let mut item = |label: &str, c: Cmd| {
-                    let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
-                    let clicked = if c.needs_git() {
-                        crate::ui::read_only::git_scope(ui, show)
-                    } else {
-                        show(ui)
-                    };
-                    if clicked {
-                        cmds.push(c);
-                    }
-                };
                 item(
                     t("cmd.fetch"),
                     Cmd::Git(
@@ -108,19 +99,9 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 );
                 item(t("cmd.undo"), Cmd::UndoLast(id));
                 item(t("cmd.refresh"), Cmd::Refresh(id));
+                item(t("repo_settings.open"), Cmd::RepoSettings(Some(id)));
                 item(t("window.detach"), Cmd::DetachTab(id));
             }
-            let mut item = |label: &str, c: Cmd| {
-                let show = |ui: &mut Ui| MenuButton::new(label).show(ui);
-                let clicked = if c.needs_git() {
-                    crate::ui::read_only::git_scope(ui, show)
-                } else {
-                    show(ui)
-                };
-                if clicked {
-                    cmds.push(c);
-                }
-            };
             item(t("cmd.fetch_all"), Cmd::FetchAll);
             item(t("cmd.pull_all"), Cmd::PullAllFf);
             item(t("cmd.dashboard"), Cmd::OpenDashboard);
@@ -274,12 +255,30 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     }
     // Project color stripe under the active tab.
     if let Some(Some(c)) = colors.get(active) {
-        let y = rect.bottom() - 2.0;
-        ui.painter().hline(
-            rect.left()..=rect.left() + 4.0 + 160.0 * 0.0 + 4.0,
-            y,
-            egui::Stroke::new(2.0, super::rgb(*c)),
-        );
+        let tab_w = |label: &str| {
+            (ui.painter()
+                .layout_no_wrap(
+                    label.to_owned(),
+                    egui::FontId::proportional(12.5),
+                    egui::Color32::WHITE,
+                )
+                .rect
+                .width()
+                + 58.0)
+                .clamp(96.0, 212.0)
+        };
+        let pad = 4.0;
+        let x0: f32 = labels.iter().take(active).map(|l| tab_w(l) + 2.0).sum();
+        let w = labels.get(active).map_or(0.0, |l| tab_w(l));
+        let vis_left = rect.left() + pad;
+        let vis_right = (rect.right() - 100.0).max(rect.left() + 80.0);
+        let start = (vis_left + x0).max(vis_left);
+        let end = (vis_left + x0 + w).min(vis_right);
+        if start < end {
+            let y = rect.bottom() - 2.0;
+            ui.painter()
+                .hline(start..=end, y, egui::Stroke::new(2.0, super::rgb(*c)));
+        }
     }
     cmds
 }
@@ -413,86 +412,6 @@ pub fn repo_workspace(app: &mut App, ui: &mut Ui, id: repo_store::ProjectId) -> 
 }
 
 pub fn status_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
-    let snap = app.engine.sched.snapshot();
-    let mut left = Vec::new();
-    let mut right = Vec::new();
-    if let Some(id) = app.active().filter(|a| *a != DASHBOARD)
-        && let Some(p) = app.store.project(id)
-    {
-        left.push(StatusItem::new(format!("■ {}", p.name)).tooltip(p.path.display().to_string()));
-        if let Some(s) = app.views.get(&id).and_then(|v| v.status.as_ref()) {
-            let branch = s
-                .branch
-                .clone()
-                .unwrap_or_else(|| format!("({})", t("status.detached")));
-            left.push(StatusItem::new(format!("{branch}  ⬆{} ⬇{}", s.ahead, s.behind)));
-            if s.is_dirty() {
-                let n = s.staged() + s.unstaged() + s.untracked();
-                let key = if n == 1 { "status.change" } else { "status.changes" };
-                left.push(StatusItem::new(tf(key, &[&n])));
-            }
-        }
-        if let Some(i) = app.views.get(&id).and_then(|v| v.info.as_ref()) {
-            let (sign, tip) = if i.signing.enabled {
-                (
-                    format!("{} {}", t("status.signing"), i.signing.format),
-                    t("status.signing_tip"),
-                )
-            } else {
-                (t("status.unsigned").to_owned(), t("status.unsigned_tip"))
-            };
-            right.push(StatusItem::new(sign).tooltip(tip));
-            if i.shallow {
-                right.push(StatusItem::new(t("status.shallow")).warning());
-            }
-            if i.lfs {
-                right.push(StatusItem::new("LFS"));
-            }
-        }
-    }
-    // Only tasks that have run for a while are shown: the many short ones (status,
-    // refs) would otherwise flash in the bar on whichever frame happens to be drawn
-    // (frames follow input, so it looked as if moving the mouse changed the state).
-    let long = snap
-        .running
-        .iter()
-        .find(|r| r.3 >= std::time::Duration::from_millis(400));
-    let queue = match long {
-        None if snap.paused => tf("status.queue_paused", &[&snap.total_pending()]),
-        None => t("status.queue_idle").to_owned(),
-        Some((task, p, label, _)) => {
-            let busy = tf("status.queue_busy", &[&p.label(), label, &snap.total_pending()]);
-            match snap.progress.iter().find(|(t, _)| t == task) {
-                Some((_, line)) => format!("{busy} · {line}"),
-                None => busy,
-            }
-        }
-    };
-    let mut q = StatusItem::new(queue).tooltip(tf(
-        "status.queue_tip",
-        &[&app.engine.log.total(), &app.engine.log.max_concurrent()],
-    ));
-    if app.engine.log.concurrent() > 1 {
-        q = q.warning();
-    }
-    right.push(q);
-    if let Some(v) = &app.update_available {
-        right.push(StatusItem::new(tf("status.update", &[v])));
-    }
-    if let Some(g) = &app.engine.git {
-        right.push(StatusItem::new(format!(
-            "git {}",
-            crate::app::git_version_label(g)
-        )));
-    }
-    if app.engine.read_only() {
-        right.push(
-            StatusItem::new(t("status.read_only"))
-                .tooltip(t("status.read_only_tip"))
-                .warning(),
-        );
-    }
-    crisol::show_status_bar(ui, &left, &right);
     let _ = RichText::new("");
-    Vec::new()
+    super::status_bar::show(app, ui)
 }

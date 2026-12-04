@@ -35,7 +35,21 @@ impl App {
                 self.settings_draft = self.store.data.settings.clone();
                 self.settings_open = true;
             }
-            Cmd::ShowShortcuts => self.shortcuts_open = true,
+            Cmd::OpenSettingsTab(tab) => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(tab);
+            }
+            Cmd::OpenBottomTab(tab) => {
+                self.bottom_tab = tab;
+                self.store.data.session.bottom_panel_open = true;
+                self.store.mark_dirty();
+            }
+            Cmd::ShowShortcuts => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(6);
+            }
             Cmd::About => self.about_open = true,
             Cmd::AddRepository => {
                 self.picker.request(ctx, PickFor::AddRepository);
@@ -244,7 +258,11 @@ impl App {
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
             Cmd::PluginRun(id, plugin, command, c) => self.plugin_run(id, plugin, command, c),
-            Cmd::OpenPlugins => self.plugins.settings_open = true,
+            Cmd::OpenPlugins => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(4);
+            }
             Cmd::PluginToggle(p, on) => self.plugin_toggle(&p, on),
             Cmd::PluginsReload => self.plugins_reload(),
             Cmd::OpenPluginsFolder => {
@@ -321,11 +339,15 @@ impl App {
                     f.ahead_only = v.ahead_only;
                     f.behind_only = v.behind_only;
                     f.group_filter = v.group;
+                    f.active_view = Some(v.name);
                 }
             }
             Cmd::DeleteView(i) => {
                 if i < self.store.data.saved_views.len() {
-                    self.store.data.saved_views.remove(i);
+                    let removed = self.store.data.saved_views.remove(i);
+                    if self.sidebar.active_view.as_deref() == Some(removed.name.as_str()) {
+                        self.sidebar.active_view = None;
+                    }
                     self.store.mark_dirty();
                 }
             }
@@ -336,10 +358,22 @@ impl App {
                 f.ahead_only = false;
                 f.behind_only = false;
                 f.group_filter = None;
+                f.active_view = None;
             }
             Cmd::BulkConfirm(true) => self.confirm_bulk(),
             Cmd::BulkConfirm(false) => self.bulk_confirm = None,
-            Cmd::ShowView(id, tab) => self.view(id).tab = tab,
+            Cmd::ShowView(id, tab) => {
+                let v = self.view(id);
+                v.tab = tab;
+                v.tab_chosen = true;
+            }
+            Cmd::ActiveView(tab) => {
+                if let Some(id) = self.active().filter(|a| *a != DASHBOARD) {
+                    let v = self.view(id);
+                    v.tab = tab;
+                    v.tab_chosen = true;
+                }
+            }
             Cmd::ShowBulkReport(open) => self.bulk_report_open = open && self.bulk_report.is_some(),
             Cmd::BulkCheckoutPrompt(scope) => {
                 self.prompt = Some(NamePromptState {

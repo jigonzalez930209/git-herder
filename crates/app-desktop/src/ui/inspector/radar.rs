@@ -4,6 +4,10 @@
 use super::*;
 
 pub(crate) fn radar_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
+    if v.radar.is_none() && !v.radar_loading && !v.radar_tried {
+        v.radar_tried = true;
+        cmds.push(Cmd::LoadRadar(id));
+    }
     ui.horizontal(|ui| {
         crate::ui::style::section(ui, t("radar.title"));
         if crate::ui::style::icon_button(ui, "refresh-cw", t("radar.refresh")) {

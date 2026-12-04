@@ -7,7 +7,9 @@ impl App {
         match cmd {
             Cmd::LoadReflog(id) => {
                 if let Some(path) = self.path_of(id) {
-                    self.view(id).reflog_loading = true;
+                    let v = self.view(id);
+                    v.reflog_tried = true;
+                    v.reflog_loading = true;
                     self.engine.load_reflog(id, &path);
                 }
             }
@@ -52,6 +54,9 @@ impl App {
             }
             Cmd::LoadHooks(id) => {
                 if let Some(path) = self.path_of(id) {
+                    let v = self.view(id);
+                    v.hooks_tried = true;
+                    v.hooks_loading = true;
                     self.engine.load_hooks(id, &path);
                 }
             }
@@ -112,7 +117,11 @@ impl App {
                 }
             }
             Job::Lfs(id, state) => self.view(id).lfs = Some(*state),
-            Job::Hooks(id, r) => self.view(id).hooks = Some(r),
+            Job::Hooks(id, r) => {
+                let v = self.view(id);
+                v.hooks_loading = false;
+                v.hooks = Some(r);
+            }
             // Pre-empted by interactive work (P1 cancels running P3 tasks): run it again
             // once that is done; a cancelled result never replaces a real one.
             Job::Radar(id, Err(e)) if e == "cancelled" => {
@@ -165,7 +174,9 @@ impl App {
             .get(&id)
             .and_then(|v| v.status.as_ref())
             .and_then(|s| s.upstream.clone());
-        self.view(id).radar_loading = true;
+        let v = self.view(id);
+        v.radar_tried = true;
+        v.radar_loading = true;
         self.engine.radar(id, &path, upstream);
     }
 

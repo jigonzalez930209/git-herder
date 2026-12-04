@@ -100,6 +100,7 @@ impl App {
                     let views = &mut self.store.data.saved_views;
                     views.retain(|v| v.name != value);
                     views.push(view);
+                    self.sidebar.active_view = Some(value);
                     self.store.mark_dirty();
                 }
             }

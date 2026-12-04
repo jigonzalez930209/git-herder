@@ -24,6 +24,7 @@ mod prompts;
 mod types;
 pub use types::*;
 mod shell;
+pub use shell::NativeApp;
 mod tabs;
 mod tick;
 
@@ -62,6 +63,14 @@ pub struct PendingConfirm {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DashboardTab {
+    #[default]
+    Overview,
+    SearchActivity,
+    Workspace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BottomTab {
     #[default]
     Terminal,
@@ -93,9 +102,10 @@ pub struct App {
     pub clone: Option<CloneDialog>,
     pub picker: picker::Picker,
     pub settings_open: bool,
+    pub settings_tab: Option<usize>,
     pub settings_draft: Settings,
-    pub shortcuts_open: bool,
     pub about_open: bool,
+    pub dashboard_tab: DashboardTab,
     pub bottom_tab: BottomTab,
     pub console: ui::console::ConsoleState,
     pub output_filter: ui::console::OutputFilter,
@@ -338,8 +348,9 @@ impl App {
             clone: None,
             picker: Default::default(),
             settings_open: false,
-            shortcuts_open: false,
+            settings_tab: None,
             about_open: false,
+            dashboard_tab: DashboardTab::Overview,
             bottom_tab: BottomTab::Terminal,
             console: Default::default(),
             output_filter: Default::default(),

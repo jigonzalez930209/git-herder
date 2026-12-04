@@ -37,9 +37,11 @@ impl App {
         v.selected = Some(oid.clone());
         if oid == WORKTREE_ROW {
             v.tab = InspectorTab::Changes;
+            v.tab_chosen = true;
             return;
         }
         v.tab = InspectorTab::Commit;
+        v.tab_chosen = true;
         if let Some(cmp) = v.compare.clone() {
             self.engine
                 .load_diff(id, &path, DiffKey::Compare(cmp, Some(oid.clone())), false);
@@ -82,7 +84,7 @@ impl App {
             }
             _ => false,
         };
-        if op.is_destructive() || protected_push {
+        if op.is_destructive() || protected_push || matches!(op, GitOp::FetchAllBranches) {
             let (title, message) = ui::dialogs::confirm_text(&op, protected_push);
             self.confirm = Some(PendingConfirm {
                 repo: id,

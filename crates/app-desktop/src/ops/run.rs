@@ -131,6 +131,7 @@ pub fn interactive_command(op: &GitOp) -> String {
                     .map_or(" --all".into(), |r| format!(" {}", shell_quote(r)))
             )
         }
+        GitOp::FetchAllBranches => "git fetch --all --prune".into(),
         GitOp::Pull(s) => format!(
             "git pull{}",
             match s {
@@ -368,6 +369,7 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             "Dropped (undo available)".into()
         }
         GitOp::Fetch { remote, prune } => out(repo.fetch(remote.as_deref(), *prune, c)?),
+        GitOp::FetchAllBranches => out(repo.fetch_all_branches(c)?),
         GitOp::Pull(s) => out(repo.pull(*s, c)?),
         GitOp::Push {
             remote,

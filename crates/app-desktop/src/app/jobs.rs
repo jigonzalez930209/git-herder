@@ -30,8 +30,10 @@ impl App {
                 match r {
                     Ok(s) => {
                         let head_changed = before_head != s.head_oid;
-                        let dirty_changed = before_dirty != s.is_dirty();
+                        let dirty = s.is_dirty();
+                        let dirty_changed = before_dirty != dirty;
                         v.status = Some(s);
+                        v.apply_default_tab(dirty);
                         v.status_error = None;
                         v.failure = None;
                         v.last_refresh = Some(Instant::now());

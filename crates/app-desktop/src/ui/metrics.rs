@@ -162,6 +162,9 @@ fn show_inner(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     ui.add_space(crate::ui::style::SECTION_GAP - crate::ui::style::ITEM_Y);
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::ui::style::icon_button(ui, "settings", t("repo_settings.open")) {
+                cmds.push(Cmd::RepoSettings(Some(id)));
+            }
             if crate::ui::style::icon_button(ui, "refresh-cw", t("metrics.recompute")) {
                 cmds.push(Cmd::Analytics(id, true));
             }

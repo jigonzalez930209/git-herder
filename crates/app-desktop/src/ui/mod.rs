@@ -16,6 +16,7 @@ pub mod probe;
 pub mod read_only;
 pub mod sidebar;
 pub mod sidebar_views;
+pub mod status_bar;
 pub mod style;
 pub mod timeline;
 pub mod title_bar;

@@ -359,17 +359,25 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     });
     let views = app.store.data.saved_views.clone();
     let f = &mut app.sidebar;
-    ui.add(
-        egui::TextEdit::singleline(&mut f.filter)
-            .hint_text(t("sidebar.filter"))
-            .desired_width(f32::INFINITY),
-    );
+    let mut filter_edited = ui
+        .add(
+            egui::TextEdit::singleline(&mut f.filter)
+                .hint_text(t("sidebar.filter"))
+                .desired_width(f32::INFINITY),
+        )
+        .changed();
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut f.dirty_only, t("sidebar.f_dirty"));
-        ui.toggle_value(&mut f.ahead_only, t("sidebar.f_ahead"));
-        ui.toggle_value(&mut f.behind_only, t("sidebar.f_behind"));
+        filter_edited |= ui.toggle_value(&mut f.dirty_only, t("sidebar.f_dirty")).changed();
+        filter_edited |= ui.toggle_value(&mut f.ahead_only, t("sidebar.f_ahead")).changed();
+        filter_edited |= ui
+            .toggle_value(&mut f.behind_only, t("sidebar.f_behind"))
+            .changed();
         crate::ui::sidebar_views::menu(ui, &views, &mut cmds);
     });
+    if filter_edited {
+        f.active_view = None;
+    }
+    crate::ui::sidebar_views::active_chip(ui, f.active_view.as_deref(), &mut cmds);
     ui.separator();
 
     let mut groups = app.store.data.groups.clone();

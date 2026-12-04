@@ -65,17 +65,38 @@ pub(super) fn toolbar(
 ) {
     // Wraps on a narrow pane instead of widening it.
     ui.horizontal_wrapped(|ui| {
-        let search_w = (ui.available_width() - 400.0).clamp(90.0, 170.0);
+        let search_w = (ui.available_width() - 360.0).clamp(100.0, 180.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
                 .hint_text(t("graph.search"))
                 .desired_width(search_w),
         );
+        crate::ui::style::a11y_name(ui.ctx(), r.id, t("graph.search"));
         if focus_search {
             r.request_focus();
         }
+        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !v.search.trim().is_empty() {
+            match navigate::find(v, &v.search) {
+                Some(row) => {
+                    cmds.push(Cmd::SelectCommit(id, v.rows[row].id.clone()));
+                    v.scroll_to_row = Some(row);
+                }
+                None => cmds.push(Cmd::Toast(tf("graph.goto_missing", &[&v.search]))),
+            }
+        }
         let mut reload = false;
-        let filters = crate::ui::style::icon_text_button(ui, "filter", t("graph.filters"));
+        let active_filters = usize::from(!v.search_author.trim().is_empty())
+            + usize::from(!v.search_path.trim().is_empty())
+            + usize::from(v.prefs.first_parent)
+            + usize::from(v.prefs.current_branch_only)
+            + usize::from(v.prefs.hide_remotes)
+            + usize::from(v.prefs.hide_tags);
+        let filters_label = if active_filters > 0 {
+            format!("{} ({active_filters})", t("graph.filters"))
+        } else {
+            t("graph.filters").to_owned()
+        };
+        let filters = crate::ui::style::icon_text_button(ui, "filter", &filters_label);
         egui::Popup::menu(&filters).show(|ui| {
             ui.label(t("graph.author"));
             reload |= ui.text_edit_singleline(&mut v.search_author).lost_focus();
@@ -109,13 +130,29 @@ pub(super) fn toolbar(
             ui.separator();
             show(ui, &mut v.prefs.no_inline_details, "graph.inline_details");
         });
-        ui.toggle_value(&mut v.prefs.compact, t("graph.compact"));
+        if crate::ui::style::icon_toggle_button(
+            ui,
+            "list-collapse",
+            v.prefs.compact,
+            t("graph.compact"),
+            t("graph.compact"),
+        ) {
+            v.prefs.compact = !v.prefs.compact;
+        }
         // Merged branches folded into their merge commit (first-parent history).
-        if ui
-            .toggle_value(&mut v.prefs.collapse_merged, t("graph.collapse_merged"))
-            .on_hover_text(t("graph.collapse_merged_hint"))
-            .changed()
-        {
+        let collapse_tip = format!(
+            "{}\n{}",
+            t("graph.collapse_merged"),
+            t("graph.collapse_merged_hint")
+        );
+        if crate::ui::style::icon_toggle_button(
+            ui,
+            "git-merge",
+            v.prefs.collapse_merged,
+            t("graph.collapse_merged"),
+            &collapse_tip,
+        ) {
+            v.prefs.collapse_merged = !v.prefs.collapse_merged;
             reload = true;
         }
         let branches: Vec<String> = v
@@ -159,21 +196,6 @@ pub(super) fn toolbar(
             cmds.push(Cmd::Refresh(id));
         }
         crate::ui::read_only::git_scope(ui, |ui| sync::sync_buttons(ui, v, id, pull, cmds));
-        let go = ui.add(
-            egui::TextEdit::singleline(&mut v.goto)
-                .hint_text(t("graph.goto"))
-                .desired_width(110.0),
-        );
-        crate::ui::style::a11y_name(ui.ctx(), go.id, t("graph.goto"));
-        if go.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            match navigate::find(v, &v.goto) {
-                Some(r) => {
-                    cmds.push(Cmd::SelectCommit(id, v.rows[r].id.clone()));
-                    v.scroll_to_row = Some(r);
-                }
-                None => cmds.push(Cmd::Toast(tf("graph.goto_missing", &[&v.goto]))),
-            }
-        }
         if let Some(b) = v.prefs.focus_branch.clone()
             && ui
                 .button(tf("graph.focus_on", &[&b]))

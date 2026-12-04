@@ -85,7 +85,7 @@ pub(super) fn panel(
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_width(right_w);
-                        files(ui, v, id)
+                        files(ui, v, id, oid)
                     },
                 );
             }
@@ -93,7 +93,7 @@ pub(super) fn panel(
     });
 }
 
-fn files(ui: &mut Ui, v: &mut RepoView, id: ProjectId) {
+fn files(ui: &mut Ui, v: &mut RepoView, id: ProjectId, oid: &str) {
     use crate::ui::inspector::{ADD, DEL};
     let files = v.details_files.clone();
     ui.label(RichText::new(crate::i18n::tn("commit.files", files.len(), &[&files.len()])).strong());
@@ -113,53 +113,23 @@ fn files(ui: &mut Ui, v: &mut RepoView, id: ProjectId) {
                         });
                 ui.horizontal(|ui| {
                     let on = v.selected_file.as_ref().is_some_and(|(_, p)| p == f.path());
-                    // Opens the file's diff in the inspector.
+                    // Opens the file's diff in the right-hand Commit tab.
                     if ui
                         .selectable_label(on, RichText::new(f.path()).monospace())
                         .clicked()
-                        && let Some((k, _)) = &v.diff
                     {
-                        v.selected_file = Some((k.clone(), f.path().to_owned()));
+                        let key = v
+                            .diff
+                            .as_ref()
+                            .map(|(k, _)| k.clone())
+                            .unwrap_or_else(|| crate::engine::DiffKey::Commit(oid.to_owned()));
+                        v.selected_file = Some((key, f.path().to_owned()));
+                        v.tab = crate::state::InspectorTab::Commit;
+                        v.tab_chosen = true;
                     }
                     ui.label(RichText::new(format!("+{add}")).small().color(ADD));
                     ui.label(RichText::new(format!("−{del}")).small().color(DEL));
                 });
-                // Preview of the selected file's changes, right here.
-                if v.selected_file.as_ref().is_some_and(|(_, p)| p == f.path()) {
-                    preview(ui, f);
-                }
             }
         });
-}
-
-/// First changed lines of a file (the full diff is in the inspector).
-fn preview(ui: &mut Ui, f: &git_core::diff::FileDiff) {
-    use crate::ui::inspector::{ADD, DEL};
-    const MAX: usize = 12;
-    let lines: Vec<_> = f
-        .hunks
-        .iter()
-        .flat_map(|h| &h.lines)
-        .filter(|l| matches!(l.kind, LineKind::Added | LineKind::Removed))
-        .collect();
-    let r = egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(6, 2))
-        .fill(ui.visuals().extreme_bg_color)
-        .show(ui, |ui| {
-            for l in lines.iter().take(MAX) {
-                let (sign, color) = match l.kind {
-                    LineKind::Added => ("+", ADD),
-                    _ => ("−", DEL),
-                };
-                let text = format!("{sign} {}", l.content.trim_end());
-                ui.add(egui::Label::new(RichText::new(text).monospace().small().color(color)).truncate());
-            }
-            if lines.len() > MAX {
-                ui.label(crate::ui::muted(
-                    ui,
-                    crate::i18n::tf("graph.preview_more", &[&(lines.len() - MAX)]),
-                ));
-            }
-        });
-    crate::ui::probe::record(ui.ctx(), "inline-preview", f.path(), r.response.rect);
 }
