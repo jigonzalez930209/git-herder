@@ -5,6 +5,14 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.3] — 2026-12-04
+
+### Fixed
+- **Cancelling or timing out a Git command no longer risks killing the whole desktop
+  session on Ubuntu 22.04**: the process-group kill used `kill -KILL -<pid>`, which
+  procps-ng 3.3 misreads; it now uses `kill -s KILL -- -<pid>` and never signals pid 0/1.
+  This was also what took down the Linux release runner.
+
 ## [1.5.0-rc.2] — 2026-12-04
 
 ### Fixed
