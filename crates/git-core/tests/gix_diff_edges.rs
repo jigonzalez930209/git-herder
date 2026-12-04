@@ -248,3 +248,14 @@ fn packed_repository_abbreviations() {
         a.diff_commit("HEAD~5", &c).unwrap()
     );
 }
+
+#[test]
+fn core_symlinks_false_without_symlinks() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "one\n", "init");
+    r.git(&["config", "core.symlinks", "false"]);
+    r.write("a.txt", "two\n");
+    r.write("new.txt", "three\n");
+    same("core.symlinks=false", r.path(), &[]);
+}

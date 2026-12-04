@@ -77,6 +77,10 @@ fn equals_git_on_edge_cases() {
     );
     test_fixtures::git(&d1.path().join("s"), &["fetch", "-q", "--depth", "2", "--tags"]);
     cmp("shallow-refs", &d1.path().join("s"), &mut out);
+    let d2 = tempfile::tempdir().unwrap();
+    test_fixtures::git(d2.path(), &["clone", "-q", "--depth", "1", &url, "s"]);
+    test_fixtures::git(&d2.path().join("s"), &["checkout", "-q", "--detach", "HEAD"]);
+    cmp("shallow-depth1-detached", &d2.path().join("s"), &mut out);
     let mut r2 = TestRepo::new();
     r2.commit_file("a", "1", "one");
     r2.commit_file("a", "2", "two");

@@ -147,12 +147,17 @@ impl GixRepo {
             return Err(fail("this operation must be run in a work tree"));
         };
         let c = r.config_snapshot();
-        if c.boolean("core.symlinks") == Some(false) {
-            return Err(needs("core.symlinks = false"));
-        }
         check_submodule_config(&r, &root)?;
         let mut st = self.status_header(&r, cancel)?;
         let index = r.index_or_empty().map_err(fail)?;
+        if c.boolean("core.symlinks") == Some(false)
+            && index
+                .entries()
+                .iter()
+                .any(|e| e.mode == gix::index::entry::Mode::SYMLINK)
+        {
+            return Err(needs("core.symlinks = false"));
+        }
         let mut changes: BTreeMap<String, Change> = BTreeMap::new();
         let mut tokens = Vec::new();
         self.worktree_changes(&r, &root, &index, &mut changes, cancel, guard)?;

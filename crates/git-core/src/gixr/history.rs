@@ -335,11 +335,11 @@ pub(super) fn labels(
     grafted: bool,
 ) -> Vec<RefLabel> {
     names.sort_unstable_by(|a, b| b.cmp(a));
-    // Git registers shallow boundaries after the refs, so "grafted" comes first.
-    if grafted {
-        names.insert(0, "grafted");
-    }
     let mut out = Vec::new();
+    // Git registers shallow boundaries before HEAD / refs.
+    if grafted {
+        out.push(RefLabel::Other("grafted".to_owned()));
+    }
     if let Some((h, branch)) = head
         && h == commit
     {

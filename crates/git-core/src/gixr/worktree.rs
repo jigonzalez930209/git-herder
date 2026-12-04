@@ -164,11 +164,16 @@ impl GixRepo {
         };
         let c = r.config_snapshot();
         let file_mode = c.boolean("core.fileMode").unwrap_or(true);
-        if c.boolean("core.symlinks") == Some(false) {
-            return Err(needs("core.symlinks = false"));
-        }
         let crlf = autocrlf(&r);
         let index = r.index_or_empty().map_err(fail)?;
+        if c.boolean("core.symlinks") == Some(false)
+            && index
+                .entries()
+                .iter()
+                .any(|e| e.mode == gix::index::entry::Mode::SYMLINK)
+        {
+            return Err(needs("core.symlinks = false"));
+        }
         let mut attrs = Attrs::new(&r)?;
         let mut pairs = Vec::new();
         for e in index.entries() {
