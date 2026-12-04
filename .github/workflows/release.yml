@@ -114,12 +114,20 @@ jobs:
         with:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libgtk-3-dev \
             xvfb xauth libgl1-mesa-dri libegl1 file desktop-file-utils
       - name: Tests
+        # No debug info in test builds: with gix the debug target outgrew the runner's disk.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo test --workspace -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
@@ -227,6 +235,10 @@ jobs:
           toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@v2
       - name: Tests
+        # No debug info in test builds: with gix the debug target outgrew the runner's disk.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo test --workspace -- --test-threads=1
       - name: Build
         run: cargo build --release -p git-herder
@@ -369,6 +381,10 @@ jobs:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       - name: Tests
+        # No debug info in test builds: with gix the debug target outgrew the runner's disk.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo test --workspace -- --test-threads=1
       - name: Build (Apple Silicon + Intel)
         run: |

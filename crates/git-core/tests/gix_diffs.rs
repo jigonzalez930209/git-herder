@@ -69,6 +69,8 @@ const KINDS: &[&str] = &[
     "symlink",
     "no final newline",
     "function context",
+    // Windows forbids `"` in file names, so no generated path needs quoting there.
+    #[cfg(unix)]
     "quoted path",
     "several hunks",
 ];
