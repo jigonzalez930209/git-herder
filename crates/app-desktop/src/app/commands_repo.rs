@@ -193,7 +193,10 @@ impl App {
             Cmd::StartRebasePlan(id, base) => {
                 if let Some(path) = self.path_of(id) {
                     self.engine.load_rebase_plan(id, &path, base);
-                    self.view(id).tab = InspectorTab::Tools;
+                    let v = self.view(id);
+                    v.tab = InspectorTab::Tools;
+                    v.tools_sub = crate::state::ToolsSubTab::RebaseBisect;
+                    v.tab_chosen = true;
                 }
             }
             Cmd::LoadConflict(id, file) => {
@@ -210,6 +213,7 @@ impl App {
             Cmd::ShowFile(id, key, file) => {
                 let v = self.view(id);
                 v.tab = InspectorTab::Changes;
+                v.tab_chosen = true;
                 v.selected = Some(WORKTREE_ROW.into());
                 v.selected_file = Some((key.clone(), file));
                 self.load_diff(id, key);
@@ -222,13 +226,17 @@ impl App {
             }
             Cmd::LoadBlame(id, f) => {
                 if let Some(path) = self.path_of(id) {
-                    self.view(id).tab = InspectorTab::File;
+                    let v = self.view(id);
+                    v.tab = InspectorTab::File;
+                    v.tab_chosen = true;
                     self.engine.load_blame(id, &path, f);
                 }
             }
             Cmd::LoadHistory(id, f) => {
                 if let Some(path) = self.path_of(id) {
-                    self.view(id).tab = InspectorTab::File;
+                    let v = self.view(id);
+                    v.tab = InspectorTab::File;
+                    v.tab_chosen = true;
                     self.engine.load_history(id, &path, f);
                 }
             }

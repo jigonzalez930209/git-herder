@@ -91,6 +91,14 @@ impl App {
         let prefs = self.store.data.session.graph_prefs(id);
         let needs_graph = self.view(id).commits.is_empty();
         self.view(id).prefs = prefs;
+        if let Some(dirty) = self
+            .views
+            .get(&id)
+            .and_then(|v| v.status.as_ref())
+            .map(|s| s.is_dirty())
+        {
+            self.view(id).apply_default_tab(dirty);
+        }
         self.refresh(id, Priority::P1, true);
         if needs_graph {
             self.reload_graph(id);

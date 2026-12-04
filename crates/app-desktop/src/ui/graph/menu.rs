@@ -20,7 +20,7 @@ pub(crate) fn context_menu(
         }
     }
     let mut item = |ui: &mut Ui, key: &str, cmd: Cmd| {
-        if ui.button(t(key)).clicked() {
+        if crate::ui::read_only::cmd_button(ui, t(key), &cmd).clicked() {
             cmds.push(cmd);
             ui.close();
         }
@@ -74,6 +74,24 @@ pub(crate) fn context_menu(
                 "graph.rebase_current_onto",
                 Cmd::Git(id, GitOp::Rebase { onto: (*b).into() }),
             );
+            ui.menu_button(t("sim.menu"), |ui| {
+                item(
+                    ui,
+                    "graph.merge_into_current",
+                    Cmd::Simulate(
+                        id,
+                        GitOp::Merge {
+                            rev: (*b).into(),
+                            mode: MergeMode::Default,
+                        },
+                    ),
+                );
+                item(
+                    ui,
+                    "graph.rebase_current_onto",
+                    Cmd::Simulate(id, GitOp::Rebase { onto: (*b).into() }),
+                );
+            });
             item(
                 ui,
                 "graph.rename_branch",
@@ -203,6 +221,35 @@ pub(crate) fn context_menu(
             );
         }
     });
+    ui.menu_button(t("sim.menu"), |ui| {
+        item(
+            ui,
+            "graph.merge_commit",
+            Cmd::Simulate(
+                id,
+                GitOp::Merge {
+                    rev: oid.clone(),
+                    mode: MergeMode::NoFastForward,
+                },
+            ),
+        );
+        item(
+            ui,
+            "graph.rebase_onto",
+            Cmd::Simulate(id, GitOp::Rebase { onto: oid.clone() }),
+        );
+        item(
+            ui,
+            "graph.reset_hard",
+            Cmd::Simulate(
+                id,
+                GitOp::Reset {
+                    rev: oid.clone(),
+                    mode: ResetMode::Hard,
+                },
+            ),
+        );
+    });
     ui.separator();
     if v.compare.as_deref() == Some(oid.as_str()) {
         item(ui, "graph.compare_clear", Cmd::SetCompare(id, None));
@@ -276,7 +323,7 @@ fn plugin_items(
     ui.separator();
     ui.menu_button(t("plugins.menu"), |ui| {
         for (label, ctx, p) in items {
-            if ui.button(label).clicked() {
+            if crate::ui::read_only::git_button(ui, label).clicked() {
                 cmds.push(Cmd::PluginRun(id, p.plugin.clone(), p.id.clone(), ctx));
                 ui.close();
             }

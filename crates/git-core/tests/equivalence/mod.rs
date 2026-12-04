@@ -3,6 +3,7 @@
 //! reader's tests when it exists).
 pub mod corpus;
 pub mod random;
+pub mod random_files;
 
 use std::collections::BTreeMap;
 

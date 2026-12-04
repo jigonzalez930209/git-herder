@@ -46,12 +46,12 @@ pub(crate) fn section_header(
             let paths: Vec<String> = entries.iter().map(|e| e.path.clone()).collect();
             match kind {
                 ListKind::Staged => {
-                    if ui.small_button(t("changes.unstage_all")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("changes.unstage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::UnstageAll));
                     }
                 }
                 ListKind::Unstaged => {
-                    if ui.small_button(t("changes.discard_all")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("changes.discard_all")).clicked() {
                         cmds.push(Cmd::Git(
                             id,
                             GitOp::Discard {
@@ -60,12 +60,12 @@ pub(crate) fn section_header(
                             },
                         ));
                     }
-                    if ui.small_button(t("changes.stage_all")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("changes.stage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::Stage(paths)));
                     }
                 }
                 ListKind::Untracked => {
-                    if ui.small_button(t("changes.stage_all")).clicked() {
+                    if crate::ui::read_only::git_small_button(ui, t("changes.stage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::Stage(paths)));
                     }
                 }
@@ -124,7 +124,7 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
             crate::ui::plugin_menu(ui, id, plugin_host::When::File, &pctx, cmds);
             let p = vec![e.path.clone()];
             let mut it = |ui: &mut Ui, k: &str, c: Cmd| {
-                if ui.button(t(k)).clicked() {
+                if crate::ui::read_only::cmd_button(ui, t(k), &c).clicked() {
                     cmds.push(c);
                     ui.close();
                 }
@@ -201,10 +201,18 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
             it(ui, "changes.reveal", Cmd::Reveal(root.join(&e.path)));
             it(ui, "changes.copy_path", Cmd::CopyText(e.path.clone()));
         });
-        if kind != ListKind::Staged && crate::ui::style::icon_button(ui, "plus", t("changes.stage")) {
+        if kind != ListKind::Staged
+            && crate::ui::read_only::git_scope(ui, |ui| {
+                crate::ui::style::icon_button(ui, "plus", t("changes.stage"))
+            })
+        {
             cmds.push(Cmd::Git(id, GitOp::Stage(vec![e.path.clone()])));
         }
-        if kind == ListKind::Staged && crate::ui::style::icon_button(ui, "minus", t("changes.unstage")) {
+        if kind == ListKind::Staged
+            && crate::ui::read_only::git_scope(ui, |ui| {
+                crate::ui::style::icon_button(ui, "minus", t("changes.unstage"))
+            })
+        {
             cmds.push(Cmd::Git(id, GitOp::Unstage(vec![e.path.clone()])));
         }
     });

@@ -104,20 +104,19 @@ pub(crate) fn affected_refs(repo: &Repo, op: &GitOp, cancel: &CancelToken) -> Ve
 /// Values come from repositories (ref, remote and path names), which may contain shell
 /// metacharacters even when Git accepts them. Plain safe words are left unquoted.
 pub fn shell_quote(s: &str) -> String {
-    let safe = !s.is_empty()
-        && s.chars().all(|c| {
+    let clean = s.replace(['\r', '\n', '\0'], " ");
+    let safe = !clean.is_empty()
+        && clean.chars().all(|c| {
             c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '@' | ':' | '=' | '+' | '-' | ',')
         })
-        && !s.starts_with('-');
+        && !clean.starts_with('-');
     if safe {
-        return s.to_owned();
+        return clean;
     }
     if cfg!(windows) {
-        // PowerShell: single quotes are literal, '' escapes a quote.
-        format!("'{}'", s.replace('\'', "''"))
+        format!("\"{}\"", clean.replace('"', "\\\"").replace('%', "%%"))
     } else {
-        // POSIX sh: close, escaped quote, reopen.
-        format!("'{}'", s.replace('\'', "'\\''"))
+        format!("'{}'", clean.replace('\'', "'\\''"))
     }
 }
 
@@ -132,6 +131,7 @@ pub fn interactive_command(op: &GitOp) -> String {
                     .map_or(" --all".into(), |r| format!(" {}", shell_quote(r)))
             )
         }
+        GitOp::FetchAllBranches => "git fetch --all --prune".into(),
         GitOp::Pull(s) => format!(
             "git pull{}",
             match s {
@@ -369,6 +369,7 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             "Dropped (undo available)".into()
         }
         GitOp::Fetch { remote, prune } => out(repo.fetch(remote.as_deref(), *prune, c)?),
+        GitOp::FetchAllBranches => out(repo.fetch_all_branches(c)?),
         GitOp::Pull(s) => out(repo.pull(*s, c)?),
         GitOp::Push {
             remote,

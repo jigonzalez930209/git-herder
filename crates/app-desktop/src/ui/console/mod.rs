@@ -365,7 +365,7 @@ fn operations_tab(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                             .on_hover_text(e.message.clone().unwrap_or_default());
                         ui.label(crate::ui::muted(ui, e.kind.label()));
                         if e.undoable() && e.succeeded {
-                            if ui.button(t("ops.undo")).clicked() {
+                            if crate::ui::read_only::git_button(ui, t("ops.undo")).clicked() {
                                 cmds.push(Cmd::Git(id, crate::ops::GitOp::Undo(e.id)));
                             }
                         } else {

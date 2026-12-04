@@ -38,7 +38,7 @@ impl App {
         let (host, tx) = (self.plugins.host.clone(), self.plugins.done_tx.clone());
         std::thread::spawn(move || {
             let result = host.run_command(&plugin, &command, &ctx);
-            let _ = tx.send(Done::Command {
+            let _ = tx.try_send(Done::Command {
                 repo: id,
                 plugin,
                 title,
@@ -72,7 +72,7 @@ impl App {
         let (host, tx) = (self.plugins.host.clone(), self.plugins.done_tx.clone());
         std::thread::spawn(move || {
             let found = host.decorate(kind, &path, &asked);
-            let _ = tx.send(Done::Decorations {
+            let _ = tx.try_send(Done::Decorations {
                 repo: id,
                 kind,
                 found,
@@ -205,9 +205,16 @@ impl App {
                     self.toasts.info(format!("{n}: {text}"));
                 }
                 UiRequest::OpenUrl { plugin, url } => {
-                    if let Err(e) = ::open::that_detached(&url) {
-                        let n = name(self, &plugin);
-                        self.toast_err(format!("{n}: {e}"));
+                    let throttled = self
+                        .plugins
+                        .last_open_url
+                        .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1));
+                    if !throttled {
+                        self.plugins.last_open_url = Some(std::time::Instant::now());
+                        if let Err(e) = ::open::that_detached(&url) {
+                            let n = name(self, &plugin);
+                            self.toast_err(format!("{n}: {e}"));
+                        }
                     }
                 }
                 UiRequest::Op { plugin, repo, op } => {
@@ -254,10 +261,16 @@ impl App {
                                     self.toasts.info(format!("{title}: {}", m.text));
                                 }
                             }
-                            for op in r.ops.iter().filter_map(|v| crate::plugins::parse_op(v).ok()) {
-                                if self.plugins.proposed.is_none() {
-                                    let n = name(self, &plugin);
-                                    self.plugins.proposed = Some((repo, n, op));
+                            if self
+                                .plugins
+                                .host
+                                .has_permission(&plugin, plugin_host::Permission::WriteRepo)
+                            {
+                                for op in r.ops.iter().filter_map(|v| crate::plugins::parse_op(v).ok()) {
+                                    if self.plugins.proposed.is_none() {
+                                        let n = name(self, &plugin);
+                                        self.plugins.proposed = Some((repo, n, op));
+                                    }
                                 }
                             }
                         }

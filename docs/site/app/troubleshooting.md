@@ -4,7 +4,7 @@
 
 | Problem | Solution |
 |---|---|
-| Banner *Git was not found or is too old* | Install Git 2.36+ and make sure `git --version` works in a terminal. On macOS: `xcode-select --install` or Homebrew. Restart the app. |
+| Banner *Git was not found: read-only mode* | You can browse but not change anything ([Read-only mode](read-only.md)). Install Git 2.36+ and make sure `git --version` works in a terminal. On macOS: `xcode-select --install` or Homebrew. Restart the app. |
 | *authentication required* | See [Authentication](../safety/authentication.md); use **Run in terminal**. |
 | *Git refuses this repository: owned by another user* | Use the banner's **Copy fix command** (`git config --global --add safe.directory <path>`). |
 | *another Git process holds the lock* | Another Git (an IDE, a terminal) is running. If none is, a crash left `.git/index.lock`; delete it. |

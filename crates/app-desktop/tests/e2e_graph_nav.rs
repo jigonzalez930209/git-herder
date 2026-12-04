@@ -155,7 +155,7 @@ fn go_to_a_tag_or_hash_selects_and_scrolls() {
     git_herder::i18n::set_language("en");
     let r = repo();
     let (mut h, id) = open(&r);
-    type_in(&mut h, "Go to tag, hash, date…", "v0.2.0");
+    type_in(&mut h, "Search / go to tag, hash, date…", "v0.2.0");
     let want = row_of(&h, id, "feat: work 2");
     assert_eq!(h.state().views[&id].selected.as_deref(), Some(want.as_str()));
     let shown: Vec<String> = probe::shapes(&h.ctx)
@@ -166,8 +166,8 @@ fn go_to_a_tag_or_hash_selects_and_scrolls() {
     assert!(shown.contains(&want), "scrolled into view");
     // A hash prefix.
     let init = row_of(&h, id, "init");
-    h.state_mut().view(id).goto.clear();
-    type_in(&mut h, "Go to tag, hash, date…", &init[..8]);
+    h.state_mut().view(id).search.clear();
+    type_in(&mut h, "Search / go to tag, hash, date…", &init[..8]);
     assert_eq!(h.state().views[&id].selected.as_deref(), Some(init.as_str()));
     h.state_mut().shutdown();
 }
@@ -233,18 +233,18 @@ fn unfolded_details_preview_the_selected_file() {
         .click();
     settle(&mut h);
     assert!(h.state().views[&id].inline_open);
-    // The panel's file (the Commit view lists it too): the first one is the panel's.
+    // The panel's file (the Commit view lists it too): clicking it selects it in the Commit tab.
     h.get_all_by_label("f9.txt")
         .next()
         .expect("file in the panel")
         .click();
     h.run_steps(3);
-    let p = probe::shapes(&h.ctx)
-        .into_iter()
-        .find(|s| s.kind == "inline-preview");
-    assert!(
-        p.is_some_and(|p| p.key == "f9.txt" && p.rect.height() > 4.0),
-        "diff preview shown"
+    let v = &h.state().views[&id];
+    assert_eq!(v.tab, git_herder::state::InspectorTab::Commit, "opens Commit tab");
+    assert_eq!(
+        v.selected_file.as_ref().map(|(_, p)| p.as_str()),
+        Some("f9.txt"),
+        "selected file is shown in Commit tab"
     );
     h.state_mut().shutdown();
 }

@@ -127,7 +127,7 @@ fn off_until_consent_and_reconsent_after_a_change() {
 #[test]
 fn lazy_start_command_and_sanitized_answers() {
     let t = tempfile::tempdir().unwrap();
-    write_plugin(t.path(), "p", "ok", "", "");
+    write_plugin(t.path(), "p", "ok", "\"write-repo\"", "");
     let (h, app) = host(t.path(), &["p"]);
     assert!(!h.list()[0].running, "not started before it is needed");
     let r = h.run_command("p", "echo", &ctx()).unwrap();
@@ -317,4 +317,32 @@ fn the_example_plugins_are_valid() {
     assert!(broken.is_empty(), "{broken:?}");
     let ids: Vec<&str> = ok.iter().map(|i| i.manifest.id.as_str()).collect();
     assert_eq!(ids, ["copy-as-patch", "ticket-links"]);
+}
+
+#[test]
+fn manifest_rejects_bidi_and_control_chars() {
+    let bad_name =
+        "id = \"x\"\nname = \"Evil\u{202e}Plugin\"\nversion = \"1\"\napi = 1\ncommand = [\"echo\"]\n";
+    assert!(Manifest::parse(bad_name).is_err());
+
+    let bad_cmd =
+        "id = \"x\"\nname = \"Ok\"\nversion = \"1\"\napi = 1\ncommand = [\"python3\", \"\u{202e}evil\"]\n";
+    assert!(Manifest::parse(bad_cmd).is_err());
+}
+
+#[test]
+fn clean_url_rejects_control_characters() {
+    assert!(plugin_host::types::clean_url(Some("https://example.com/\x07bad".into())).is_none());
+    assert!(plugin_host::types::clean_url(Some("https://example.com/ok".into())).is_some());
+}
+
+#[test]
+fn command_run_strips_ops_without_write_permission() {
+    let t = tempfile::tempdir().unwrap();
+    write_plugin(t.path(), "ro", "read-only", "", "");
+    let (h, _app) = host(t.path(), &["ro"]);
+    let r = h
+        .run_command("ro", "propose", &ctx())
+        .expect("command returns ok");
+    assert!(r.ops.is_empty(), "ops must be stripped without write-repo");
 }

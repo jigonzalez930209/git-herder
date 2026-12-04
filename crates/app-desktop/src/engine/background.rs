@@ -4,7 +4,9 @@ use super::*;
 impl Engine {
     /// Heavy analytics at P3; served from cache when HEAD did not change.
     pub fn analytics(&self, id: ProjectId, path: &Path, force: bool, disk: bool, now: i64) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Analytics(id, String::new(), Err(e)));
+        };
         let cache = self.cache.clone();
         let max = self.analytics_max_commits;
         self.submit(
@@ -41,7 +43,7 @@ impl Engine {
                 {
                     let _ = cache.lock().put(id, "analytics", &head, &json);
                 }
-                Job::Analytics(id, head, r.map(Box::new).map_err(err))
+                Job::Analytics(id, head, r.map(Box::new).map_err(|e| e.to_string()))
             },
         );
     }

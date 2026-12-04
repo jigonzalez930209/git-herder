@@ -14,7 +14,7 @@ thiserror.workspace = true
 tracing.workspace = true
 similar = "2"
 # Read-only mode without system Git (docs/design/gix-readonly.md).
-gix = { version = "0.91", optional = true, default-features = false, features = ["revision", "sha1", "parallel"] }
+gix = { version = "0.91", optional = true, default-features = false, features = ["revision", "sha1", "parallel", "blob-diff", "index", "attributes", "dirwalk"] }
 parking_lot = { workspace = true, optional = true }
 
 [features]
@@ -34,4 +34,16 @@ required-features = ["gix"]
 
 [[test]]
 name = "gix_edge_cases"
+required-features = ["gix"]
+
+[[test]]
+name = "gix_diffs"
+required-features = ["gix"]
+
+[[test]]
+name = "gix_diff_edges"
+required-features = ["gix"]
+
+[[test]]
+name = "gix_status"
 required-features = ["gix"]

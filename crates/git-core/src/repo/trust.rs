@@ -20,6 +20,25 @@ pub struct UntrustedPolicy {
     pub hooks_dir: PathBuf,
 }
 
+/// Lowercases the section and variable name while preserving subsection case.
+fn canonical_config_key(key: &str) -> String {
+    let Some(first) = key.find('.') else {
+        return key.to_ascii_lowercase();
+    };
+    let Some(last) = key.rfind('.') else {
+        return key.to_ascii_lowercase();
+    };
+    if first == last {
+        return key.to_ascii_lowercase();
+    }
+    format!(
+        "{}{}{}",
+        key[..first].to_ascii_lowercase(),
+        &key[first..=last],
+        key[last + 1..].to_ascii_lowercase()
+    )
+}
+
 /// Overrides for the keys a repository-scoped config may set, given its effective
 /// config as `(scope, key, value)`. Only `local` / `worktree` keys are neutralised: the
 /// user's own global and system config stays in force.
@@ -44,6 +63,7 @@ pub fn overrides_for(entries: &[(String, String, String)], hooks_dir: &Path) -> 
             "credential.helper" => Some(""),
             "gpg.program" | "gpg.openpgp.program" => Some("gpg"),
             "gpg.ssh.program" => Some("ssh-keygen"),
+            "gpg.ssh.defaultkeycommand" | "uploadpack.packobjectshook" => Some(""),
             "gpg.x509.program" => Some("gpgsm"),
             _ if k.starts_with("credential.") && k.ends_with(".helper") => Some(""),
             _ if k.ends_with(".textconv") => Some(""),
@@ -56,12 +76,14 @@ pub fn overrides_for(entries: &[(String, String, String)], hooks_dir: &Path) -> 
             _ if k.starts_with("merge.") && k.ends_with(".driver") => Some(""),
             _ if k.starts_with("remote.") && k.ends_with(".uploadpack") => Some("git-upload-pack"),
             _ if k.starts_with("remote.") && k.ends_with(".receivepack") => Some("git-receive-pack"),
+            _ if k.starts_with("submodule.") && k.ends_with(".update") => Some("none"),
             _ if k.starts_with("protocol.") && k.ends_with(".allow") => Some("user"),
             "protocol.allow" => Some("user"),
             _ => None,
         };
+        let canon = canonical_config_key(key);
         if let Some(v) = neutral
-            && !out.iter().any(|(ok, _)| ok.eq_ignore_ascii_case(key))
+            && !out.iter().any(|(ok, _)| canonical_config_key(ok) == canon)
         {
             out.push((key.clone(), v.to_owned()));
         }
@@ -95,6 +117,39 @@ fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
+fn resolve_git_dir(root: &Path) -> (PathBuf, PathBuf) {
+    let dot_git = root.join(".git");
+    let git_dir = if dot_git.is_file() {
+        std::fs::read_to_string(&dot_git)
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .next()
+                    .and_then(|l| l.strip_prefix("gitdir:"))
+                    .map(|p| p.trim().to_owned())
+            })
+            .map(|p| {
+                let rel = PathBuf::from(p);
+                if rel.is_absolute() { rel } else { root.join(rel) }
+            })
+            .unwrap_or(dot_git)
+    } else if dot_git.is_dir() {
+        dot_git
+    } else if root.join("config").is_file() {
+        root.to_path_buf()
+    } else {
+        dot_git
+    };
+    let common_dir = std::fs::read_to_string(git_dir.join("commondir"))
+        .ok()
+        .map(|s| {
+            let rel = PathBuf::from(s.trim());
+            if rel.is_absolute() { rel } else { git_dir.join(rel) }
+        })
+        .unwrap_or_else(|| git_dir.clone());
+    (git_dir, common_dir)
+}
+
 /// The overrides for the repository at `root` (cached; one `git config` call when the
 /// repository's config changed). Listing the config never runs anything.
 pub fn untrusted_overrides(
@@ -103,10 +158,10 @@ pub fn untrusted_overrides(
     policy: &UntrustedPolicy,
     cancel: &CancelToken,
 ) -> Result<Vec<(String, String)>, GitError> {
-    let git_dir = root.join(".git");
+    let (git_dir, common_dir) = resolve_git_dir(root);
     let key: CacheKey = (
         policy.hooks_dir.clone(),
-        mtime(&git_dir.join("config")),
+        mtime(&common_dir.join("config")),
         mtime(&git_dir.join("config.worktree")),
     );
     if let Some((k, v)) = CACHE
@@ -142,8 +197,13 @@ mod tests {
         let list = [
             e("global", "credential.helper", "osxkeychain"),
             e("local", "filter.lfs.process", "git-lfs filter-process"),
+            e("local", "filter.a.clean", "true"),
+            e("local", "filter.A.clean", "evil"),
             e("local", "diff.evil.textconv", "sh -c x"),
             e("worktree", "core.sshCommand", "evil"),
+            e("local", "gpg.ssh.defaultKeyCommand", "evil"),
+            e("local", "uploadpack.packObjectsHook", "evil"),
+            e("local", "submodule.evil.update", "!evil"),
             e("local", "user.name", "Someone"),
         ];
         let o = overrides_for(&list, Path::new("/no-hooks"));
@@ -151,8 +211,13 @@ mod tests {
         assert_eq!(get("core.fsmonitor"), Some("false"));
         assert_eq!(get("core.hooksPath"), Some("/no-hooks"));
         assert_eq!(get("filter.lfs.process"), Some(""));
+        assert_eq!(get("filter.a.clean"), Some(""));
+        assert_eq!(get("filter.A.clean"), Some(""));
         assert_eq!(get("diff.evil.textconv"), Some(""));
         assert_eq!(get("core.sshCommand"), Some("ssh"));
+        assert_eq!(get("gpg.ssh.defaultKeyCommand"), Some(""));
+        assert_eq!(get("uploadpack.packObjectsHook"), Some(""));
+        assert_eq!(get("submodule.evil.update"), Some("none"));
         assert_eq!(get("credential.helper"), None, "the user's global helper stays");
         assert_eq!(get("user.name"), None);
     }

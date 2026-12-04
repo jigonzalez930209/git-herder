@@ -143,137 +143,16 @@ pub(crate) fn commit_box(
     });
 }
 
-pub(crate) fn sync_bar(ui: &mut Ui, v: &RepoView, id: ProjectId, pull: PullStrategy, cmds: &mut Vec<Cmd>) {
-    let Some(s) = &v.status else { return };
-    ui.horizontal_wrapped(|ui| {
-        if crate::ui::style::icon_text_button(ui, "download", t("cmd.fetch")).clicked() {
-            cmds.push(Cmd::Git(
-                id,
-                GitOp::Fetch {
-                    remote: None,
-                    prune: true,
-                },
-            ));
-        }
-        if crate::ui::style::icon_text_button(ui, "arrow-down-to-line", &tf("sync.pull", &[&s.behind]))
-            .clicked()
-        {
-            cmds.push(Cmd::Git(id, GitOp::Pull(pull)));
-        }
-        let publish = s.upstream.is_none() && s.branch.is_some();
-        let label = if publish {
-            t("sync.publish")
-        } else {
-            &tf("sync.push", &[&s.ahead])
-        };
-        if crate::ui::style::icon_text_button(
-            ui,
-            if publish {
-                "cloud-upload"
-            } else {
-                "arrow-up-from-line"
-            },
-            label,
-        )
-        .clicked()
-        {
-            cmds.push(Cmd::Git(
-                id,
-                GitOp::Push {
-                    remote: None,
-                    branch: s.branch.clone(),
-                    set_upstream: publish,
-                    force_with_lease: false,
-                    tags: false,
-                },
-            ));
-        }
-        crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
-            if ui.button(t("sync.force_with_lease")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::Push {
-                        remote: None,
-                        branch: s.branch.clone(),
-                        set_upstream: false,
-                        force_with_lease: true,
-                        tags: false,
-                    },
-                ));
-                ui.close();
-            }
-            if ui.button(t("sync.push_tags")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::Push {
-                        remote: None,
-                        branch: None,
-                        set_upstream: false,
-                        force_with_lease: false,
-                        tags: true,
-                    },
-                ));
-                ui.close();
-            }
-            for (k, st) in [
-                ("pull.ff_only", PullStrategy::FastForwardOnly),
-                ("pull.merge", PullStrategy::Merge),
-                ("pull.rebase", PullStrategy::Rebase),
-            ] {
-                if ui.button(format!("{} ({})", t("cmd.pull"), t(k))).clicked() {
-                    cmds.push(Cmd::Git(id, GitOp::Pull(st)));
-                    ui.close();
-                }
-            }
-            if ui.button(t("cmd.stash")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::StashPush {
-                        message: None,
-                        include_untracked: true,
-                        paths: Vec::new(),
-                    },
-                ));
-                ui.close();
-            }
-            if ui.button(t("cmd.undo")).clicked() {
-                cmds.push(Cmd::UndoLast(id));
-                ui.close();
-            }
-        });
-    });
-}
-
 pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let conventional = app.store.data.settings.conventional_commits;
     let signoff = app.store.data.settings.signoff;
     let ai = app.store.data.settings.ai.enabled;
-    let pull = app.pull_strategy(id);
     let root = app.store.project(id).map(|p| p.path.clone()).unwrap_or_default();
     let v = app.view(id);
-    sync_bar(ui, v, id, pull, cmds);
     let Some(s) = v.status.clone() else {
         ui.spinner();
         return;
     };
-    if let Some(op) = s.operation {
-        crisol::banner(
-            ui,
-            ui.visuals().warn_fg_color,
-            &tf("changes.in_progress", &[&format!("{op:?}")]),
-            |ui| {
-                for (k, a) in [
-                    ("seq.continue", SequencerAction::Continue),
-                    ("seq.skip", SequencerAction::Skip),
-                    ("seq.abort", SequencerAction::Abort),
-                ] {
-                    if ui.button(t(k)).clicked() {
-                        cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: a }));
-                    }
-                }
-            },
-        );
-    }
     if !s.is_dirty() {
         ui.label(crate::ui::muted(ui, t("changes.clean")));
     }
@@ -375,7 +254,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
                     }
                 });
             let top = ui.cursor().top();
-            commit_box(ui, v, id, conventional, signoff, ai, cmds);
+            crate::ui::read_only::git_scope(ui, |ui| commit_box(ui, v, id, conventional, signoff, ai, cmds));
             let h = ui.cursor().top() - top;
             ui.data_mut(|d| d.insert_temp(box_id, h));
         },

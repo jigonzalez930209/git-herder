@@ -79,7 +79,10 @@ pub fn menu(ctx: &egui::Context, v: &mut RepoView, id: ProjectId, cmds: &mut Vec
                 ui.label(RichText::new(tf("dnd.title", &[&p.src, &p.dst])).strong());
                 ui.separator();
                 let mut choice = |ui: &mut Ui, label: String, detail: String, cmd: Cmd| {
-                    if ui.button(label).on_hover_text(&detail).clicked() {
+                    if crate::ui::read_only::git_button(ui, label)
+                        .on_hover_text(&detail)
+                        .clicked()
+                    {
                         cmds.push(cmd);
                         close = true;
                     }

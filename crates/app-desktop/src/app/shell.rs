@@ -109,3 +109,64 @@ impl eframe::App for App {
         self.shutdown();
     }
 }
+
+/// Thread-safe `eframe::App` wrapper so detached windows run as independent
+/// deferred viewports (`ViewportClass::Deferred`) instead of depending on
+/// root-window redraws (which stall on Wayland when the root window is occluded).
+pub struct NativeApp(pub std::sync::Arc<std::sync::Mutex<App>>);
+
+impl NativeApp {
+    pub fn new(app: App) -> Self {
+        Self(std::sync::Arc::new(std::sync::Mutex::new(app)))
+    }
+}
+
+impl eframe::App for NativeApp {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Ok(mut app) = self.0.lock() {
+            app.logic(ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let detached_specs = {
+            let Ok(mut app) = self.0.lock() else {
+                return;
+            };
+            let mut specs = Vec::new();
+            for id in app.detached.clone() {
+                let Some(name) = app.store.project(id).map(|p| p.name.clone()) else {
+                    app.handle(&ctx, Cmd::AttachTab(id));
+                    continue;
+                };
+                let focus = app.focus_detached == Some(id);
+                if focus {
+                    app.focus_detached = None;
+                }
+                specs.push((id, name, focus));
+            }
+            for cmd in show_workbench(ui, &mut *app) {
+                app.handle(&ctx, cmd);
+            }
+            if let Some(()) = ui::dialogs::prompt_submitted(&mut app, &ctx) {
+                app.handle_prompt_submit(&ctx);
+            }
+            specs
+        };
+        ui::detached::show_deferred(&self.0, &ctx, detached_specs);
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        self.0
+            .lock()
+            .map(|app| app.clear_color(visuals))
+            .unwrap_or([0.0, 0.0, 0.0, 1.0])
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Ok(mut app) = self.0.lock() {
+            app.on_exit(gl);
+        }
+    }
+}

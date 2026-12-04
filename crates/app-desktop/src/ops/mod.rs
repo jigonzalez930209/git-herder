@@ -149,6 +149,7 @@ pub enum GitOp {
         remote: Option<String>,
         prune: bool,
     },
+    FetchAllBranches,
     Pull(PullStrategy),
     Push {
         remote: Option<String>,
@@ -256,6 +257,7 @@ impl GitOp {
             GitOp::StashApply { index, .. } => format!("Apply stash@{{{index}}}"),
             GitOp::StashDrop { index } => format!("Drop stash@{{{index}}}"),
             GitOp::Fetch { .. } => "Fetch".into(),
+            GitOp::FetchAllBranches => "Fetch & update all branches".into(),
             GitOp::Pull(_) => "Pull".into(),
             GitOp::Push {
                 force_with_lease: true,
@@ -293,6 +295,7 @@ impl GitOp {
         matches!(
             self,
             GitOp::Fetch { .. }
+                | GitOp::FetchAllBranches
                 | GitOp::Pull(_)
                 | GitOp::Push { .. }
                 | GitOp::DeleteRemoteBranch { .. }
@@ -350,7 +353,7 @@ impl GitOp {
             GitOp::Revert(_) => OpKind::Revert,
             GitOp::Pull(_) => OpKind::Pull,
             GitOp::Push { .. } => OpKind::Push,
-            GitOp::Fetch { .. } => OpKind::Fetch,
+            GitOp::Fetch { .. } | GitOp::FetchAllBranches => OpKind::Fetch,
             GitOp::CreateTag { .. } | GitOp::DeleteTag(_) => OpKind::Tag,
             GitOp::Undo(_)
             | GitOp::Stage(_)

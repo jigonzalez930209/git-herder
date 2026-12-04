@@ -46,10 +46,10 @@ fn shortcuts_open_overlays_and_respect_contexts() {
     assert!(h.state().palette.open, "palette opened by its shortcut");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
-    // Ctrl+K: shortcuts reference.
+    // Ctrl+K: Settings opened to Shortcuts.
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(2);
-    assert!(h.state().shortcuts_open);
+    assert!(h.state().settings_open);
     // Ctrl+Shift+H (jump to HEAD) needs a repository tab: harmless no-op here.
     h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::H);
     h.run_steps(2);
@@ -190,7 +190,7 @@ fn commit_everything_with_ctrl_enter_when_nothing_is_staged() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(ready(&h), "status loaded");
-    // General is the default view; switch to Changes from the activity bar.
+    // Dirty repo defaults to Changes; clicking the tab keeps it selected.
     h.get_by_role_and_label(egui::accesskit::Role::Tab, "Changes")
         .click();
     h.run_steps(2);

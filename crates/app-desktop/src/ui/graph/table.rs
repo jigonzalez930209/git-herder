@@ -78,7 +78,8 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
     }
 
     // Columns (order and widths per repository); compact keeps only graph + summary.
-    let cols = header::columns(&v.prefs);
+    let avail_w = ui.available_width();
+    let cols = header::columns_for_width(&v.prefs, avail_w);
     let cols_w = header::total(&cols);
     // Header strip above the table (drawn after it, when the scroll offset is known).
     let header_rect = (!cols.is_empty()).then(|| {
@@ -108,6 +109,7 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
         }
     };
     let mid_w = |gw: f32| content_w - cols_w - 8.0 - (gw + 4.0);
+    let compact = v.prefs.compact;
     let lines: Vec<(Vec<usize>, f32)> = v
         .rows
         .iter()
@@ -122,12 +124,20 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
                     v.radar.as_ref().and_then(|r| r.as_ref().ok()),
                     px.badges.get(&c.oid).map(Vec::as_slice),
                 );
-                rows::wrap(&rows::widths(ui, &badges), rows::budget(mid_w(gw_of(l)), 0.0))
+                let bud = rows::budget(mid_w(gw_of(l)), 0.0, compact);
+                rows::wrap(&rows::widths(ui, &badges, bud), bud)
             }
             _ => (Vec::new(), 0.0),
         })
         .collect();
-    let row_h = |r: usize| rows::row_height(lines[r].0.len());
+    let row_h = |r: usize| {
+        let n = lines[r].0.len();
+        rows::row_height(if compact {
+            n.min(rows::COMPACT_MAX_LINES)
+        } else {
+            n
+        })
+    };
     let offsets = rows::offsets((0..n).map(|r| row_h(r) + if open == Some(r) { DETAIL_H } else { 0.0 }));
     let mut area = egui::ScrollArea::both()
         .id_salt(("graph-scroll", id))
@@ -309,26 +319,14 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
                             v.radar.as_ref().and_then(|r| r.as_ref().ok()),
                             px.badges.get(&c.oid).map(Vec::as_slice),
                         );
-                        let mut it = badges.iter();
-                        for (i, count) in per_line.iter().enumerate() {
-                            let y = top + i as f32 * rows::LINE_H;
-                            let r = egui::Rect::from_min_size(
-                                egui::pos2(mid_rect.left(), y),
-                                egui::vec2(mid_rect.width(), ROW_H),
-                            );
-                            let mut bu = ui.new_child(
-                                egui::UiBuilder::new()
-                                    .max_rect(r)
-                                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                            );
-                            bu.set_clip_rect(r.intersect(row_clip));
-                            bu.spacing_mut().item_spacing.x = rows::BADGE_GAP;
-                            for b in it.by_ref().take(*count) {
-                                let r =
-                                    crate::ui::style::badge(&mut bu, Some(b.icon), &b.text, b.color, b.kind);
-                                probe("badge", &oid, r.rect);
-                            }
-                        }
+                        let badge_box = egui::Rect::from_min_size(
+                            egui::pos2(mid_rect.left(), top),
+                            egui::vec2(*block_w, row_h(row)),
+                        );
+                        rows::draw_badges(
+                            ui, &resp, row_clip, badge_box, id, row, &oid, compact, per_line, &badges,
+                            &mut cmds,
+                        );
                         ui.add_space(block_w + 8.0);
                     }
                     let (x, w) = (ui.cursor().min.x, ui.available_width().max(10.0));
@@ -401,19 +399,17 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
                 .context_menu(|ui| context_menu(ui, id, v, &c, &px.commands, &mut cmds));
             } else if oid == WORKTREE_ROW {
                 resp.context_menu(|ui| {
-                    if ui.button(t("cmd.stage_all")).clicked() {
+                    if crate::ui::read_only::git_button(ui, t("cmd.stage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::StageAll));
                         ui.close();
                     }
-                    if ui.button(t("cmd.stash")).clicked() {
-                        cmds.push(Cmd::Git(
-                            id,
-                            GitOp::StashPush {
-                                message: None,
-                                include_untracked: true,
-                                paths: Vec::new(),
-                            },
-                        ));
+                    if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
+                        let stash = GitOp::StashPush {
+                            message: None,
+                            include_untracked: true,
+                            paths: Vec::new(),
+                        };
+                        cmds.push(Cmd::Git(id, stash));
                         ui.close();
                     }
                 });
@@ -483,7 +479,7 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
         let cols_left = hr.left() - out.state.clamped_offset().x + content_w - cols_w;
         let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(hr));
         hui.set_clip_rect(hr.intersect(ui.clip_rect()));
-        header::show(&mut hui, hr, cols_left, &mut app.view(id).prefs);
+        header::show(&mut hui, hr, cols_left, &mut app.view(id).prefs, avail_w);
     }
     // Paged loading: ask for the next block when the last rows become visible.
     let v = app.view(id);

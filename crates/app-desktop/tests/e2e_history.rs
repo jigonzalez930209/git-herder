@@ -62,7 +62,8 @@ fn recover_a_lost_commit_from_the_reflog() {
 
     send(&mut h, Cmd::ShowView(id, InspectorTab::Tools));
     h.run_steps(2);
-    h.get_by_label_contains("Reflog").click(); // unfold the section
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Reflog")
+        .click();
     h.run_steps(2);
     h.get_by_label("Load reflog").click();
     settle(&mut h);

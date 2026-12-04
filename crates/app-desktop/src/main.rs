@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crisol::eframe;
-use git_herder::{App, Options, diagnostics, instance};
+use git_herder::{App, NativeApp, Options, diagnostics, instance};
 
 fn usage() -> ! {
     println!(
@@ -147,7 +147,7 @@ fn main() -> eframe::Result {
                 remote_rx,
                 ephemeral: false,
             };
-            Ok(Box::new(App::new(&cc.egui_ctx, opts)))
+            Ok(Box::new(NativeApp::new(App::new(&cc.egui_ctx, opts))))
         }),
     )
 }

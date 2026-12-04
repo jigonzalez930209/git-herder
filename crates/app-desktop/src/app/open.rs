@@ -66,13 +66,31 @@ const LAUNCHABLE: &[&str] = &[
     "php",
 ];
 
-/// Whether opening `path` with the system's default action could run a program.
-pub fn is_launchable(path: &Path) -> bool {
+fn has_launchable_ext(path: &Path) -> bool {
     let ext = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    if LAUNCHABLE.contains(&ext.as_str()) {
+    LAUNCHABLE.contains(&ext.as_str())
+}
+
+/// Spawns `cmd` and reaps it on a background thread so Unix never keeps a zombie.
+pub fn spawn_detached(mut cmd: std::process::Command) -> std::io::Result<()> {
+    let mut child = cmd.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Whether opening `path` with the system's default action could run a program.
+pub fn is_launchable(path: &Path) -> bool {
+    if has_launchable_ext(path) {
+        return true;
+    }
+    if let Ok(real) = std::fs::canonicalize(path)
+        && has_launchable_ext(&real)
+    {
         return true;
     }
     #[cfg(unix)]
@@ -99,18 +117,15 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
         // explorer parses `/select,"<path>"` itself; standard argument quoting breaks it.
         // Windows paths cannot contain `"`.
         use std::os::windows::process::CommandExt;
-        return std::process::Command::new("explorer")
-            .raw_arg(format!("/select,\"{}\"", path.display()))
-            .spawn()
-            .map(drop);
+        let mut cmd = std::process::Command::new("explorer");
+        cmd.raw_arg(format!("/select,\"{}\"", path.display()));
+        return spawn_detached(cmd);
     }
     #[cfg(target_os = "macos")]
     {
-        return std::process::Command::new("open")
-            .arg("-R")
-            .arg(path)
-            .spawn()
-            .map(drop);
+        let mut cmd = std::process::Command::new("open");
+        cmd.arg("-R").arg(path);
+        return spawn_detached(cmd);
     }
     #[allow(unreachable_code)]
     match path.parent() {

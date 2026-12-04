@@ -3,7 +3,7 @@
 //! (API key) and body go in a private temporary config file read with `curl -K`, never
 //! on the command line where other processes could see them. Every request is counted
 //! in [`REQUESTS`] (tests assert none happens while the assistant is off).
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -150,12 +150,28 @@ fn fake(system: &str, prompt: &str) -> String {
     format!("feat: update {files} files\n\nDrafted by the fake provider.")
 }
 
+const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
+
+fn check_curl_value(label: &str, value: &str) -> Result<(), String> {
+    if value.chars().any(|c| matches!(c, '\r' | '\n' | '\0')) {
+        return Err(format!("{label} contains invalid control characters"));
+    }
+    Ok(())
+}
+
 /// Sends one request and returns the answer text.
 pub fn ask(s: &AiSettings, system: &str, prompt: &str, cancel: &CancelToken) -> Result<String, String> {
     if s.provider == AiProvider::Fake {
         return Ok(fake(system, prompt));
     }
     let (url, headers, body) = request(s, system, prompt)?;
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("AI base URL must start with http:// or https://".into());
+    }
+    check_curl_value("url", &url)?;
+    for h in &headers {
+        check_curl_value("header", h)?;
+    }
     let dir = tempfile::Builder::new()
         .prefix("gh-ai-")
         .tempdir()
@@ -202,23 +218,37 @@ pub fn ask(s: &AiSettings, system: &str, prompt: &str, cancel: &CancelToken) -> 
         cmd.creation_flags(0x0800_0000);
     }
     let mut child = cmd.spawn().map_err(|e| format!("curl: {e}"))?;
+    let mut stdout = child.stdout.take().ok_or("curl: missing stdout")?;
+    let mut stderr = child.stderr.take().ok_or("curl: missing stderr")?;
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.by_ref().take(MAX_RESPONSE_BYTES).read_to_end(&mut buf);
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.by_ref().take(MAX_RESPONSE_BYTES).read_to_end(&mut buf);
+        buf
+    });
     let start = Instant::now();
-    loop {
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            break;
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
         }
         if cancel.is_cancelled() || start.elapsed() > TIMEOUT {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = (out_thread.join(), err_thread.join());
             return Err("cancelled".into());
         }
         std::thread::sleep(Duration::from_millis(50));
+    };
+    let out = out_thread.join().unwrap_or_default();
+    let err = err_thread.join().unwrap_or_default();
+    if !status.success() {
+        return Err(String::from_utf8_lossy(&err).trim().to_owned());
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
-    }
-    parse(s.provider, &String::from_utf8_lossy(&out.stdout))
+    parse(s.provider, &String::from_utf8_lossy(&out))
 }
 
 #[cfg(test)]
@@ -270,5 +300,17 @@ mod tests {
             .unwrap_err(),
             "bad key"
         );
+    }
+
+    #[test]
+    fn rejects_bad_url_and_newline_injection() {
+        let mut s = settings(AiProvider::Ollama);
+        s.base_url = "file:///etc/passwd".into();
+        let err = ask(&s, "sys", "hi", &CancelToken::new()).unwrap_err();
+        assert!(err.contains("http://"));
+
+        s.base_url = "http://localhost:11434\noutput = /tmp/pwn".into();
+        let err = ask(&s, "sys", "hi", &CancelToken::new()).unwrap_err();
+        assert!(err.contains("control characters"));
     }
 }

@@ -4,6 +4,10 @@
 use super::*;
 
 pub(crate) fn radar_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
+    if v.radar.is_none() && !v.radar_loading && !v.radar_tried {
+        v.radar_tried = true;
+        cmds.push(Cmd::LoadRadar(id));
+    }
     ui.horizontal(|ui| {
         crate::ui::style::section(ui, t("radar.title"));
         if crate::ui::style::icon_button(ui, "refresh-cw", t("radar.refresh")) {
@@ -43,8 +47,7 @@ pub(crate) fn radar_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
                     if !h.author.is_empty() {
                         ui.label(crate::ui::muted(ui, tf("radar.by", &[&h.author])));
                     }
-                    if ui
-                        .small_button(t("radar.rehearse"))
+                    if crate::ui::read_only::git_small_button(ui, t("radar.rehearse"))
                         .on_hover_text(t("radar.rehearse_hint"))
                         .clicked()
                     {

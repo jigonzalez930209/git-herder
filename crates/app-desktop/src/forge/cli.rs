@@ -80,14 +80,29 @@ impl ForgeCli {
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", self.program))?;
+        let mut stdout = child.stdout.take().ok_or("missing stdout")?;
+        let mut stderr = child.stderr.take().ok_or("missing stderr")?;
+        let out_thread = std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = stdout.by_ref().take(4 * 1024 * 1024).read_to_end(&mut buf);
+            buf
+        });
+        let err_thread = std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = stderr.by_ref().take(4 * 1024 * 1024).read_to_end(&mut buf);
+            buf
+        });
         let start = Instant::now();
         loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                let out = child.wait_with_output().map_err(|e| e.to_string())?;
+                let out = out_thread.join().unwrap_or_default();
+                let err_bytes = err_thread.join().unwrap_or_default();
                 return if status.success() {
-                    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+                    Ok(String::from_utf8_lossy(&out).into_owned())
                 } else {
-                    let err = String::from_utf8_lossy(&out.stderr);
+                    let err = String::from_utf8_lossy(&err_bytes);
                     Err(err
                         .lines()
                         .find(|l| !l.trim().is_empty())
@@ -98,6 +113,7 @@ impl ForgeCli {
             if cancel.is_cancelled() || start.elapsed() > TIMEOUT {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = (out_thread.join(), err_thread.join());
                 return Err(if cancel.is_cancelled() {
                     "cancelled"
                 } else {
@@ -190,20 +206,21 @@ impl ForgeCli {
         title: &str,
         cancel: &CancelToken,
     ) -> Result<String, String> {
+        git_core::validate_branch_name(branch).map_err(|e| e.to_string())?;
+        let head_flag = format!("--head={branch}");
+        let source_flag = format!("--source-branch={branch}");
+        let title_flag = format!("--title={title}");
         let args: Vec<&str> = match self.forge {
-            Forge::GitHub => vec!["pr", "create", "--head", branch, "--title", title, "--body", ""],
+            Forge::GitHub => vec!["pr", "create", &head_flag, &title_flag, "--body="],
             Forge::GitLab => vec![
                 "mr",
                 "create",
-                "--source-branch",
-                branch,
-                "--title",
-                title,
-                "--description",
-                "",
+                &source_flag,
+                &title_flag,
+                "--description=",
                 "--yes",
             ],
-            Forge::Gitea => vec!["pulls", "create", "--head", branch, "--title", title],
+            Forge::Gitea => vec!["pulls", "create", &head_flag, &title_flag],
         };
         self.run(dir, &args, cancel).map(|o| o.trim().to_owned())
     }

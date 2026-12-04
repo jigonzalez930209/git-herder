@@ -24,6 +24,7 @@ mod prompts;
 mod types;
 pub use types::*;
 mod shell;
+pub use shell::NativeApp;
 mod tabs;
 mod tick;
 
@@ -62,6 +63,14 @@ pub struct PendingConfirm {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DashboardTab {
+    #[default]
+    Overview,
+    SearchActivity,
+    Workspace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BottomTab {
     #[default]
     Terminal,
@@ -93,9 +102,10 @@ pub struct App {
     pub clone: Option<CloneDialog>,
     pub picker: picker::Picker,
     pub settings_open: bool,
+    pub settings_tab: Option<usize>,
     pub settings_draft: Settings,
-    pub shortcuts_open: bool,
     pub about_open: bool,
+    pub dashboard_tab: DashboardTab,
     pub bottom_tab: BottomTab,
     pub console: ui::console::ConsoleState,
     pub output_filter: ui::console::OutputFilter,
@@ -277,10 +287,29 @@ impl App {
             .filter(|p| p.overrides.trusted)
             .map(|p| p.path.clone())
             .collect();
-        if let Some(e) = &engine.git_error {
+        engine.builtin_reader = store.data.settings.builtin_reader;
+        crate::ui::read_only::set(engine.git.is_none());
+        if engine.read_only() {
+            if let Some(e) = &engine.git_error {
+                tracing::warn!("{}", tf("banner.git_missing", &[e]));
+            }
+            banners.push(Banner {
+                warn: true,
+                text: t("banner.read_only").to_owned(),
+            });
+        } else if let Some(e) = &engine.git_error {
             banners.push(Banner {
                 warn: true,
                 text: tf("banner.git_missing", &[e]),
+            });
+        } else if engine.git.is_none() {
+            // Forced with GIT_HERDER_READ_ONLY=1 while the built-in reader is off.
+            banners.push(Banner {
+                warn: true,
+                text: tf(
+                    "banner.git_missing",
+                    &[&format!("{}=1", crate::engine::FORCE_ENV)],
+                ),
             });
         }
         let plugins = crate::plugins::PluginsState::new(
@@ -319,8 +348,9 @@ impl App {
             clone: None,
             picker: Default::default(),
             settings_open: false,
-            shortcuts_open: false,
+            settings_tab: None,
             about_open: false,
+            dashboard_tab: DashboardTab::Overview,
             bottom_tab: BottomTab::Terminal,
             console: Default::default(),
             output_filter: Default::default(),

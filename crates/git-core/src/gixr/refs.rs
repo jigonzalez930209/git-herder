@@ -368,7 +368,7 @@ fn commit_line(r: &gix::Repository, id: ObjectId) -> (i64, String) {
 }
 
 /// The ref a local branch tracks (`branch.<name>.remote` / `.merge`), if configured.
-fn upstream(r: &gix::Repository, branch: &str) -> Option<String> {
+pub(super) fn upstream(r: &gix::Repository, branch: &str) -> Option<String> {
     // `branch.<name>.remote = .`: the upstream is a local branch, `merge` as is.
     let short = branch.strip_prefix("refs/heads/")?;
     let config = r.config_snapshot();

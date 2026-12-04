@@ -72,7 +72,9 @@ impl FileSymbols {
 
 impl Engine {
     pub fn semantic_commit(&self, id: ProjectId, path: &Path, oid: String) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Semantic(id, oid, Err(e)));
+        };
         let cache = self.symbols.clone();
         self.submit(
             Some(id),
@@ -101,7 +103,9 @@ impl Engine {
     }
 
     pub fn file_symbols(&self, id: ProjectId, path: &Path, file: String) {
-        let Some(repo) = self.repo(path) else { return };
+        let Some(repo) = self.repo(path) else {
+            return self.needs_git(id, move |e| Job::Symbols(id, Err(e)));
+        };
         let cache = self.symbols.clone();
         self.submit(
             Some(id),

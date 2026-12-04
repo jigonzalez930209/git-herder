@@ -87,6 +87,9 @@ pub(super) fn sync_buttons(
             },
         ));
     }
+    if crate::ui::style::icon_button(ui, "folder-sync", t("sync.tip_fetch_all_branches")) {
+        cmds.push(Cmd::Git(id, GitOp::FetchAllBranches));
+    }
     let (other_behind, lines) = others(v, false);
     let head = if s.behind > 0 {
         tf("sync.tip_pull", &[&s.behind, &branch])
@@ -124,4 +127,57 @@ pub(super) fn sync_buttons(
             },
         ));
     }
+    crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
+        if crate::ui::read_only::git_button(ui, t("sync.force_with_lease")).clicked() {
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::Push {
+                    remote: None,
+                    branch: s.branch.clone(),
+                    set_upstream: false,
+                    force_with_lease: true,
+                    tags: false,
+                },
+            ));
+            ui.close();
+        }
+        if crate::ui::read_only::git_button(ui, t("sync.push_tags")).clicked() {
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::Push {
+                    remote: None,
+                    branch: None,
+                    set_upstream: false,
+                    force_with_lease: false,
+                    tags: true,
+                },
+            ));
+            ui.close();
+        }
+        for (k, st) in [
+            ("pull.ff_only", PullStrategy::FastForwardOnly),
+            ("pull.merge", PullStrategy::Merge),
+            ("pull.rebase", PullStrategy::Rebase),
+        ] {
+            if crate::ui::read_only::git_button(ui, format!("{} ({})", t("cmd.pull"), t(k))).clicked() {
+                cmds.push(Cmd::Git(id, GitOp::Pull(st)));
+                ui.close();
+            }
+        }
+        if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::StashPush {
+                    message: None,
+                    include_untracked: true,
+                    paths: Vec::new(),
+                },
+            ));
+            ui.close();
+        }
+        if crate::ui::read_only::git_button(ui, t("cmd.undo")).clicked() {
+            cmds.push(Cmd::UndoLast(id));
+            ui.close();
+        }
+    });
 }

@@ -4,7 +4,7 @@ use crisol::egui::{self, RichText, Ui};
 use git_core::Commit;
 use repo_store::ProjectId;
 
-use crate::app::{App, Cmd};
+use crate::app::{App, Cmd, DashboardTab};
 use crate::i18n::{t, tf};
 
 #[derive(Default)]
@@ -28,14 +28,13 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     ui.horizontal(|ui| {
         ui.heading(t("dashboard.title"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .button(t("cmd.pull-all"))
+            if crate::ui::read_only::git_button(ui, t("cmd.pull-all"))
                 .on_hover_text(t("dashboard.pull_all_hint"))
                 .clicked()
             {
                 cmds.push(Cmd::PullAllFf);
             }
-            if ui.button(t("cmd.fetch-all")).clicked() {
+            if crate::ui::read_only::git_button(ui, t("cmd.fetch-all")).clicked() {
                 cmds.push(Cmd::FetchAll);
             }
             if ui.button(t("cmd.refresh-all")).clicked() {
@@ -48,6 +47,29 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         });
     });
 
+    ui.horizontal(|ui| {
+        for (tab, key) in [
+            (DashboardTab::Overview, "dashboard.tab.overview"),
+            (DashboardTab::SearchActivity, "dashboard.tab.search"),
+            (DashboardTab::Workspace, "dashboard.tab.workspace"),
+        ] {
+            ui.selectable_value(&mut app.dashboard_tab, tab, t(key));
+        }
+    });
+    ui.separator();
+
+    egui::ScrollArea::vertical()
+        .id_salt("dash-body")
+        .auto_shrink(false)
+        .show(ui, |ui| match app.dashboard_tab {
+            DashboardTab::Overview => show_overview(app, ui, now, &mut cmds),
+            DashboardTab::SearchActivity => show_search_activity(app, ui, now, &mut cmds),
+            DashboardTab::Workspace => crate::ui::workspace_panel::show(app, ui, &mut cmds),
+        });
+    cmds
+}
+
+fn show_overview(app: &mut App, ui: &mut Ui, now: i64, cmds: &mut Vec<Cmd>) {
     // KPI row.
     let views = &app.views;
     let projects = &app.store.data.projects;
@@ -104,8 +126,108 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         }
     });
     ui.add_space(6.0);
-    crate::ui::attention::section(app, ui, &mut cmds);
-    crate::ui::timeline::section(app, ui, &mut cmds);
+    crate::ui::attention::section(app, ui, cmds);
+    ui.add_space(6.0);
+
+    let views = &app.views;
+    let projects = &app.store.data.projects;
+    // Repository table.
+    egui::Grid::new("dash-grid")
+        .striped(true)
+        .num_columns(7)
+        .spacing([14.0, 6.0])
+        .show(ui, |ui| {
+            for k in [
+                "dashboard.col_repo",
+                "dashboard.col_branch",
+                "dashboard.col_changes",
+                "dashboard.col_sync",
+                "dashboard.col_size",
+                "dashboard.col_last",
+                "",
+            ] {
+                ui.label(RichText::new(if k.is_empty() { "" } else { t(k) }).strong());
+            }
+            ui.end_row();
+            for p in projects {
+                let v = views.get(&p.id);
+                let st = v.and_then(|v| v.status.as_ref());
+                ui.horizontal(|ui| {
+                    crate::ui::pill(ui, " ", crate::ui::rgb(p.color));
+                    if ui.link(&p.name).clicked() {
+                        cmds.push(Cmd::OpenTab(p.id));
+                    }
+                });
+                match st {
+                    Some(s) => {
+                        let branch = s
+                            .branch
+                            .clone()
+                            .unwrap_or_else(|| t("status.detached").to_owned());
+                        ui.label(RichText::new(branch).monospace());
+                        if s.is_dirty() {
+                            ui.label(tf(
+                                "dashboard.changes",
+                                &[&s.staged(), &(s.entries.len() - s.staged())],
+                            ));
+                        } else {
+                            ui.label(crate::ui::muted(ui, t("sidebar.clean")));
+                        }
+                        let mut sync = String::new();
+                        if s.ahead > 0 {
+                            sync += &format!("⬆{} ", s.ahead);
+                        }
+                        if s.behind > 0 {
+                            sync += &format!("⬇{}", s.behind);
+                        }
+                        if let Some(op) = s.operation {
+                            sync += &format!(" {op:?}");
+                        }
+                        ui.label(if sync.is_empty() { "✔".into() } else { sync });
+                    }
+                    None => {
+                        let txt = if v.is_some_and(|v| v.missing) {
+                            t("sidebar.missing")
+                        } else {
+                            "…"
+                        };
+                        ui.label(txt);
+                        ui.label("");
+                        ui.label("");
+                    }
+                }
+                let size = v
+                    .and_then(|v| v.analytics.as_ref())
+                    .and_then(|a| a.disk.as_ref())
+                    .map(|d| crate::ui::bytes(d.total));
+                ui.label(size.unwrap_or_else(|| "—".into()));
+                let last = v
+                    .and_then(|v| v.commits.first())
+                    .map(|c| crate::ui::relative_time(c.committer_time, now));
+                ui.label(last.unwrap_or_else(|| "—".into()));
+                ui.horizontal(|ui| {
+                    if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
+                        cmds.push(Cmd::Refresh(p.id));
+                    }
+                    if crate::ui::read_only::git_scope(ui, |ui| {
+                        crate::ui::style::icon_button(ui, "download", t("cmd.fetch"))
+                    }) {
+                        cmds.push(Cmd::Git(
+                            p.id,
+                            crate::ops::GitOp::Fetch {
+                                remote: None,
+                                prune: false,
+                            },
+                        ));
+                    }
+                });
+                ui.end_row();
+            }
+        });
+}
+
+fn show_search_activity(app: &mut App, ui: &mut Ui, now: i64, cmds: &mut Vec<Cmd>) {
+    crate::ui::timeline::section(app, ui, cmds);
     ui.add_space(6.0);
 
     // Ask the history (AI): the answer fills the search fields below, to check and run.
@@ -166,9 +288,10 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 &[&s.results.len(), &s.last_query],
             ),
         ));
+        let projects = &app.store.data.projects;
         egui::ScrollArea::vertical()
             .id_salt("gsearch")
-            .max_height(180.0)
+            .max_height(260.0)
             .show(ui, |ui| {
                 for (pid, c) in &s.results {
                     let name = projects
@@ -195,106 +318,4 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 }
             });
     }
-    ui.separator();
-
-    crate::ui::workspace_panel::show(app, ui, &mut cmds);
-    let views = &app.views;
-    let projects = &app.store.data.projects;
-    // Repository table.
-    egui::ScrollArea::vertical()
-        .id_salt("dash-table")
-        .auto_shrink(false)
-        .show(ui, |ui| {
-            egui::Grid::new("dash-grid")
-                .striped(true)
-                .num_columns(7)
-                .spacing([14.0, 6.0])
-                .show(ui, |ui| {
-                    for k in [
-                        "dashboard.col_repo",
-                        "dashboard.col_branch",
-                        "dashboard.col_changes",
-                        "dashboard.col_sync",
-                        "dashboard.col_size",
-                        "dashboard.col_last",
-                        "",
-                    ] {
-                        ui.label(RichText::new(if k.is_empty() { "" } else { t(k) }).strong());
-                    }
-                    ui.end_row();
-                    for p in projects {
-                        let v = views.get(&p.id);
-                        let st = v.and_then(|v| v.status.as_ref());
-                        ui.horizontal(|ui| {
-                            crate::ui::pill(ui, " ", crate::ui::rgb(p.color));
-                            if ui.link(&p.name).clicked() {
-                                cmds.push(Cmd::OpenTab(p.id));
-                            }
-                        });
-                        match st {
-                            Some(s) => {
-                                let branch = s
-                                    .branch
-                                    .clone()
-                                    .unwrap_or_else(|| t("status.detached").to_owned());
-                                ui.label(RichText::new(branch).monospace());
-                                if s.is_dirty() {
-                                    ui.label(tf(
-                                        "dashboard.changes",
-                                        &[&s.staged(), &(s.entries.len() - s.staged())],
-                                    ));
-                                } else {
-                                    ui.label(crate::ui::muted(ui, t("sidebar.clean")));
-                                }
-                                let mut sync = String::new();
-                                if s.ahead > 0 {
-                                    sync += &format!("⬆{} ", s.ahead);
-                                }
-                                if s.behind > 0 {
-                                    sync += &format!("⬇{}", s.behind);
-                                }
-                                if let Some(op) = s.operation {
-                                    sync += &format!(" {op:?}");
-                                }
-                                ui.label(if sync.is_empty() { "✔".into() } else { sync });
-                            }
-                            None => {
-                                let txt = if v.is_some_and(|v| v.missing) {
-                                    t("sidebar.missing")
-                                } else {
-                                    "…"
-                                };
-                                ui.label(txt);
-                                ui.label("");
-                                ui.label("");
-                            }
-                        }
-                        let size = v
-                            .and_then(|v| v.analytics.as_ref())
-                            .and_then(|a| a.disk.as_ref())
-                            .map(|d| crate::ui::bytes(d.total));
-                        ui.label(size.unwrap_or_else(|| "—".into()));
-                        let last = v
-                            .and_then(|v| v.commits.first())
-                            .map(|c| crate::ui::relative_time(c.committer_time, now));
-                        ui.label(last.unwrap_or_else(|| "—".into()));
-                        ui.horizontal(|ui| {
-                            if crate::ui::style::icon_button(ui, "refresh-cw", t("cmd.refresh")) {
-                                cmds.push(Cmd::Refresh(p.id));
-                            }
-                            if crate::ui::style::icon_button(ui, "download", t("cmd.fetch")) {
-                                cmds.push(Cmd::Git(
-                                    p.id,
-                                    crate::ops::GitOp::Fetch {
-                                        remote: None,
-                                        prune: false,
-                                    },
-                                ));
-                            }
-                        });
-                        ui.end_row();
-                    }
-                });
-        });
-    cmds
 }

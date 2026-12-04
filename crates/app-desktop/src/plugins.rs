@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use git_core::log::LogQuery;
 use git_core::{CancelToken, Git, Repo};
 use parking_lot::{Mutex, RwLock};
@@ -113,7 +113,7 @@ impl HostApp for Bridge {
             }
             "ui/notify" => {
                 let text = plugin_host::types::clean(&s(&p, "text").unwrap_or_default(), 300, false);
-                let _ = self.ui.send(UiRequest::Notify {
+                let _ = self.ui.try_send(UiRequest::Notify {
                     plugin: plugin.into(),
                     text,
                 });
@@ -122,7 +122,7 @@ impl HostApp for Bridge {
             "ui/open-url" => {
                 let url =
                     plugin_host::types::clean_url(s(&p, "url")).ok_or_else(|| bad("only http(s) links"))?;
-                let _ = self.ui.send(UiRequest::OpenUrl {
+                let _ = self.ui.try_send(UiRequest::OpenUrl {
                     plugin: plugin.into(),
                     url,
                 });
@@ -130,7 +130,7 @@ impl HostApp for Bridge {
             }
             "ops/request" => {
                 let op = parse_op(p.get("op").unwrap_or(&Value::Null)).map_err(|e| bad(&e))?;
-                let _ = self.ui.send(UiRequest::Op {
+                let _ = self.ui.try_send(UiRequest::Op {
                     plugin: plugin.into(),
                     repo: repo_path()?,
                     op,
@@ -223,6 +223,7 @@ pub struct PluginsState {
     pub proposed: Option<(ProjectId, String, GitOp)>,
     /// A long command result: (title, text).
     pub message: Option<(String, String)>,
+    pub last_open_url: Option<std::time::Instant>,
     pub settings_open: bool,
 }
 
@@ -233,8 +234,8 @@ impl PluginsState {
         trusted: HashSet<PathBuf>,
         consents: &[(String, String)],
     ) -> Self {
-        let (ui_tx, ui_rx) = unbounded();
-        let (done_tx, done_rx) = unbounded();
+        let (ui_tx, ui_rx) = bounded(256);
+        let (done_tx, done_rx) = bounded(256);
         let bridge = Arc::new(Bridge {
             git,
             trusted: Arc::new(RwLock::new(trusted)),
@@ -259,6 +260,7 @@ impl PluginsState {
             asked: HashSet::new(),
             proposed: None,
             message: None,
+            last_open_url: None,
             settings_open: false,
         }
     }

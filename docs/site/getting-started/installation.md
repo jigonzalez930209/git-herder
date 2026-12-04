@@ -3,8 +3,9 @@
 ## Requirements
 
 - **Git 2.36 or newer** available on your `PATH`. Git Herder runs your own `git`; it does
-  not bundle one. If Git is missing or too old, the app opens anyway and shows a banner
-  with the version it found.
+  not bundle one. If Git is missing or too old, the app opens in
+  [read-only mode](../app/read-only.md): you can browse history and changes, but not
+  change anything.
 - A 64-bit desktop: Linux (x86_64), Windows 10/11 (x86_64) or macOS (Apple Silicon or Intel).
 
 Check your Git version:

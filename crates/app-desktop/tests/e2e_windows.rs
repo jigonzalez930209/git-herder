@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use git_herder::app::{App, Cmd, Options};
+use git_herder::app::{App, Cmd, NativeApp, Options};
 use test_fixtures::{TestRepo, hermetic_env};
 
 fn settle(h: &mut Harness<'_, App>) {
@@ -81,4 +81,77 @@ fn detach_a_repository_into_its_own_window_and_back() {
     assert!(tabs(&h).contains(&id));
     assert_eq!(h.state().active(), Some(id));
     assert!(h.query_by_label("Back to the main window").is_none());
+}
+
+fn settle_native(h: &mut Harness<'_, NativeApp>) {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(60) {
+        h.run_steps(3);
+        let idle = {
+            let app = h.state().0.lock().unwrap();
+            app.engine.sched.is_idle() && !app.watcher.has_pending()
+        };
+        if idle {
+            h.run_steps(3);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("UI did not settle");
+}
+
+#[test]
+fn deferred_native_app_detached_window_accepts_clicks_and_attaches_back() {
+    hermetic_env();
+    git_herder::i18n::set_language("en");
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "detached deferred commit");
+    let dir = tempfile::tempdir().expect("tempdir").keep();
+    let mut h = Harness::builder()
+        .with_size([1600.0, 1000.0])
+        .build_eframe(move |cc| {
+            NativeApp::new(App::new(
+                &cc.egui_ctx,
+                Options {
+                    config_dir: dir,
+                    open: None,
+                    remote_rx: None,
+                    ephemeral: true,
+                },
+            ))
+        });
+    let ctx = h.ctx.clone();
+    h.state()
+        .0
+        .lock()
+        .unwrap()
+        .handle(&ctx, Cmd::AddPath(r.path().to_path_buf()));
+    settle_native(&mut h);
+    let id = h.state().0.lock().unwrap().store.data.projects[0].id;
+    h.state().0.lock().unwrap().handle(&ctx, Cmd::OpenTab(id));
+    settle_native(&mut h);
+
+    h.get_by_label("Open in a new window").click();
+    settle_native(&mut h);
+    assert_eq!(h.state().0.lock().unwrap().detached, vec![id]);
+    assert!(
+        h.query_all_by_label_contains("detached deferred commit")
+            .next()
+            .is_some()
+    );
+
+    // Click inside the detached window to ensure interactive controls work without deadlocks.
+    h.get_by_label("Refs").click();
+    settle_native(&mut h);
+    assert_eq!(
+        h.state().0.lock().unwrap().view(id).tab,
+        git_herder::state::InspectorTab::Branches
+    );
+
+    h.get_by_label("Back to the main window").click();
+    settle_native(&mut h);
+    let app = h.state().0.lock().unwrap();
+    assert!(app.detached.is_empty());
+    assert!(app.store.data.session.open_tabs.contains(&id));
+    assert_eq!(app.active(), Some(id));
 }

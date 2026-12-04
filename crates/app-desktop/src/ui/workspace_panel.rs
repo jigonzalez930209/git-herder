@@ -14,41 +14,51 @@ fn name(app: &App, id: ProjectId) -> String {
         .unwrap_or_else(|| "?".into())
 }
 
+fn card(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        f(ui);
+    });
+    ui.add_space(6.0);
+}
+
 pub fn show(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
-    egui::CollapsingHeader::new(RichText::new(t("ws.title")).strong())
-        .id_salt("ws")
-        .default_open(false)
-        .show(ui, |ui| {
-            deps(app, ui, cmds);
-            ui.separator();
-            snapshots(app, ui, cmds);
-            ui.separator();
-            time_machine(app, ui, cmds);
-            ui.separator();
-            change_sets(app, ui, cmds);
-            ui.separator();
-            release(app, ui, cmds);
-            if let Some((label, res)) = &app.ws.last {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tf("ws.last", &[label]));
-                    for (id, r) in res {
-                        let (mark, txt) = match r {
-                            Ok(_) => ("✔", String::new()),
-                            Err(e) => ("✖", format!(" ({e})")),
-                        };
-                        ui.label(format!("{mark} {}{txt}", name(app, *id)));
-                    }
-                    if ui
-                        .button(t("ws.undo_last"))
-                        .on_hover_text(t("ws.undo_last_hint"))
-                        .clicked()
-                    {
-                        cmds.push(Cmd::WsUndoLast);
-                    }
-                });
-            }
+    if let Some((label, res)) = &app.ws.last {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tf("ws.last", &[label]));
+                for (id, r) in res {
+                    let (mark, txt) = match r {
+                        Ok(_) => ("✔", String::new()),
+                        Err(e) => ("✖", format!(" ({e})")),
+                    };
+                    ui.label(format!("{mark} {}{txt}", name(app, *id)));
+                }
+                if crate::ui::read_only::git_button(ui, t("ws.undo_last"))
+                    .on_hover_text(t("ws.undo_last_hint"))
+                    .clicked()
+                {
+                    cmds.push(Cmd::WsUndoLast);
+                }
+            });
         });
+        ui.add_space(6.0);
+    }
+    if ui.available_width() >= 760.0 {
+        ui.columns(2, |cols| {
+            card(&mut cols[0], |ui| deps(app, ui, cmds));
+            card(&mut cols[0], |ui| snapshots(app, ui, cmds));
+            card(&mut cols[0], |ui| time_machine(app, ui, cmds));
+            card(&mut cols[1], |ui| change_sets(app, ui, cmds));
+            card(&mut cols[1], |ui| release(app, ui, cmds));
+        });
+    } else {
+        card(ui, |ui| deps(app, ui, cmds));
+        card(ui, |ui| snapshots(app, ui, cmds));
+        card(ui, |ui| time_machine(app, ui, cmds));
+        card(ui, |ui| change_sets(app, ui, cmds));
+        card(ui, |ui| release(app, ui, cmds));
+    }
 }
 
 fn deps(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
@@ -75,7 +85,7 @@ fn deps(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
 fn snapshots(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("ws.snapshots")).strong());
-        if ui.small_button(t("ws.snapshot_take")).clicked() {
+        if crate::ui::read_only::git_small_button(ui, t("ws.snapshot_take")).clicked() {
             cmds.push(Cmd::WsSnapshotPrompt);
         }
     });
@@ -92,8 +102,7 @@ fn snapshots(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                     tf("ws.repos", &[&s.repos.len()])
                 ),
             ));
-            if ui
-                .small_button(t("ws.restore"))
+            if crate::ui::read_only::git_small_button(ui, t("ws.restore"))
                 .on_hover_text(t("ws.restore_hint"))
                 .clicked()
             {
@@ -221,7 +230,7 @@ fn change_sets(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 (CsStep::Push, "ws.cs_push"),
                 (CsStep::PullRequests, "ws.cs_prs"),
             ] {
-                if ui.small_button(t(key)).clicked() {
+                if crate::ui::read_only::git_small_button(ui, t(key)).clicked() {
                     cmds.push(Cmd::WsChangeSet(i, step));
                 }
             }
@@ -298,7 +307,7 @@ fn release(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 ui.label(RichText::new(notes).monospace().small());
             });
         }
-        if ui.button(tf("ws.release_run", &[tag])).clicked() {
+        if crate::ui::read_only::git_button(ui, tf("ws.release_run", &[tag])).clicked() {
             cmds.push(Cmd::WsRelease);
         }
     }

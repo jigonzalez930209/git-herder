@@ -22,4 +22,4 @@ pub const LOGO_SVG: &[u8] = include_bytes!("../../../packaging/icons/git-herder-
 /// Full-colour application icon (window / taskbar).
 pub const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/png/git-herder-256.png");
 
-pub use app::{App, Cmd, Options};
+pub use app::{App, Cmd, NativeApp, Options};

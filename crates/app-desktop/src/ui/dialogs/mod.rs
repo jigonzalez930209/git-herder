@@ -18,7 +18,7 @@ use crisol::egui::{self, Key, Modifiers, RichText, Ui};
 use crisol::{
     ConfirmPrompt, NamePrompt, PaletteItem, PaletteLabels, PromptAction, SettingsDialog, ThemeId,
     settings_row, settings_section, settings_switch, show_confirm_prompt, show_name_prompt, show_palette,
-    show_progress, show_settings_dialog,
+    show_settings_dialog,
 };
 use git_core::ResetMode;
 use repo_store::PullPreference;
@@ -56,6 +56,16 @@ pub fn parse_chord(chord: &str) -> Option<(Modifiers, Key)> {
         "+" => Key::Plus,
         "." => Key::Period,
         "/" => Key::Slash,
+        "0" => Key::Num0,
+        "1" => Key::Num1,
+        "2" => Key::Num2,
+        "3" => Key::Num3,
+        "4" => Key::Num4,
+        "5" => Key::Num5,
+        "6" => Key::Num6,
+        "7" => Key::Num7,
+        "8" => Key::Num8,
+        "9" => Key::Num9,
         k => Key::from_name(k).or_else(|| Key::from_name(&k.to_ascii_uppercase()))?,
     };
     Some((mods, key))
@@ -95,6 +105,7 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
             force_with_lease: true,
             ..
         } => t("confirm.force_push").to_owned(),
+        GitOp::FetchAllBranches => t("confirm.fetch_all_branches").to_owned(),
         _ => tf("confirm.generic", &[&op.label()]),
     };
     (op.label(), format!("{body}\n\n{}", t("confirm.undo_hint")))
@@ -145,6 +156,24 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
         detail: String::new(),
         value: Cmd::OpenPlugins,
     });
+    for op in [
+        crate::app::BulkOp::Fetch,
+        crate::app::BulkOp::FetchPrune,
+        crate::app::BulkOp::PullFf,
+        crate::app::BulkOp::Push,
+        crate::app::BulkOp::Stash,
+    ] {
+        items.push(PaletteItem {
+            label: format!("> {}: {}", t("bulk.menu_all"), op.name()),
+            detail: t("bulk.scope.all").to_owned(),
+            value: Cmd::Bulk(op, crate::app::BulkScope::All),
+        });
+    }
+    items.push(PaletteItem {
+        label: format!("> {}: {}", t("bulk.menu_all"), t("bulk.op.checkout_prompt")),
+        detail: t("bulk.scope.all").to_owned(),
+        value: Cmd::BulkCheckoutPrompt(crate::app::BulkScope::All),
+    });
     for (id, chord) in DEFAULT_SHORTCUTS {
         if let Some(cmd) = command_by_id(id) {
             items.push(PaletteItem {
@@ -155,7 +184,7 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
         }
     }
     if let Some(id) = app.active().filter(|i| *i != crate::app::DASHBOARD) {
-        let extra: [(&str, Cmd); 8] = [
+        let extra: [(&str, Cmd); 9] = [
             (
                 "cmd.fetch",
                 Cmd::Git(
@@ -195,6 +224,7 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
             ),
             ("cmd.undo", Cmd::UndoLast(id)),
             ("cmd.terminal", Cmd::NewTerminal(id)),
+            ("repo_settings.open", Cmd::RepoSettings(Some(id))),
         ];
         for (k, c) in extra {
             items.push(PaletteItem {
@@ -263,6 +293,11 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
             }
         }
     }
+    if app.engine.git.is_none() {
+        for it in items.iter_mut().filter(|it| it.value.needs_git()) {
+            it.detail = t("error.needs_git").to_owned();
+        }
+    }
     items
 }
 
@@ -304,7 +339,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             message: &c.message,
             confirm: t("common.confirm"),
             cancel: t("common.cancel"),
-            danger: c.op.is_destructive(),
+            danger: c.op.is_destructive() || matches!(c.op, GitOp::FetchAllBranches),
         };
         match show_confirm_prompt(&ctx, &p) {
             Some(PromptAction::Submit) => {
@@ -319,7 +354,6 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     name_prompt(app, &ctx);
     clone_dialog(app, &ctx, &mut cmds);
     settings(app, &ctx, &mut cmds);
-    shortcuts(app, &ctx);
     about(app, &ctx);
     previews(app, &ctx, &mut cmds);
     bulk::bulk_report(app, &ctx, &mut cmds);
@@ -329,18 +363,6 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     ai::ai_windows(app, &ctx, &mut cmds);
     plugins::plugin_windows(app, &ctx, &mut cmds);
     repo_settings::repo_settings(app, &ctx, &mut cmds);
-
-    if let Some(b) = &app.bulk {
-        let progress = if b.total == 0 {
-            1.0
-        } else {
-            b.done as f32 / b.total as f32
-        };
-        let detail = tf("bulk.progress", &[&b.done, &b.total, &b.failed()]);
-        if show_progress(&ctx, &b.label, &detail, progress, t("common.cancel")) {
-            cmds.push(Cmd::CancelBulk);
-        }
-    }
 
     if app.close_prompt {
         let mut open = true;

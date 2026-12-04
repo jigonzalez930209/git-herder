@@ -5,6 +5,11 @@ impl App {
     // ------------------------------------------------------------------ commands
 
     pub fn handle(&mut self, ctx: &egui::Context, cmd: Cmd) {
+        // Read-only mode: palette, shortcuts, menus and buttons all end here.
+        if self.engine.git.is_none() && cmd.needs_git() {
+            self.toasts.error(t("error.needs_git").to_owned());
+            return;
+        }
         match cmd {
             Cmd::Quit => crisol::apply_window_action(ctx, crisol::WindowAction::Close),
             Cmd::ToggleSidebar => {
@@ -30,7 +35,21 @@ impl App {
                 self.settings_draft = self.store.data.settings.clone();
                 self.settings_open = true;
             }
-            Cmd::ShowShortcuts => self.shortcuts_open = true,
+            Cmd::OpenSettingsTab(tab) => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(tab);
+            }
+            Cmd::OpenBottomTab(tab) => {
+                self.bottom_tab = tab;
+                self.store.data.session.bottom_panel_open = true;
+                self.store.mark_dirty();
+            }
+            Cmd::ShowShortcuts => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(6);
+            }
             Cmd::About => self.about_open = true,
             Cmd::AddRepository => {
                 self.picker.request(ctx, PickFor::AddRepository);
@@ -66,13 +85,20 @@ impl App {
             Cmd::PrevTab => self.cycle_tab(-1),
             Cmd::OpenDashboard => self.activate(DASHBOARD),
             Cmd::RemoveProject(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.forget_repo(&path);
+                    self.engine.untrust_path(&path);
+                    self.plugins.invalidate(id, &path);
+                }
                 self.close_tab(id);
+                self.detached.retain(|d| *d != id);
                 self.watcher.unwatch(id);
                 self.views.remove(&id);
                 if let Some(c) = &self.engine.cache {
                     let _ = c.lock().forget_repo(id);
                 }
                 let _ = self.store.remove_project(id);
+                self.plugins_sync_trust();
                 self.engine.sched.cancel_where(|r, _, _| r == Some(id));
             }
             Cmd::LocateProject(id) => {
@@ -96,11 +122,9 @@ impl App {
                     Some(ed) => {
                         let mut parts = ed.split_whitespace();
                         let prog = parts.next().unwrap_or_default().to_owned();
-                        std::process::Command::new(prog)
-                            .args(parts)
-                            .arg(&p)
-                            .spawn()
-                            .map(drop)
+                        let mut cmd = std::process::Command::new(prog);
+                        cmd.args(parts).arg(&p);
+                        super::open::spawn_detached(cmd)
                     }
                     None => super::open::open_file(&p).map(|o| {
                         if o == super::open::Opened::RevealedInstead {
@@ -234,7 +258,11 @@ impl App {
             Cmd::AiConsent(allow) => self.ai_consent(allow),
             Cmd::CloseExplanation => self.ai.explanation = None,
             Cmd::PluginRun(id, plugin, command, c) => self.plugin_run(id, plugin, command, c),
-            Cmd::OpenPlugins => self.plugins.settings_open = true,
+            Cmd::OpenPlugins => {
+                self.settings_draft = self.store.data.settings.clone();
+                self.settings_open = true;
+                self.settings_tab = Some(4);
+            }
             Cmd::PluginToggle(p, on) => self.plugin_toggle(&p, on),
             Cmd::PluginsReload => self.plugins_reload(),
             Cmd::OpenPluginsFolder => {
@@ -311,11 +339,15 @@ impl App {
                     f.ahead_only = v.ahead_only;
                     f.behind_only = v.behind_only;
                     f.group_filter = v.group;
+                    f.active_view = Some(v.name);
                 }
             }
             Cmd::DeleteView(i) => {
                 if i < self.store.data.saved_views.len() {
-                    self.store.data.saved_views.remove(i);
+                    let removed = self.store.data.saved_views.remove(i);
+                    if self.sidebar.active_view.as_deref() == Some(removed.name.as_str()) {
+                        self.sidebar.active_view = None;
+                    }
                     self.store.mark_dirty();
                 }
             }
@@ -326,10 +358,22 @@ impl App {
                 f.ahead_only = false;
                 f.behind_only = false;
                 f.group_filter = None;
+                f.active_view = None;
             }
             Cmd::BulkConfirm(true) => self.confirm_bulk(),
             Cmd::BulkConfirm(false) => self.bulk_confirm = None,
-            Cmd::ShowView(id, tab) => self.view(id).tab = tab,
+            Cmd::ShowView(id, tab) => {
+                let v = self.view(id);
+                v.tab = tab;
+                v.tab_chosen = true;
+            }
+            Cmd::ActiveView(tab) => {
+                if let Some(id) = self.active().filter(|a| *a != DASHBOARD) {
+                    let v = self.view(id);
+                    v.tab = tab;
+                    v.tab_chosen = true;
+                }
+            }
             Cmd::ShowBulkReport(open) => self.bulk_report_open = open && self.bulk_report.is_some(),
             Cmd::BulkCheckoutPrompt(scope) => {
                 self.prompt = Some(NamePromptState {
@@ -367,16 +411,25 @@ impl App {
                 self.engine.scan_root(path);
                 self.toasts.info(t("toast.scanning"));
             }
-            PickFor::Locate(id) => match self.store.relocate(id, &path) {
-                Ok(()) => {
-                    self.watcher.unwatch(id);
-                    self.watcher.watch(id, &path);
-                    self.view(id).missing = false;
-                    self.refresh(id, Priority::P0, true);
-                    self.reload_graph(id);
+            PickFor::Locate(id) => {
+                let old = self.path_of(id);
+                match self.store.relocate(id, &path) {
+                    Ok(()) => {
+                        if let Some(old) = old {
+                            self.engine.forget_repo(&old);
+                            self.engine.untrust_path(&old);
+                            self.plugins.invalidate(id, &old);
+                        }
+                        self.plugins_sync_trust();
+                        self.watcher.unwatch(id);
+                        self.watcher.watch(id, &path);
+                        self.view(id).missing = false;
+                        self.refresh(id, Priority::P0, true);
+                        self.reload_graph(id);
+                    }
+                    Err(e) => self.toast_err(e.to_string()),
                 }
-                Err(e) => self.toast_err(e.to_string()),
-            },
+            }
             PickFor::CloneDest => {
                 if let Some(c) = &mut self.clone {
                     c.dest = path.display().to_string();

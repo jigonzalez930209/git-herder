@@ -108,7 +108,8 @@ fn range_diff_after_a_rewrite() {
 
     send(&mut h, Cmd::ShowView(id, InspectorTab::Tools));
     h.run_steps(2);
-    h.get_by_label("Range diff").click(); // unfold the section
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Range diff")
+        .click();
     h.run_steps(2);
     type_into(&mut h, "Old range", "base..old");
     type_into(&mut h, "New range", "base..HEAD");

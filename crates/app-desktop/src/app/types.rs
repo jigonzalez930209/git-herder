@@ -50,6 +50,7 @@ pub struct SidebarState {
     pub ahead_only: bool,
     pub behind_only: bool,
     pub group_filter: Option<GroupId>,
+    pub active_view: Option<String>,
     pub dragging: Option<ProjectId>,
     pub color_picker: Option<ProjectId>,
     pub selected: Option<ProjectId>,

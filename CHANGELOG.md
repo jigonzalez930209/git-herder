@@ -5,6 +5,26 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.0] — 2026-12-03
+
+### Security
+- **Comprehensive security & resource-leak audit** (documented in `docs/site/safety/audits.md`):
+  - Preserved case-sensitive subsection matching in untrusted-repository config neutralization, added `gpg.ssh.defaultKeyCommand` / `uploadpack.packObjectsHook` / `submodule.*.update`, and fixed linked-worktree/bare cache invalidation.
+  - Hardened `plugin-host` and app plugin integration: enforced `write-repo` on `command/run` `ops`, bounded concurrent JSON-RPC host calls, rejected BiDi/control characters in manifests and URLs, scrubbed sensitive environment variables, bounded channels/caches, throttled `ui/open-url`, fixed spawn races and exit shutdown, and cleaned trust on repository removal/relocation.
+  - Hardened the built-in `gix` reader: rejected path traversal, intermediate symlinks, FIFOs/devices and oversized worktree files; bounded submodule and tree recursion depths; fixed a TOCTOU panic in status; capped `GixCache`.
+  - Hardened AI, Forge, diagnostics, terminal, and file opening: added secret scanning and size limits to `ExplainConflict`, rejected `curl -K` newline injection and non-HTTP(S) AI URLs, fixed pipe-buffer deadlocks in AI and Forge CLIs, killed full process groups and scrubbed URL credentials in `git-core`, improved secret redaction in diagnostics, checked symlink targets in `is_launchable` and reaped detached processes, and fixed `term-pty` bracketed-paste sanitization and `Drop` ordering.
+
+### Added
+- **Read-only mode without Git**: when system Git is missing or too old, Git Herder no
+  longer stays empty. A built-in reader shows the graph, branches, tags, stashes,
+  remotes, commits with their diffs and the working tree's changes, exactly as Git
+  shows them. Buttons, menus and palette entries that change a repository are greyed
+  out with *Needs Git — install it to make changes*, and views that need Git (blame,
+  file history, metrics, radar…) say so instead of staying empty. A banner and
+  **Read-only (no Git)** in the status bar tell you; the built-in reader never runs
+  hooks, filters or any other program. *Settings → Git → Read-only mode when Git is
+  missing* turns it off; `GIT_HERDER_READ_ONLY=1` forces it on a machine that has Git.
+
 ## [1.4.0-rc.1] — 2026-12-02
 
 ### Added

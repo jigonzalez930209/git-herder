@@ -79,17 +79,21 @@ fn save_apply_and_delete_a_view() {
     h.run_steps(3);
     assert_eq!(h.state().store.data.saved_views.len(), 1);
     assert!(h.state().store.data.saved_views[0].dirty_only);
+    assert_eq!(h.state().sidebar.active_view.as_deref(), Some("Everything dirty"));
 
     // Clear, then apply it from the command palette by its name.
     send(&mut h, Cmd::ClearSidebarFilter);
+    assert_eq!(h.state().sidebar.active_view, None);
     assert_eq!(visible(&h), 2);
     h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P);
     h.run_steps(2);
     h.get_by_label_contains("View: Everything dirty").click();
     h.run_steps(3);
     assert_eq!(visible(&h), 1, "the view is applied");
+    assert_eq!(h.state().sidebar.active_view.as_deref(), Some("Everything dirty"));
 
     send(&mut h, Cmd::DeleteView(0));
+    assert_eq!(h.state().sidebar.active_view, None);
     assert!(h.state().store.data.saved_views.is_empty());
     h.state_mut().shutdown();
 }

@@ -10,6 +10,8 @@ pub enum Cmd {
     OpenPalette,
     QuickOpen,
     OpenSettings,
+    OpenSettingsTab(usize),
+    OpenBottomTab(crate::app::BottomTab),
     ShowShortcuts,
     About,
     AddRepository,
@@ -123,6 +125,8 @@ pub enum Cmd {
     BulkConfirm(bool),
     /// Show one view of a repository's activity bar (Changes, Branches, Stashes…).
     ShowView(ProjectId, InspectorTab),
+    /// Switch the active repository tab's inspector view (used by `Ctrl+1..7`).
+    ActiveView(InspectorTab),
     ShowBulkReport(bool),
     /// Cancel one scheduled or running Git task (kills the process).
     CancelTask(u64),
@@ -186,4 +190,47 @@ pub enum Cmd {
     ClosePluginMessage,
     /// Ask plugins to decorate commits: (repository, oids, commit lines instead of badges).
     PluginDecorate(ProjectId, Vec<String>, bool),
+}
+
+impl Cmd {
+    /// Changes a repository (or runs Git porcelain with no built-in equivalent): refused
+    /// in read-only mode, shown disabled in the palette.
+    pub fn needs_git(&self) -> bool {
+        matches!(
+            self,
+            Cmd::CloneDialog
+                | Cmd::FetchAll
+                | Cmd::PullAllFf
+                | Cmd::Bulk(..)
+                | Cmd::BulkCheckoutPrompt(_)
+                | Cmd::BulkRetry
+                | Cmd::BulkConfirm(true)
+                | Cmd::GitSkipScan(..)
+                | Cmd::WsSnapshot(_)
+                | Cmd::WsSnapshotPrompt
+                | Cmd::WsRestore(_)
+                | Cmd::WsRelease
+                | Cmd::WsChangeSet(..)
+                | Cmd::WsUndoLast
+                | Cmd::RunPreviewed
+                | Cmd::Simulate(..)
+                | Cmd::Rehearse(..)
+                | Cmd::ToggleHook(..)
+                | Cmd::LfsLockPrompt(_)
+                | Cmd::CreatePrPrompt(..)
+                | Cmd::CheckoutPr(..)
+                | Cmd::Git(..)
+                | Cmd::GitConfirmed(..)
+                | Cmd::UndoLast(_)
+                | Cmd::RenameFilePrompt(..)
+                | Cmd::BranchPrompt(..)
+                | Cmd::TagPrompt(..)
+                | Cmd::RenameBranchPrompt(..)
+                | Cmd::RemotePrompt(_)
+                | Cmd::WorktreePrompt(..)
+                | Cmd::StartRebasePlan(..)
+                | Cmd::PluginRun(..)
+                | Cmd::PluginOp(true)
+        )
+    }
 }

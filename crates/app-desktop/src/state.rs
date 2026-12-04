@@ -16,11 +16,20 @@ use crate::ops::{CommitWarning, OpOutcome};
 pub const PAGE: usize = 500;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolsSubTab {
+    #[default]
+    Reflog,
+    RebaseBisect,
+    RangeDiff,
+    Hooks,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InspectorTab {
     /// Metrics and health (what used to be the top-right pane).
-    #[default]
     General,
     Changes,
+    #[default]
     Commit,
     Branches,
     Stashes,
@@ -48,6 +57,23 @@ impl InspectorTab {
         InspectorTab::File,
         InspectorTab::Tools,
     ];
+    pub const PRIMARY: [InspectorTab; 5] = [
+        InspectorTab::Changes,
+        InspectorTab::Commit,
+        InspectorTab::Branches,
+        InspectorTab::PullRequests,
+        InspectorTab::Radar,
+    ];
+    pub const SECONDARY: [InspectorTab; 2] = [InspectorTab::General, InspectorTab::Tools];
+
+    /// Activity-bar group that owns `self`.
+    pub fn group(self) -> Self {
+        match self {
+            Self::Branches | Self::Tags | Self::Stashes | Self::Remotes => Self::Branches,
+            Self::Tools | Self::Worktrees | Self::File => Self::Tools,
+            other => other,
+        }
+    }
     /// Lucide icon of the tab.
     pub fn icon(self) -> &'static str {
         match self {
@@ -190,6 +216,7 @@ pub struct RepoView {
     /// Conflict Radar: last report, and the last rebase rehearsal (target, result).
     pub radar: Option<Result<crate::engine::radar::RadarReport, String>>,
     pub radar_loading: bool,
+    pub radar_tried: bool,
     pub rehearsal: Option<(String, crate::engine::radar::Rehearsal)>,
     /// Semantic summary of the selected commit: (commit, per-file changes).
     pub semantic: Option<(String, Result<Vec<git_semantic::FileChanges>, String>)>,
@@ -200,12 +227,15 @@ pub struct RepoView {
     pub assists: Option<(String, Vec<crate::ui::inspector::semantic::Assist>)>,
     /// Hooks folder, hooks and whether pre-commit is configured (Tools view).
     pub hooks: Option<Result<crate::engine::HooksInfo, String>>,
+    pub hooks_loading: bool,
+    pub hooks_tried: bool,
     /// Commit being dragged in the graph, and a drop waiting for merge/rebase/cherry-pick.
     pub drag: Option<String>,
     pub drop: Option<crate::ui::graph::dnd::DropPlan>,
     /// HEAD's reflog (Tools view), newest first.
     pub reflog: Option<Vec<git_core::repo::ReflogEntry>>,
     pub reflog_loading: bool,
+    pub reflog_tried: bool,
     /// Range diff (Tools view): the two ranges typed, the result and whether it runs.
     pub range_inputs: (String, String),
     pub range_diff: Option<Result<Vec<git_core::repo::RangeDiffEntry>, String>>,
@@ -219,10 +249,10 @@ pub struct RepoView {
     pub forge_loading: bool,
     /// Commits of the focused branch: (branch, loaded commits, set).
     pub focus_cache: Option<(String, usize, HashSet<String>)>,
-    /// Text of the graph's "Go to" field.
-    pub goto: String,
     // inspector
     pub tab: InspectorTab,
+    pub tab_chosen: bool,
+    pub tools_sub: ToolsSubTab,
     pub tree_view: bool,
     pub diff: Option<(DiffKey, Vec<FileDiff>)>,
     pub diff_loading: bool,
@@ -268,6 +298,17 @@ impl RepoView {
             range_days: 30,
             tree_view: false,
             ..Default::default()
+        }
+    }
+
+    pub fn apply_default_tab(&mut self, dirty: bool) {
+        if !self.tab_chosen {
+            self.tab = if dirty {
+                InspectorTab::Changes
+            } else {
+                InspectorTab::Commit
+            };
+            self.tab_chosen = true;
         }
     }
 
