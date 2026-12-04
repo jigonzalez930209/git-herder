@@ -457,13 +457,21 @@ mod tests {
     fn shell_quote_keeps_hostile_names_literal() {
         assert_eq!(shell_quote("main"), "main");
         assert_eq!(shell_quote("feature/ui-2"), "feature/ui-2");
-        assert_eq!(shell_quote("-n"), "'-n'");
-        assert_eq!(shell_quote(""), "''");
+        // cmd.exe takes double quotes; POSIX shells take single quotes.
+        let q = |s: &str| {
+            if cfg!(windows) {
+                format!("\"{s}\"")
+            } else {
+                format!("'{s}'")
+            }
+        };
+        assert_eq!(shell_quote("-n"), q("-n"));
+        assert_eq!(shell_quote(""), q(""));
         let cmd = interactive_command(&GitOp::DeleteRemoteBranch {
             remote: "origin".into(),
             branch: "x;rm${IFS}-rf~".into(),
         });
-        assert!(cmd.ends_with("'x;rm${IFS}-rf~'"), "{cmd}");
+        assert!(cmd.ends_with(&q("x;rm${IFS}-rf~")), "{cmd}");
         #[cfg(unix)]
         for hostile in [
             "a'b",
