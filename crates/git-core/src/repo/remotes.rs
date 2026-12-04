@@ -107,6 +107,60 @@ impl Repo {
         self.run(c, cancel)
     }
 
+    /// Fetch all remotes with `--prune` and fast-forward every local tracking branch.
+    pub fn fetch_all_branches(&self, cancel: &CancelToken) -> Result<GitOutput, GitError> {
+        let mut out = self.fetch(None, true, cancel)?;
+        let branches = self.branches(cancel)?;
+        let mut notes = Vec::new();
+        for b in branches
+            .iter()
+            .filter(|b| !b.is_remote && !b.upstream_gone && b.behind > 0)
+        {
+            let Some(up) = b.upstream.as_deref() else {
+                continue;
+            };
+            if b.ahead > 0 {
+                notes.push(format!("skipped {} (diverged)", b.name));
+                continue;
+            }
+            if b.is_head {
+                if self.status(cancel)?.is_dirty() {
+                    notes.push(format!("skipped {} (uncommitted changes)", b.name));
+                } else {
+                    match self.pull(PullStrategy::FastForwardOnly, cancel) {
+                        Ok(_) => notes.push(format!("updated {} -> {up}", b.name)),
+                        Err(e) => notes.push(format!("skipped {} ({e})", b.name)),
+                    }
+                }
+                continue;
+            }
+            validate_ref_name(&b.name).map_err(inv)?;
+            validate_ref_name(up).map_err(inv)?;
+            let local_ref = format!("refs/heads/{}", b.name);
+            let remote_ref = format!("refs/remotes/{up}");
+            if self
+                .run(
+                    self.read()
+                        .args(["merge-base", "--is-ancestor", &local_ref, &remote_ref]),
+                    cancel,
+                )
+                .is_ok()
+            {
+                self.run(self.read().args(["update-ref", &local_ref, &remote_ref]), cancel)?;
+                notes.push(format!("updated {} -> {up}", b.name));
+            } else {
+                notes.push(format!("skipped {} (not fast-forward)", b.name));
+            }
+        }
+        if !notes.is_empty() {
+            if !out.stdout.is_empty() && !out.stdout.ends_with(b"\n") {
+                out.stdout.push(b'\n');
+            }
+            out.stdout.extend_from_slice(notes.join("\n").as_bytes());
+        }
+        Ok(out)
+    }
+
     pub fn pull(&self, strategy: PullStrategy, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         let mut c = self.network().args(["pull", "--progress"]);
         c = match strategy {
