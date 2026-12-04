@@ -1,6 +1,6 @@
 //! Small process-tree and URL credential helpers for the Git runner.
 use std::borrow::Cow;
-use std::process::{Child, Stdio};
+use std::process::Child;
 
 /// Terminates `child` and, on Unix, its process group (`-pid`).
 pub(crate) fn kill_tree(child: &mut Child) {
@@ -8,8 +8,8 @@ pub(crate) fn kill_tree(child: &mut Child) {
     {
         let _ = std::process::Command::new("kill")
             .args(["-KILL", &format!("-{}", child.id())])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status();
     }
     let _ = child.kill();
