@@ -5,7 +5,7 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
-## [1.5.0-rc.0] — 2026-12-03
+## [1.5.0-rc.1] — 2026-12-04
 
 ### Security
 - **Comprehensive security & resource-leak audit** (documented in `docs/site/safety/audits.md`):
@@ -24,6 +24,40 @@ All notable changes to Git Herder. The format follows
   **Read-only (no Git)** in the status bar tell you; the built-in reader never runs
   hooks, filters or any other program. *Settings → Git → Read-only mode when Git is
   missing* turns it off; `GIT_HERDER_READ_ONLY=1` forces it on a machine that has Git.
+- **Fetch all & update all branches**: repository-level sync button (with a warning
+  confirmation dialog) that fetches all remotes and fast-forwards tracking local branches.
+- **Interactive status bar**: click branch, dirty changes, LFS, Git queue, or Read-only
+  indicators to jump directly to the matching view or setting.
+- **Activity bar shortcuts (`Ctrl+1`..`Ctrl+7`)** and explicit **Simulate…** submenus
+  on branch and commit menus.
+
+### Changed
+- **1.5.0 UI/UX redesign**:
+  - Single repository action bar with a `⋯` sync overflow menu.
+  - 1-row responsive graph toolbar with unified Search/Go-to, active-filter badge, icon
+    toggles for *Compact* and *Collapse merged*, and automatic hiding of the *Date* column
+    below 620 px unless pinned.
+  - Grouped 2-cluster Activity Bar (`Changes`, `Commit`, `Refs`, `Pull Requests`, `Radar` |
+    `General`, `Tools`) with count badges and segmented sub-tabs for `Refs` and `Tools`.
+  - 3-tab Workspace Dashboard (*Overview*, *Search & Activity*, *Workspace*) with
+    2-column Workspace Systems cards and bulk actions exposed in the Command Palette.
+  - Unified 7-tab Settings dialog (*General*, *Git*, *Terminal*, *AI*, *Plugins*,
+    *Privacy*, *Shortcuts*), centered multi-field dialogs, smart default inspector tab
+    (*Changes* when dirty, *Commit* when clean), auto-loaded lazy views (*Radar*,
+    *Reflog*, *Hooks*), and a dismissible active Saved View chip.
+- **Commit graph ergonomics**: double-click branch pills or branch list items to
+  checkout; local branches stay leftmost while tags/releases/stashes/PRs render as
+  icon-only pills with full hover tooltips and bounded 100 px × 5-line scroll in
+  compact mode; clicking a changed file in an unfolded commit opens it directly in the
+  right-hand Commit view.
+
+### Fixed
+- **Detached windows on Wayland**: switched native detached windows to deferred
+  viewports (`ViewportClass::Deferred`) and immediately hide/minimize them on
+  close/re-attach so they stay responsive and close cleanly even when the main window is
+  occluded.
+- Fixed active-tab color stripe offset and removed duplicate sequencer banners and bulk
+  progress modals.
 
 ## [1.4.0-rc.1] — 2026-12-02
 
