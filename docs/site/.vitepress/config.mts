@@ -16,6 +16,7 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/introduction' },
       { text: 'Settings', link: '/app/settings' },
       { text: 'Shortcuts', link: '/app/shortcuts' },
+      { text: 'Features', link: '/project/features' },
       { text: 'Changelog', link: '/project/changelog' },
       { text: 'Download', link: `${repo}/releases` },
     ],
@@ -100,6 +101,7 @@ export default defineConfig({
       {
         text: 'Project',
         items: [
+          { text: 'Features', link: '/project/features' },
           { text: 'Changelog', link: '/project/changelog' },
           { text: 'Contributing', link: '/project/contributing' },
         ],
