@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "git-analytics"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "git-core",
  "serde",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "git-core"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "gix",
  "parking_lot 0.12.5",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "git-graph"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "criterion",
  "serde",
@@ -1959,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "git-herder"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "arboard",
  "crisol",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "git-ops-journal"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "git-core",
  "serde",
@@ -2008,7 +2008,7 @@ dependencies = [
 
 [[package]]
 name = "git-scheduler"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "crossbeam-channel",
  "git-core",
@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "git-semantic"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "tree-sitter",
  "tree-sitter-c-sharp",
@@ -4457,7 +4457,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plugin-host"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "crossbeam-channel",
  "parking_lot 0.12.5",
@@ -4873,7 +4873,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "repo-store"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "dirs",
  "rusqlite",
@@ -5526,7 +5526,7 @@ dependencies = [
 
 [[package]]
 name = "term-pty"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "parking_lot 0.12.5",
  "portable-pty",
@@ -5547,7 +5547,7 @@ dependencies = [
 
 [[package]]
 name = "test-fixtures"
-version = "1.5.0-rc.2"
+version = "1.5.0-rc.3"
 dependencies = [
  "tempfile",
 ]
