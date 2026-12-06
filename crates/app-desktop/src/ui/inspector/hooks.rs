@@ -65,8 +65,7 @@ pub(crate) fn hooks_section(
                 ui.label(crate::ui::muted(ui, t("hooks.unknown")));
             }
             if h.enabled
-                && ui
-                    .small_button(t("hooks.run"))
+                && crate::ui::style::small_button(ui, t("hooks.run"))
                     .on_hover_text(t("hooks.run_hint"))
                     .clicked()
             {

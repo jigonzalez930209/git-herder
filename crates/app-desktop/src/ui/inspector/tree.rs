@@ -29,7 +29,7 @@ pub(crate) fn tree_panel(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mu
                 cmds.push(Cmd::BrowseTree(id, tb.rev.clone(), acc.clone()));
             }
         }
-        if ui.small_button(t("tree.close")).clicked() {
+        if crate::ui::style::small_button(ui, t("tree.close")).clicked() {
             cmds.push(Cmd::CloseTree(id));
         }
     });
@@ -64,14 +64,13 @@ pub(crate) fn tree_panel(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mu
                 if let Some(s) = e.size {
                     ui.label(crate::ui::muted(ui, crate::ui::bytes(s)));
                 }
-                if ui
-                    .small_button(t("tree.open"))
+                if crate::ui::style::small_button(ui, t("tree.open"))
                     .on_hover_text(t("tree.open_hint"))
                     .clicked()
                 {
                     cmds.push(Cmd::OpenFileAt(id, tb.rev.clone(), e.path.clone()));
                 }
-                if ui.small_button(t("tree.save")).clicked() {
+                if crate::ui::style::small_button(ui, t("tree.save")).clicked() {
                     cmds.push(Cmd::SaveFileAt(id, tb.rev.clone(), e.path.clone()));
                 }
             }

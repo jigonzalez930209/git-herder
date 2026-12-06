@@ -35,8 +35,7 @@ pub(crate) fn commit_box(
     );
     if ai
         && staged > 0
-        && ui
-            .small_button(t("ai.draft_commit"))
+        && crate::ui::style::small_button(ui, t("ai.draft_commit"))
             .on_hover_text(t("ai.draft_commit_hint"))
             .clicked()
     {

@@ -301,8 +301,17 @@ pub fn badge_clamped(
         x += ICON_SMALL + BADGE_ICON_GAP;
     }
     if let Some(galley) = galley {
-        let y = (rect.center().y - galley.size().y / 2.0).round();
-        ui.painter().galley(egui::pos2(x, y), galley, fg);
+        // Text box from `x` to the right padding; centred optically inside it.
+        let text_box = Rect::from_min_max(
+            egui::pos2(x, rect.top()),
+            egui::pos2(rect.right() - BADGE_PAD_X, rect.bottom()),
+        );
+        let pos = if truncated {
+            egui::pos2(x, optical_text_pos(ui.painter(), text_box, &galley).y)
+        } else {
+            optical_text_pos(ui.painter(), text_box, &galley)
+        };
+        ui.painter().galley(pos, galley, fg);
     }
     if truncated || tip != text {
         resp.on_hover_text(tip)
@@ -411,4 +420,55 @@ pub fn file_icon(path: &str) -> &'static str {
 /// label is a separate widget or it has none (combo boxes, fields next to a label).
 pub fn a11y_name(ctx: &egui::Context, id: egui::Id, name: &str) {
     ctx.accesskit_node_builder(id, |n| n.set_label(name.to_owned()));
+}
+
+/// Top-left position that centres `galley` optically in `rect`.
+///
+/// A galley's box includes the line's leading and descender space, so centring the box
+/// leaves short labels (digits, capitals) visibly too high or too low inside pills and
+/// rings. Vertically this centres the cap height of the galley's font (measured on
+/// `"H0"`, the same for every label of that font so rows stay aligned); horizontally
+/// it centres the ink of the label itself.
+pub(crate) fn optical_text_pos(painter: &egui::Painter, rect: Rect, galley: &egui::Galley) -> egui::Pos2 {
+    let font = galley
+        .job
+        .sections
+        .first()
+        .map_or_else(|| egui::FontId::proportional(12.0), |s| s.format.font_id.clone());
+    let probe = painter.layout_no_wrap("H0".to_owned(), font, egui::Color32::WHITE);
+    let cap_mid = probe.mesh_bounds.center().y;
+    let ink = galley.mesh_bounds;
+    let ink_mid_x = if ink.is_positive() {
+        ink.center().x
+    } else {
+        galley.size().x / 2.0
+    };
+    let pos = egui::pos2(rect.center().x - ink_mid_x, rect.center().y - cap_mid);
+    // Whole physical pixels keep the glyphs crisp.
+    let ppp = painter.pixels_per_point();
+    egui::pos2((pos.x * ppp).round() / ppp, (pos.y * ppp).round() / ppp)
+}
+
+/// A compact button whose label does not touch its frame.
+///
+/// egui's `Button::small` drops the top and bottom margin entirely, so the frame sits on
+/// the label's cap height and descenders and the text looks off-centre. This keeps one
+/// point above and below while staying as compact as the text around it.
+pub struct SmallButton<'a>(pub egui::Button<'a>);
+
+impl egui::Widget for SmallButton<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        ui.scope(|ui| {
+            let spacing = ui.spacing_mut();
+            spacing.button_padding.y = 1.0;
+            spacing.interact_size.y = 0.0;
+            ui.add(self.0)
+        })
+        .inner
+    }
+}
+
+/// [`SmallButton`] with `atoms` as its content.
+pub fn small_button<'a>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>) -> Response {
+    ui.add(SmallButton(egui::Button::new(atoms)))
 }

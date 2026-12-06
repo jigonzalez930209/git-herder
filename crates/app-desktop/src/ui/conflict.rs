@@ -149,8 +149,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
         return cmds;
     };
     if ai
-        && ui
-            .small_button(t("ai.explain_conflict"))
+        && crate::ui::style::small_button(ui, t("ai.explain_conflict"))
             .on_hover_text(t("ai.sends_hint"))
             .clicked()
     {

@@ -235,7 +235,7 @@ pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
                     },
                 ));
             }
-            if ui.small_button(t("stashes.show")).clicked() {
+            if crate::ui::style::small_button(ui, t("stashes.show")).clicked() {
                 cmds.push(Cmd::SelectCommit(id, s.oid.clone()));
             }
             if crate::ui::read_only::git_small_button(ui, t("stashes.drop")).clicked() {
@@ -263,7 +263,7 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
                     if tg.annotated {
                         ui.label(crate::ui::muted(ui, &tg.subject));
                     }
-                    if ui.small_button(t("tags.push")).clicked() {
+                    if crate::ui::style::small_button(ui, t("tags.push")).clicked() {
                         cmds.push(Cmd::RunInTerminal(
                             id,
                             format!(
@@ -341,7 +341,7 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
                             .color(ui.visuals().warn_fg_color),
                     );
                 }
-                if ui.small_button(t("worktrees.open")).clicked() {
+                if crate::ui::style::small_button(ui, t("worktrees.open")).clicked() {
                     cmds.push(Cmd::OpenWorktree(w.path.clone()));
                 }
                 if crate::ui::read_only::git_small_button(ui, t("worktrees.remove")).clicked() {
@@ -371,7 +371,7 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.path).monospace());
                 ui.label(crate::ui::muted(ui, format!("{:?}", s.state)));
-                if ui.small_button(t("submodules.open")).clicked() {
+                if crate::ui::style::small_button(ui, t("submodules.open")).clicked() {
                     cmds.push(Cmd::OpenSubmodule(id, s.path.clone()));
                 }
             });

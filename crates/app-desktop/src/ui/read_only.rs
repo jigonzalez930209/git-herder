@@ -27,7 +27,7 @@ pub fn git_button<'a>(ui: &mut Ui, atoms: impl IntoAtoms<'a>) -> Response {
 
 /// A small button for something that changes a repository.
 pub fn git_small_button<'a>(ui: &mut Ui, atoms: impl IntoAtoms<'a>) -> Response {
-    git_widget(ui, egui::Button::new(atoms).small())
+    git_widget(ui, crate::ui::style::SmallButton(egui::Button::new(atoms)))
 }
 
 /// Any widget that changes a repository.

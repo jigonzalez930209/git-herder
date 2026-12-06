@@ -130,7 +130,11 @@ fn project_row(
         let w = g.size().x + 8.0;
         let r = egui::Rect::from_min_size(egui::pos2(x - w, rect.min.y + 5.0), egui::vec2(w, 15.0));
         painter.rect_filled(r, 7.0, c);
-        painter.galley(r.min + egui::vec2(4.0, 1.0), g, Color32::WHITE);
+        painter.galley(
+            crate::ui::style::optical_text_pos(&painter, r, &g),
+            g,
+            Color32::WHITE,
+        );
         x -= w + 3.0;
     };
     if let Some(s) = st {

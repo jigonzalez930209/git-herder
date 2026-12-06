@@ -957,9 +957,9 @@ dependencies = [
 
 [[package]]
 name = "crisol"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "612c957d6eaac0c8574c21e32ef052e30d928cdc2c88edcd16f48701a900dd3d"
+checksum = "f9b11f14a0e306fd3d9d6ace49a1ead39f563c5fb8c3b3e70555fc446a0f66fd"
 dependencies = [
  "crisol-core",
  "crisol-geo",
@@ -977,9 +977,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-core"
-version = "1.4.0"
+version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85c69ed4b0663089f4fd1c661becafaa62d6f9e3aa9e3e1b39f45dbb818fce35"
+checksum = "39bc866e197c8cc63b954aee83a23d364db08eb28f96da3996b2a528864b2fec"
 dependencies = [
  "serde",
  "serde_json",
@@ -988,9 +988,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-geo"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfd9fcdb7d5abf3add9ceecbffea755dacf7f7345c7bf86386b2f531d378f6aa"
+checksum = "513914ad37fdf493ab0fd190e7f4bc18190bf9e566c521104c17a6cc8ace6637"
 dependencies = [
  "serde",
  "serde_json",
@@ -998,9 +998,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-plot"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90057f7ac1d6e691c79bef564c965628cdb3f5601b09b4cf89d0538463bb1238"
+checksum = "d3d24e45067adef2999b35a5de082eaebff69b832427a9375f0b0f02606b6a7f"
 dependencies = [
  "crisol-core",
  "crisol-plot-core",
@@ -1013,9 +1013,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-plot-core"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "462adad38e8fda16789ce228a5c787226d9c284f2d7dc997162f034db0ebc107"
+checksum = "0d157509f1bbbdbe8a57ca08038098840f5639a1041063a7bb4bb852839524ba"
 dependencies = [
  "crisol-core",
  "jiff",
@@ -1024,9 +1024,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-ui-kit"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e0ec43836031573e0502ca154102627df1b3860e41394a509d9201a6435fd1f"
+checksum = "d7a9ac8366a781152a16bc3f5c5ed281c283c15e9a950247766ae19cf66d3a8f"
 dependencies = [
  "crisol-core",
  "egui",
@@ -1039,9 +1039,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-viewer"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8809f448de5f0b8f2aa3022f05de21abe2ca1c375a227374d5f53719a7478b2"
+checksum = "62fefd96ccf3375843389b86eb66855d59f6d4ffa3ffebc0b851f7fe0669c912"
 dependencies = [
  "crisol-core",
  "crisol-ui-kit",
@@ -1051,9 +1051,9 @@ dependencies = [
 
 [[package]]
 name = "crisol-window"
-version = "1.16.3"
+version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0a9a27080c4bbd60a64872254b7c99851170da552a8cf51df385e574db1ba85"
+checksum = "94be6ccc962829e93e25d7f2a6e0d6a89b24036778e5c8431ec67e2ef686d4d1"
 dependencies = [
  "raw-window-handle",
  "windows-sys 0.52.0",
@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "git-analytics"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "git-core",
  "serde",
@@ -1935,7 +1935,7 @@ dependencies = [
 
 [[package]]
 name = "git-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gix",
  "parking_lot 0.12.5",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "git-graph"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "serde",
@@ -1959,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "git-herder"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "crisol",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "git-ops-journal"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "git-core",
  "serde",
@@ -2008,7 +2008,7 @@ dependencies = [
 
 [[package]]
 name = "git-scheduler"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "crossbeam-channel",
  "git-core",
@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "git-semantic"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tree-sitter",
  "tree-sitter-c-sharp",
@@ -2377,7 +2377,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23347fa4a29a440eebf045d0bc21da465c0dc70434c2a4bcdfcc658f16c9e27e"
 dependencies = [
  "bstr",
- "hashbrown 0.15.5",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -4457,7 +4457,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plugin-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "crossbeam-channel",
  "parking_lot 0.12.5",
@@ -4873,7 +4873,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "repo-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "rusqlite",
@@ -5526,7 +5526,7 @@ dependencies = [
 
 [[package]]
 name = "term-pty"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "parking_lot 0.12.5",
  "portable-pty",
@@ -5547,7 +5547,7 @@ dependencies = [
 
 [[package]]
 name = "test-fixtures"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tempfile",
 ]
