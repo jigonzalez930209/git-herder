@@ -74,8 +74,8 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
             let size = egui::vec2((galley.size().x + 6.0).max(14.0), 14.0);
             let b = egui::Rect::from_min_size(egui::pos2(r.center().x + 2.0, r.top() + 5.0), size);
             ui.painter().rect_filled(b, 7.0, fill);
-            ui.painter()
-                .galley(b.center() - galley.size() / 2.0, galley, egui::Color32::WHITE);
+            let pos = crate::ui::style::optical_text_pos(ui.painter(), b, &galley);
+            ui.painter().galley(pos, galley, egui::Color32::WHITE);
         }
         let resp = resp.on_hover_ui(|ui| {
             ui.label(RichText::new(t(title_key)).strong());

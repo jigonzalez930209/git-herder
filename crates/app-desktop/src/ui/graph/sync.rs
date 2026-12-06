@@ -32,7 +32,8 @@ fn count_badge(ui: &Ui, button: egui::Rect, n: u32, color: Color32, solid: bool)
     ));
     let painter = painter.with_clip_rect(ui.clip_rect());
     painter.rect(rect, 6.5, bg, stroke, egui::StrokeKind::Outside);
-    painter.galley(rect.center() - galley.size() / 2.0, galley, fg);
+    let pos = crate::ui::style::optical_text_pos(&painter, rect, &galley);
+    painter.galley(pos, galley, fg);
 }
 
 /// Icon button with a badge; returns true when clicked.

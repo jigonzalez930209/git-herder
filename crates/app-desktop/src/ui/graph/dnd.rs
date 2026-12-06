@@ -147,9 +147,6 @@ pub fn ghost(ui: &Ui, v: &RepoView) {
     let r = egui::Rect::from_min_size(pos + egui::vec2(12.0, 8.0), galley.size() + egui::vec2(10.0, 6.0));
     painter.rect_filled(r, 4.0, ui.visuals().window_fill);
     painter.rect_stroke(r, 4.0, ui.visuals().window_stroke, egui::StrokeKind::Inside);
-    painter.galley(
-        r.min + egui::vec2(5.0, 3.0),
-        galley,
-        ui.visuals().strong_text_color(),
-    );
+    let pos = crate::ui::style::optical_text_pos(&painter, r, &galley);
+    painter.galley(pos, galley, ui.visuals().strong_text_color());
 }
