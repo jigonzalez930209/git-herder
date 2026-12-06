@@ -107,7 +107,7 @@ pub(crate) fn pulls_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, ai: bool, 
                     if crate::ui::read_only::git_small_button(ui, t("forge.checkout")).clicked() {
                         cmds.push(Cmd::CheckoutPr(id, p.number));
                     }
-                    if !p.url.is_empty() && ui.small_button(t("forge.open")).clicked() {
+                    if !p.url.is_empty() && crate::ui::style::small_button(ui, t("forge.open")).clicked() {
                         cmds.push(Cmd::OpenUrl(p.url.clone()));
                     }
                 });

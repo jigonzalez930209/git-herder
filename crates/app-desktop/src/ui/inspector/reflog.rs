@@ -57,7 +57,7 @@ pub(crate) fn reflog_section(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds:
                     if crate::ui::read_only::git_small_button(ui, t("graph.checkout_detached")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::CheckoutDetached(e.oid.clone())));
                     }
-                    if ui.small_button(t("tree.browse")).clicked() {
+                    if crate::ui::style::small_button(ui, t("tree.browse")).clicked() {
                         cmds.push(Cmd::ShowView(id, InspectorTab::Commit));
                         cmds.push(Cmd::SelectCommit(id, e.oid.clone()));
                         cmds.push(Cmd::BrowseTree(id, e.oid.clone(), String::new()));

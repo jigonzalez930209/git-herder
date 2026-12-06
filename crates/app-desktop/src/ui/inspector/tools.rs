@@ -26,12 +26,12 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
                     });
                 let name = tf("rebase.action_for", &[&item.summary]);
                 crate::ui::style::a11y_name(ui.ctx(), action.response.id, &name);
-                let up = ui.add_enabled(i > 0, egui::Button::new("⬆").small());
+                let up = ui.add_enabled(i > 0, crate::ui::style::SmallButton(egui::Button::new("⬆")));
                 crate::ui::style::a11y_name(ui.ctx(), up.id, t("rebase.move_up"));
                 if up.on_hover_text(t("rebase.move_up")).clicked() {
                     swap = Some((i, i - 1));
                 }
-                let down = ui.add_enabled(i + 1 < n, egui::Button::new("⬇").small());
+                let down = ui.add_enabled(i + 1 < n, crate::ui::style::SmallButton(egui::Button::new("⬇")));
                 crate::ui::style::a11y_name(ui.ctx(), down.id, t("rebase.move_down"));
                 if down.on_hover_text(t("rebase.move_down")).clicked() {
                     swap = Some((i, i + 1));
@@ -130,10 +130,10 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
         });
         if let Some(sel) = v.selected.clone().filter(|s| s != WORKTREE_ROW) {
             ui.horizontal(|ui| {
-                if ui.small_button(t("bisect.use_selected_good")).clicked() {
+                if crate::ui::style::small_button(ui, t("bisect.use_selected_good")).clicked() {
                     v.bisect_good = sel.clone();
                 }
-                if ui.small_button(t("bisect.use_selected_bad")).clicked() {
+                if crate::ui::style::small_button(ui, t("bisect.use_selected_bad")).clicked() {
                     v.bisect_bad = sel;
                 }
             });

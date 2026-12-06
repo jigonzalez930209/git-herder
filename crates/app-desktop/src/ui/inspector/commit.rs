@@ -162,7 +162,9 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
                     ui.label(RichText::new(format!("−{del}")).small().color(DEL));
                 });
             }
-            if v.selected_file.is_some() && ui.small_button(t("commit.all_files")).clicked() {
+            if v.selected_file.is_some()
+                && crate::ui::style::small_button(ui, t("commit.all_files")).clicked()
+            {
                 v.selected_file = None;
             }
             ui.separator();

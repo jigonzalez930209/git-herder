@@ -9,7 +9,7 @@ pub(crate) fn lfs_section(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
     ui.separator();
     ui.horizontal(|ui| {
         crate::ui::style::section(ui, t("lfs.title"));
-        if ui.small_button(t("lfs.refresh")).clicked() {
+        if crate::ui::style::small_button(ui, t("lfs.refresh")).clicked() {
             cmds.push(Cmd::LoadLfs(id));
         }
         if crate::ui::read_only::git_small_button(ui, t("lfs.pull"))

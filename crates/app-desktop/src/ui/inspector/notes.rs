@@ -52,7 +52,7 @@ pub(crate) fn note_section(
         Some(note) => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("note.title")).strong());
-                if ui.small_button(t("note.edit")).clicked() {
+                if crate::ui::style::small_button(ui, t("note.edit")).clicked() {
                     v.note_edit = Some((d.oid.clone(), note.clone()));
                 }
                 if crate::ui::read_only::git_small_button(ui, t("note.remove")).clicked() {
@@ -63,8 +63,7 @@ pub(crate) fn note_section(
             ui.separator();
         }
         None => {
-            if ui
-                .small_button(t("note.add"))
+            if crate::ui::style::small_button(ui, t("note.add"))
                 .on_hover_text(t("note.add_hint"))
                 .clicked()
             {

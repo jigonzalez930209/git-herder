@@ -206,7 +206,7 @@ pub(crate) fn conflict_assist(ui: &mut Ui, list: &[Assist], cmds: &mut Vec<Cmd>)
     for a in list {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(ui.visuals().warn_fg_color, &a.message);
-            if ui.small_button(t("sem.copy_changed")).clicked() {
+            if crate::ui::style::small_button(ui, t("sem.copy_changed")).clicked() {
                 cmds.push(Cmd::CopyText(a.changed_text.clone()));
             }
         });

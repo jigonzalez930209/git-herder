@@ -43,8 +43,7 @@ pub(crate) fn findings(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
                             if crate::ui::read_only::git_small_button(ui, t("secrets.unstage")).clicked() {
                                 cmds.push(Cmd::Git(*id, GitOp::Unstage(vec![f.path.clone()])));
                             }
-                            if ui
-                                .small_button(t("secrets.ignore"))
+                            if crate::ui::style::small_button(ui, t("secrets.ignore"))
                                 .on_hover_text(t("secrets.ignore_hint"))
                                 .clicked()
                             {

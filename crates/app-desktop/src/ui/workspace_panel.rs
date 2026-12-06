@@ -64,7 +64,7 @@ pub fn show(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
 fn deps(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("ws.deps")).strong());
-        if ui.small_button(t("ws.deps_read")).clicked() {
+        if crate::ui::style::small_button(ui, t("ws.deps_read")).clicked() {
             cmds.push(Cmd::WsDeps);
         }
     });
@@ -108,10 +108,10 @@ fn snapshots(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
             {
                 cmds.push(Cmd::WsRestore(i));
             }
-            if ui.small_button(t("ws.compare_now")).clicked() {
+            if crate::ui::style::small_button(ui, t("ws.compare_now")).clicked() {
                 cmds.push(Cmd::WsDiff(i, None));
             }
-            if i + 1 < list.len() && ui.small_button(t("ws.compare_next")).clicked() {
+            if i + 1 < list.len() && crate::ui::style::small_button(ui, t("ws.compare_next")).clicked() {
                 cmds.push(Cmd::WsDiff(i, Some(i + 1)));
             }
             if crate::ui::style::icon_button(ui, "x", t("ws.delete")) {
@@ -173,7 +173,7 @@ fn time_machine(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
 fn change_sets(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("ws.change_sets")).strong());
-        if app.ws.draft.is_none() && ui.small_button(t("ws.cs_new")).clicked() {
+        if app.ws.draft.is_none() && crate::ui::style::small_button(ui, t("ws.cs_new")).clicked() {
             app.ws.draft = Some(ChangeSet::default());
         }
         if app.ws.running {
@@ -272,8 +272,7 @@ fn release(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     ui.horizontal(|ui| {
         ui.label(t("ws.release_tag"));
         ui.add(egui::TextEdit::singleline(&mut app.ws.release_tag).desired_width(120.0));
-        if ui
-            .small_button(t("ws.release_plan"))
+        if crate::ui::style::small_button(ui, t("ws.release_plan"))
             .on_hover_text(t("ws.release_plan_hint"))
             .clicked()
         {

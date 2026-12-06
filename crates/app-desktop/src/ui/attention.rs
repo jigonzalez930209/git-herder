@@ -36,7 +36,7 @@ pub fn section(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                                     ui.label(text);
                                 }
                                 let (label, fix) = a.fix(*id);
-                                if ui.small_button(label).clicked() {
+                                if crate::ui::style::small_button(ui, label).clicked() {
                                     cmds.extend(fix);
                                 }
                             });

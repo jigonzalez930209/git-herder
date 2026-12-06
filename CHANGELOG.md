@@ -12,6 +12,8 @@ All notable changes to Git Herder. The format follows
   and activity-bar counters, sidebar status badges and the drag-and-drop label centre
   the cap height and the ink of the label, not its line box (which includes descender
   space), so the text no longer sits high or low inside its ring.
+- **Small buttons** (*Stage all*, *Discard all*, *Run*, *Open*…) keep one point above and
+  below the label instead of the frame touching the text.
 
 ## [0.1.0] — 2026-12-05
 

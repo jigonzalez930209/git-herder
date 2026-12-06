@@ -448,3 +448,27 @@ pub(crate) fn optical_text_pos(painter: &egui::Painter, rect: Rect, galley: &egu
     let ppp = painter.pixels_per_point();
     egui::pos2((pos.x * ppp).round() / ppp, (pos.y * ppp).round() / ppp)
 }
+
+/// A compact button whose label does not touch its frame.
+///
+/// egui's `Button::small` drops the top and bottom margin entirely, so the frame sits on
+/// the label's cap height and descenders and the text looks off-centre. This keeps one
+/// point above and below while staying as compact as the text around it.
+pub struct SmallButton<'a>(pub egui::Button<'a>);
+
+impl egui::Widget for SmallButton<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        ui.scope(|ui| {
+            let spacing = ui.spacing_mut();
+            spacing.button_padding.y = 1.0;
+            spacing.interact_size.y = 0.0;
+            ui.add(self.0)
+        })
+        .inner
+    }
+}
+
+/// [`SmallButton`] with `atoms` as its content.
+pub fn small_button<'a>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>) -> Response {
+    ui.add(SmallButton(egui::Button::new(atoms)))
+}
