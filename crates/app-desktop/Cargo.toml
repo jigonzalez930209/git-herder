@@ -19,7 +19,7 @@ name = "git_herder"
 path = "src/lib.rs"
 
 [dependencies]
-crisol = { version = "1.16.3", default-features = false, features = ["lucide-icons", "material-icons", "plot", "serde"] }
+crisol = { version = "1.16.5", default-features = false, features = ["lucide-icons", "material-icons", "plot", "serde"] }
 # Symbol coverage (arrows, check marks, warnings) for badges and icon buttons.
 egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
 git-core = { workspace = true, features = ["gix"] }
