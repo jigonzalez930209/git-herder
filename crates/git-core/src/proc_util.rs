@@ -20,7 +20,7 @@ pub(crate) fn kill_tree(child: &mut Child) {
 }
 
 /// Replaces embedded credentials in `scheme://user:pass@host/...` with `<credentials>`.
-pub(crate) fn scrub_url_creds(s: &str) -> Cow<'_, str> {
+pub fn scrub_url_creds(s: &str) -> Cow<'_, str> {
     let Some((scheme, rest)) = s.split_once("://") else {
         return Cow::Borrowed(s);
     };

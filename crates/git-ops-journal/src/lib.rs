@@ -142,6 +142,8 @@ pub struct Entry {
     pub undone: bool,
     pub succeeded: bool,
     pub message: Option<String>,
+    #[serde(default)]
+    pub reset_mode: Option<String>,
 }
 
 impl Entry {
@@ -219,12 +221,22 @@ impl Journal {
         let Some(path) = &self.path else { return Ok(()) };
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
         }
         let tmp = path.with_extension("tmp");
         std::fs::write(
             &tmp,
             serde_json::to_vec_pretty(self).map_err(|e| JournalError::Corrupted(e.to_string()))?,
         )?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
         std::fs::rename(tmp, path)?;
         Ok(())
     }
@@ -263,6 +275,7 @@ impl Journal {
             undone: false,
             succeeded: false,
             message: None,
+            reset_mode: None,
         };
         if (kind == OpKind::Reset || kind == OpKind::Merge || kind == OpKind::Rebase)
             && let Some(oid) = repo.snapshot_worktree(cancel)?
@@ -291,14 +304,15 @@ impl Journal {
         for p in paths {
             let full = repo.root.join(p);
             let meta = std::fs::symlink_metadata(&full);
+            if let Ok(m) = &meta
+                && (m.file_type().is_symlink() || m.is_dir())
+            {
+                return Err(JournalError::NotUndoable(
+                    "cannot safely back up symlink or directory".into(),
+                ));
+            }
             let blob = if meta.as_ref().is_ok_and(|m| m.is_file()) {
-                let o = repo.git.run(
-                    &GitCommand::mutating(&repo.root)
-                        .args(["hash-object", "-w", "--no-filters"])
-                        .paths([p]),
-                    cancel,
-                )?;
-                Some(o.stdout_str().trim().to_owned())
+                Some(repo.hash_object_write_no_filters(p, cancel)?)
             } else {
                 None
             };
@@ -327,6 +341,19 @@ impl Journal {
         }
     }
 
+    pub fn record_reset_mode(&mut self, id: u64, mode: ResetMode) {
+        if let Some(e) = self.entry_mut(id) {
+            e.reset_mode = Some(
+                match mode {
+                    ResetMode::Soft => "soft",
+                    ResetMode::Mixed => "mixed",
+                    ResetMode::Hard => "hard",
+                }
+                .to_owned(),
+            );
+        }
+    }
+
     /// Record the result of the operation.
     pub fn finish(
         &mut self,
@@ -344,7 +371,7 @@ impl Journal {
         if let Some(e) = self.entry_mut(id) {
             e.after = Some(after);
             e.succeeded = ok;
-            e.message = message;
+            e.message = message.map(|m| git_core::scrub_url_creds(&m).into_owned());
         }
         self.save()
     }

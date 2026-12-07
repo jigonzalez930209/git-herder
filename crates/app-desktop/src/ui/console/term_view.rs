@@ -148,9 +148,10 @@ pub(crate) fn draw_terminal(
         let pos = rect.min + egui::vec2(4.0, 2.0 + r as f32 * ch);
         if !needle.is_empty() {
             let line: String = row.iter().map(|s| s.text.as_str()).collect();
-            for (start, len) in term_pty::search(&line.to_lowercase(), &needle) {
-                let x0 = line[..start.min(line.len())].chars().count() as f32 * cw;
-                let w = len as f32 * cw;
+            let lower = line.to_lowercase();
+            for (byte_col, matched) in lower.match_indices(&needle) {
+                let x0 = lower[..byte_col].chars().count() as f32 * cw;
+                let w = matched.chars().count() as f32 * cw;
                 ui.painter().rect_filled(
                     egui::Rect::from_min_size(pos + egui::vec2(x0, 0.0), egui::vec2(w, ch)),
                     0.0,

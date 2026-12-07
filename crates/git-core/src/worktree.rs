@@ -165,8 +165,10 @@ pub fn parse_stashes(text: &str) -> Vec<Stash> {
 pub fn parse_remotes(text: &str) -> Vec<Remote> {
     let mut v: Vec<Remote> = Vec::new();
     for line in text.lines() {
-        let mut p = line.split_whitespace();
-        let (Some(name), Some(url), Some(kind)) = (p.next(), p.next(), p.next()) else {
+        let Some((name, rest)) = line.split_once('\t') else {
+            continue;
+        };
+        let Some((url, kind)) = rest.rsplit_once(' ') else {
             continue;
         };
         let r = match v.iter_mut().find(|r| r.name == name) {
@@ -224,8 +226,11 @@ mod tests {
         assert!(!t[1].annotated);
         let s = parse_stashes("stash@{0}\x1fabc\x1f5\x1fWIP on main: x\x1e\n");
         assert_eq!(s[0].index, 0);
-        let r = parse_remotes("origin\tgit@x:a.git (fetch)\norigin\tgit@x:a.git (push)\n");
-        assert_eq!(r.len(), 1);
+        let r = parse_remotes(
+            "origin\tgit@x:a.git (fetch)\norigin\tgit@x:a.git (push)\nlocal\t/tmp/my repos/a.git (fetch)\n",
+        );
+        assert_eq!(r.len(), 2);
         assert_eq!(r[0].push_url, "git@x:a.git");
+        assert_eq!(r[1].fetch_url, "/tmp/my repos/a.git");
     }
 }

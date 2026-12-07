@@ -15,14 +15,14 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
     let path = app.store.project(id).map(|p| p.path.clone()).unwrap_or_default();
     // Long-running command with progress (fetch / pull / push / clone): show and allow cancel.
     let snap = app.engine.sched.snapshot();
-    if let Some((task, _, label, elapsed)) = snap.running.first()
-        && let Some((_, line)) = snap.progress.iter().find(|(t, _)| t == task)
+    if let Some((task, _, label, elapsed)) = app.engine.sched.running_for(id)
+        && let Some((_, line)) = snap.progress.iter().find(|(t, _)| *t == task)
     {
         let accent = ui.visuals().hyperlink_color;
-        let text = tf("banner.progress", &[label, line, &elapsed.as_secs()]);
+        let text = tf("banner.progress", &[&label, line, &elapsed.as_secs()]);
         crisol::banner(ui, accent, &text, |ui| {
             if ui.button(t("action.cancel")).clicked() {
-                cmds.push(Cmd::CancelTask(*task));
+                cmds.push(Cmd::CancelTask(task));
             }
         });
         ui.ctx()
@@ -85,6 +85,16 @@ pub fn repo_banners(app: &mut App, ui: &mut Ui, id: u64) -> Vec<Cmd> {
             }
             if crate::ui::read_only::git_button(ui, t("action.abort")).clicked() {
                 cmds.push(Cmd::Git(id, GitOp::Sequencer { op, action: A::Abort }));
+            }
+        });
+    }
+    if let Some(s) = &v.status
+        && s.detached
+        && let Some(oid) = s.head_oid.clone()
+    {
+        crisol::banner(ui, warn, t("attention.detached"), |ui| {
+            if crate::ui::read_only::git_button(ui, t("graph.new_branch")).clicked() {
+                cmds.push(Cmd::BranchPrompt(id, Some(oid.clone())));
             }
         });
     }

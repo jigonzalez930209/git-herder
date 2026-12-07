@@ -159,6 +159,19 @@ fn check_curl_value(label: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_loopback_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let host_port = rest.split('/').next().unwrap_or("");
+    if let Some(after) = host_port.strip_prefix("[::1]") {
+        after.is_empty() || after.starts_with(':')
+    } else {
+        let host = host_port.split(':').next().unwrap_or("");
+        host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1"
+    }
+}
+
 /// Sends one request and returns the answer text.
 pub fn ask(s: &AiSettings, system: &str, prompt: &str, cancel: &CancelToken) -> Result<String, String> {
     if s.provider == AiProvider::Fake {
@@ -167,6 +180,13 @@ pub fn ask(s: &AiSettings, system: &str, prompt: &str, cancel: &CancelToken) -> 
     let (url, headers, body) = request(s, system, prompt)?;
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("AI base URL must start with http:// or https://".into());
+    }
+    let has_key = headers.iter().any(|h| {
+        let lower = h.to_ascii_lowercase();
+        lower.starts_with("x-api-key:") || lower.starts_with("authorization:")
+    });
+    if has_key && url.starts_with("http://") && !is_loopback_http(&url) {
+        return Err("API keys require https:// (http:// is only allowed for localhost)".into());
     }
     check_curl_value("url", &url)?;
     for h in &headers {

@@ -89,7 +89,7 @@ impl Attention {
     pub fn text(&self) -> String {
         match self {
             Attention::Missing => t("attention.missing").to_owned(),
-            Attention::InProgress(op) => tf("attention.in_progress", &[&format!("{op:?}")]),
+            Attention::InProgress(op) => tf("attention.in_progress", &[&op.label()]),
             Attention::Conflicts(n) => tf("attention.conflicts", &[n]),
             Attention::Detached => t("attention.detached").to_owned(),
             Attention::Unpushed(n) => tf("attention.unpushed", &[n]),

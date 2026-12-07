@@ -23,6 +23,9 @@ impl Engine {
     }
 
     pub fn forge_create(&self, id: ProjectId, path: &Path, forge: Forge, branch: String, title: String) {
+        if !self.trusted.contains(path) {
+            return;
+        }
         let dir = path.to_path_buf();
         self.submit(
             Some(id),
@@ -34,6 +37,9 @@ impl Engine {
     }
 
     pub fn forge_checkout(&self, id: ProjectId, path: &Path, forge: Forge, number: u64) {
+        if !self.trusted.contains(path) {
+            return;
+        }
         let dir = path.to_path_buf();
         self.submit(
             Some(id),

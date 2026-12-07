@@ -296,6 +296,9 @@ impl Repo {
     }
 
     pub fn commit_template(&self, cancel: &CancelToken) -> Option<String> {
+        if self.untrusted.is_some() {
+            return None;
+        }
         let path = self.config_get("commit.template", cancel).ok()??;
         let path = if let Some(rest) = path.strip_prefix("~/") {
             dirs_home()?.join(rest)

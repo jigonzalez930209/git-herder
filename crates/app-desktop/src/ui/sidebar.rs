@@ -83,47 +83,7 @@ fn project_row(
     if p.favorite {
         name = format!("★ {name}");
     }
-    let name_color = if missing {
-        ui.visuals().error_fg_color
-    } else if dirty {
-        ui.visuals().warn_fg_color
-    } else {
-        text
-    };
-    painter.text(
-        rect.min + egui::vec2(12.0, 4.0),
-        egui::Align2::LEFT_TOP,
-        &name,
-        name_font,
-        name_color,
-    );
-    // Second line: branch + state.
-    let line2 = match (st, missing) {
-        (_, true) => t("sidebar.missing").to_owned(),
-        (Some(s), _) => {
-            let branch = if s.unborn {
-                t("status.unborn").to_owned()
-            } else {
-                s.branch
-                    .clone()
-                    .unwrap_or_else(|| t("status.detached").to_owned())
-            };
-            if dirty {
-                tf("sidebar.branch_dirty", &[&branch, &s.entries.len()])
-            } else {
-                branch
-            }
-        }
-        (None, _) => "…".to_owned(),
-    };
-    painter.text(
-        rect.min + egui::vec2(12.0, 21.0),
-        egui::Align2::LEFT_TOP,
-        line2,
-        egui::FontId::proportional(11.0),
-        weak,
-    );
-    // Right side badges (text, never colour-only).
+    // Right side badges first so text clips cleanly before them.
     let mut x = rect.right() - 6.0;
     let mut badge = |s: String, c: Color32| {
         let g = painter.layout_no_wrap(s, egui::FontId::proportional(11.0), Color32::WHITE);
@@ -154,6 +114,49 @@ fn project_row(
     if v.is_some_and(|v| v.running_ops > 0) {
         badge("⟳".into(), Color32::from_gray(120));
     }
+    let text_clip =
+        egui::Rect::from_min_max(rect.min, egui::pos2((x - 4.0).max(rect.min.x + 20.0), rect.max.y))
+            .intersect(painter.clip_rect());
+    let text_painter = painter.with_clip_rect(text_clip);
+    let name_color = if missing {
+        ui.visuals().error_fg_color
+    } else if dirty {
+        ui.visuals().warn_fg_color
+    } else {
+        text
+    };
+    text_painter.text(
+        rect.min + egui::vec2(12.0, 4.0),
+        egui::Align2::LEFT_TOP,
+        &name,
+        name_font,
+        name_color,
+    );
+    let line2 = match (st, missing) {
+        (_, true) => t("sidebar.missing").to_owned(),
+        (Some(s), _) => {
+            let branch = if s.unborn {
+                t("status.unborn").to_owned()
+            } else {
+                s.branch
+                    .clone()
+                    .unwrap_or_else(|| t("status.detached").to_owned())
+            };
+            if dirty {
+                tf("sidebar.branch_dirty", &[&branch, &s.entries.len()])
+            } else {
+                branch
+            }
+        }
+        (None, _) => "…".to_owned(),
+    };
+    text_painter.text(
+        rect.min + egui::vec2(12.0, 21.0),
+        egui::Align2::LEFT_TOP,
+        line2,
+        egui::FontId::proportional(11.0),
+        weak,
+    );
 
     let mut tip = p.path.display().to_string();
     if let Some(s) = st {

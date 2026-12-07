@@ -143,8 +143,18 @@ impl Engine {
                 let r = repo.show_file(&rev, &file, c).map_err(err).and_then(|bytes| {
                     if let Some(dir) = dest.parent() {
                         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+                        }
                     }
                     std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600));
+                    }
                     Ok(dest)
                 });
                 Job::Exported(r, open)

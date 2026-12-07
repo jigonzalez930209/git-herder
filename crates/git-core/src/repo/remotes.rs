@@ -111,6 +111,12 @@ impl Repo {
     pub fn fetch_all_branches(&self, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         let mut out = self.fetch(None, true, cancel)?;
         let branches = self.branches(cancel)?;
+        let linked: std::collections::HashSet<String> = self
+            .worktrees(cancel)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|w| w.branch)
+            .collect();
         let mut notes = Vec::new();
         for b in branches
             .iter()
@@ -134,6 +140,10 @@ impl Repo {
                 }
                 continue;
             }
+            if linked.contains(&b.name) {
+                notes.push(format!("skipped {} (checked out in another worktree)", b.name));
+                continue;
+            }
             validate_ref_name(&b.name).map_err(inv)?;
             validate_ref_name(up).map_err(inv)?;
             let local_ref = format!("refs/heads/{}", b.name);
@@ -146,7 +156,10 @@ impl Repo {
                 )
                 .is_ok()
             {
-                self.run(self.read().args(["update-ref", &local_ref, &remote_ref]), cancel)?;
+                self.run(
+                    self.mutating().args(["update-ref", &local_ref, &remote_ref]),
+                    cancel,
+                )?;
                 notes.push(format!("updated {} -> {up}", b.name));
             } else {
                 notes.push(format!("skipped {} (not fast-forward)", b.name));

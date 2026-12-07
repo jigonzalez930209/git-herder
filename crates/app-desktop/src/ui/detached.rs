@@ -24,6 +24,21 @@ fn window_builder(name: &str) -> egui::ViewportBuilder {
 
 fn render_window(app: &mut App, ui: &mut egui::Ui, id: ProjectId, name: &str) -> Vec<Cmd> {
     let mut out = Vec::new();
+    let ctx = ui.ctx();
+    let keys = crate::app::keys::KeyContext {
+        typing: ctx.memory(|m| m.focused().is_some()) && ctx.egui_wants_keyboard_input(),
+        repo_tab: true,
+        command_modifier: ctx.input(|i| i.modifiers.command),
+    };
+    if let Some(cmd) = app.keymap.command_cloned(ctx)
+        && crate::app::keys::allowed(&cmd, &keys)
+    {
+        let mapped = match cmd {
+            Cmd::ShowView(_, tab) => Cmd::ShowView(id, tab),
+            other => other,
+        };
+        out.push(mapped);
+    }
     // Closing the window puts the repository back as a tab.
     if ui.ctx().input(|i| i.viewport().close_requested()) {
         out.push(Cmd::AttachTab(id));

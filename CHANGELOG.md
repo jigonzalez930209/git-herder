@@ -5,6 +5,19 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-07
+
+### Security
+- **Untrusted repository isolation:** closed bypasses in `DeleteRemoteBranch`, `Journal::undo` (`reset --keep`, `stash apply`, `cat-file`, `hash-object`), and app-triggered `Run in terminal` commands; neutralized `remote.*.vcs` and `commit.template`; disabled config-override caching when local `[include]` directives are present; reset trust and AI consent on repository relocation; and enforced trust checks in forge PR actions.
+- **Path & temp-directory safety:** replaced predictable `/tmp` paths in interactive rebase, file previews, and simulation sandboxes with private `0700` temp directories; added `safe_repo_path` containment/symlink checks for conflict resolution and discard undo.
+- **Settings, AI, credentials & process cleanup:** preserved local security-sensitive settings (`plugin_consents`, `shell`, `editor`, `diff_tool`, `merge_tool`, `ai`) on settings import; required `https://` when sending AI API keys to non-loopback hosts; scrubbed URL credentials from command summaries, `GitError::Failed`, and journal messages; tightened `0700`/`0600` file permissions on config/journal files; and fixed `kill -s KILL --` in `plugin-host`.
+- **Dependencies:** updated `serde_json` to `1.0.157` (`RUSTSEC-2026-0650`).
+
+### Fixed
+- **Undo journal & Git reliability:** prevented `BranchCreate` undo from leaving `HEAD` unborn or dropping branches with new commits; aborted `DiscardLines` on backup failure and rejected symlinks/directories in `backup_files`; preserved `ResetMode` (`soft`/`mixed`/`hard`) on `Reset` undo; rolled back auto-stash when `checkout` fails; skipped linked-worktree branches in `fetch_all_branches`; and excluded `refs/git-herder/*` from `git log --all` while expiring old backup refs.
+- **Panics, concurrency & performance:** fixed UTF-8 slicing panics in `short()` and terminal search highlighting, spaces in `parse_remotes`, escaped quotes in `split_git_header`, and `schema_version: 0` migrations; added `diff_generation` to ignore stale diffs, cleared loading flags on aborted tasks, prevented zombie `RepoView` leaks on removed repositories, correlated bulk/auto-fetch outcomes by `TaskId`, and eliminated the idle 20 FPS terminal repaint loop.
+- **UI/UX:** rendered `app.toasts`; fixed dark-theme contrast on Activity Bar badges; fixed minimum-size (`640×420`) `vsplit` and status-bar overlaps; persisted split-terminal right-pane scrollback; enabled keyboard shortcuts in detached windows; added text-match fallback on `Enter` in graph search and a clear-compare button; added missing `ScrollArea`s to `Stashes`, `Remotes`, `Worktrees`, `Tools`, and `Hooks`; filtered progress banners by repository; added a Detached HEAD banner; opened the 3-way conflict editor directly on click; and fixed wrapping, tooltips, localized labels, and accessibility names across dialogs and inspectors.
+
 ## [0.1.1] — 2026-12-06
 
 ### Fixed

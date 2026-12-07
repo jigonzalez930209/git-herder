@@ -5,7 +5,7 @@ use super::*;
 
 /// Shell-quoted path for the console.
 fn quote(p: &std::path::Path) -> String {
-    format!("'{}'", p.display().to_string().replace('\'', "'\\''"))
+    crate::ops::shell_quote(&p.to_string_lossy())
 }
 
 pub(crate) fn hooks_section(
@@ -15,7 +15,13 @@ pub(crate) fn hooks_section(
     trusted: bool,
     cmds: &mut Vec<Cmd>,
 ) {
-    ui.label(RichText::new(t("hooks.title")).strong());
+    egui::ScrollArea::vertical()
+        .id_salt(("hooks", id))
+        .auto_shrink(false)
+        .show(ui, |ui| hooks_body(ui, v, id, trusted, cmds));
+}
+
+fn hooks_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, trusted: bool, cmds: &mut Vec<Cmd>) {
     if !trusted {
         ui.label(crate::ui::muted(ui, t("hooks.untrusted")));
         if ui.button(t("forge.trust")).clicked() {

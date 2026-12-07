@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+tempfile.workspace = true
 similar = "2"
 # Read-only mode without system Git (docs/design/gix-readonly.md).
 gix = { version = "0.91", optional = true, default-features = false, features = ["revision", "sha1", "parallel", "blob-diff", "index", "attributes", "dirwalk"] }
@@ -22,7 +23,6 @@ gix = ["dep:gix", "dep:parking_lot"]
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile.workspace = true
 test-fixtures.workspace = true
 
 [lints]

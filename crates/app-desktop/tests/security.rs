@@ -127,3 +127,58 @@ fn opening_an_untrusted_repository_runs_nothing_until_trusted() {
     assert!(h.state().engine.trusted.contains(&stored));
     h.state_mut().shutdown();
 }
+
+#[test]
+fn untrusted_run_in_terminal_is_refused() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let mut h = harness();
+    send(&mut h, Cmd::AddPath(r.path().to_path_buf()));
+    settle(&mut h);
+    let id = h.state().store.data.projects[0].id;
+    assert!(!h.state().store.project(id).unwrap().overrides.trusted);
+
+    send(&mut h, Cmd::RunInTerminal(id, "git status".into()));
+    assert!(
+        !h.state().store.data.session.bottom_panel_open && !h.state().console.is_active(),
+        "terminal spawned for untrusted repository"
+    );
+    h.state_mut().shutdown();
+}
+
+#[test]
+fn relocate_resets_trust_and_ai_consent() {
+    hermetic_env();
+    let mut r1 = TestRepo::new();
+    r1.commit_file("a.txt", "a\n", "init");
+    let mut r2 = TestRepo::new();
+    r2.commit_file("b.txt", "b\n", "init");
+    let mut store = repo_store::Store::in_memory();
+    let id = store.add_project(r1.path()).unwrap();
+    store.project_mut(id).unwrap().overrides.trusted = true;
+    store.project_mut(id).unwrap().overrides.ai_consent = true;
+
+    store.relocate(id, r2.path()).unwrap();
+    let p = store.project(id).unwrap();
+    assert!(!p.overrides.trusted);
+    assert!(!p.overrides.ai_consent);
+}
+
+#[test]
+fn ai_transport_rejects_cleartext_api_key_over_non_loopback_http() {
+    let mut s = repo_store::AiSettings {
+        enabled: true,
+        provider: repo_store::AiProvider::OpenAiCompatible,
+        base_url: "http://api.example.com".into(),
+        model: "gpt-4o-mini".into(),
+        api_key_env: "TEST_GH_AI_KEY_DUMMY".into(),
+    };
+    unsafe_free_env_check(&s);
+    // Use Claude provider or set env? Actually without unsafe set_var, test with PATH or existing env var:
+    s.api_key_env = "PATH".into();
+    let err = git_herder::ai::transport::ask(&s, "sys", "prompt", &git_core::CancelToken::new()).unwrap_err();
+    assert!(err.contains("https://"), "unexpected error: {err}");
+}
+
+fn unsafe_free_env_check(_: &repo_store::AiSettings) {}

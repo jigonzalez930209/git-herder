@@ -157,3 +157,47 @@ fn refuses_undo_after_newer_work_and_persists() {
     assert!(path.with_extension("corrupt").exists());
     assert_eq!(Journal::expire_backups(&r, 0, &c()).unwrap(), 0);
 }
+
+#[test]
+fn undo_branch_create_checked_out_and_refuses_moved() {
+    let (mut t, r, _) = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let mut j = Journal::open(&dir.path().join("j.json")).unwrap();
+    let refs = vec!["refs/heads/feat".to_owned()];
+    let id = j
+        .begin(&r, OpKind::BranchCreate, "new branch", &refs, &c())
+        .unwrap();
+    r.create_branch("feat", None, true, &c()).unwrap();
+    j.finish(id, &r, true, None, &c()).unwrap();
+    assert_eq!(r.status(&c()).unwrap().branch.as_deref(), Some("feat"));
+
+    // Undoing a checked-out BranchCreate switches back to main first instead of leaving HEAD unborn.
+    j.undo(id, &r, &c()).unwrap();
+    assert_eq!(r.status(&c()).unwrap().branch.as_deref(), Some("main"));
+    assert!(r.read_ref("refs/heads/feat", &c()).unwrap().is_none());
+
+    // If a new commit was made on the created branch, undo refuses instead of orphaning it.
+    let id2 = j
+        .begin(&r, OpKind::BranchCreate, "new branch 2", &refs, &c())
+        .unwrap();
+    r.create_branch("feat", None, true, &c()).unwrap();
+    j.finish(id2, &r, true, None, &c()).unwrap();
+    t.commit_file("c.txt", "c\n", "work on feat");
+    assert!(j.undo(id2, &r, &c()).is_err());
+}
+
+#[test]
+fn undo_reset_hard_on_clean_repo_restores_clean_tree() {
+    let (mut t, r, _) = setup();
+    let before = t.head();
+    t.commit_file("second.txt", "2\n", "second");
+    let dir = tempfile::tempdir().unwrap();
+    let mut j = Journal::open(&dir.path().join("j.json")).unwrap();
+    let id = j.begin(&r, OpKind::Reset, "reset hard", &heads(), &c()).unwrap();
+    j.record_reset_mode(id, ResetMode::Hard);
+    r.reset(&before, ResetMode::Hard, &c()).unwrap();
+    j.finish(id, &r, true, None, &c()).unwrap();
+
+    j.undo(id, &r, &c()).unwrap();
+    assert!(!r.status(&c()).unwrap().is_dirty());
+}

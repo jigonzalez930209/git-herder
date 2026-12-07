@@ -104,7 +104,7 @@ pub(crate) fn commit_box(
     let pending = v.status.as_ref().map_or(0, |s| s.unstaged() + s.untracked());
     let all = staged == 0 && !cb.amend && pending > 0;
     let can = (staged > 0 || cb.amend || all) && !cb.message.trim().is_empty();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add_enabled_ui(can, |ui| {
             let label = match (cb.amend, all, staged) {
                 (true, ..) => tf("commit.amend_button", &[&staged]),
@@ -155,7 +155,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
     if !s.is_dirty() {
         ui.label(crate::ui::muted(ui, t("changes.clean")));
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut v.tree_view, t("changes.tree"));
     });
     // Flatten the four sections into fixed-height rows and draw only the visible ones:

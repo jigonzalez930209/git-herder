@@ -141,7 +141,7 @@ pub enum Job {
         skip: usize,
         result: Result<Vec<Commit>, String>,
     },
-    Diff(ProjectId, DiffKey, bool, Result<Vec<FileDiff>, String>),
+    Diff(ProjectId, u64, DiffKey, bool, Result<Vec<FileDiff>, String>),
     Details(ProjectId, String, Result<Box<CommitDetails>, String>),
     Blame(ProjectId, String, Result<Vec<BlameLine>, String>),
     History(ProjectId, String, Result<Vec<Commit>, String>),
@@ -293,6 +293,7 @@ impl Engine {
             Some(format!("info:{id}")),
             format!("refs {name}"),
             move |c| {
+                let _ = git_ops_journal::Journal::expire_backups(&repo, 30 * 86_400, c);
                 let r = (|| -> Result<RepoInfo, GitError> {
                     Ok(RepoInfo {
                         branches: repo.branches(c)?,
@@ -343,12 +344,19 @@ impl Engine {
         );
     }
 
-    pub fn load_diff(&self, id: ProjectId, path: &Path, key: DiffKey, ignore_ws: bool) {
+    pub fn load_diff(
+        &self,
+        id: ProjectId,
+        path: &Path,
+        generation: u64,
+        key: DiffKey,
+        ignore_ws: bool,
+    ) -> bool {
         let Some(reader) = self.reader(id, path, "diff", {
             let k = key.clone();
-            move |e| Job::Diff(id, k, ignore_ws, Err(e))
+            move |e| Job::Diff(id, generation, k, ignore_ws, Err(e))
         }) else {
-            return;
+            return false;
         };
         let cli = self.repo(path);
         let k = key.clone();
@@ -368,9 +376,10 @@ impl Engine {
                         None => Err(GitError::NeedsGit("compare".into())),
                     },
                 };
-                Job::Diff(id, k, ignore_ws, r.map_err(err))
+                Job::Diff(id, generation, k, ignore_ws, r.map_err(err))
             },
-        );
+        )
+        .is_some()
     }
 
     pub fn load_details(&self, id: ProjectId, path: &Path, oid: String) {

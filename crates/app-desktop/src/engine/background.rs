@@ -129,8 +129,8 @@ impl Engine {
     }
 
     /// Cross-repository commit search (sequential, P1).
-    pub fn global_search(&self, spec: SearchSpec, repos: Vec<(ProjectId, PathBuf)>) {
-        let Some(git) = self.git.clone() else { return };
+    pub fn global_search(&self, spec: SearchSpec, repos: Vec<(ProjectId, PathBuf)>) -> bool {
+        let Some(git) = self.git.clone() else { return false };
         let trusted = self.trusted.clone();
         let policy = self.untrusted_policy();
         self.submit(
@@ -202,13 +202,14 @@ impl Engine {
                 out.truncate(300);
                 Job::Search(spec, out)
             },
-        );
+        )
+        .is_some()
     }
 
     /// The user's own commits (each repository's `user.email`) since `since`, for the
     /// activity timeline.
-    pub fn activity(&self, since: i64, repos: Vec<(ProjectId, PathBuf)>) {
-        let Some(git) = self.git.clone() else { return };
+    pub fn activity(&self, since: i64, repos: Vec<(ProjectId, PathBuf)>) -> bool {
+        let Some(git) = self.git.clone() else { return false };
         let trusted = self.trusted.clone();
         let policy = self.untrusted_policy();
         self.submit(
@@ -241,7 +242,8 @@ impl Engine {
                 out.sort_by_key(|x| std::cmp::Reverse(x.1.author_time));
                 Job::Activity(since, out)
             },
-        );
+        )
+        .is_some()
     }
 
     /// Opt-in update check: `git ls-remote --tags` on the project repository (no HTTP client).

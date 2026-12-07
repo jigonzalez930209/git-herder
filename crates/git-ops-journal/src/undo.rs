@@ -40,10 +40,7 @@ impl Journal {
                     .head_oid
                     .clone()
                     .ok_or_else(|| JournalError::NotUndoable("no previous HEAD".into()))?;
-                repo.git.run(
-                    &GitCommand::mutating(&repo.root).args(["reset", "-q", "--keep", &target]),
-                    cancel,
-                )?;
+                repo.reset_keep(&target, cancel)?;
                 format!("HEAD restored to {}", short(&target))
             }
             OpKind::Reset => {
@@ -52,12 +49,18 @@ impl Journal {
                     .head_oid
                     .clone()
                     .ok_or_else(|| JournalError::NotUndoable("no previous HEAD".into()))?;
+                let mode = e.reset_mode.as_deref();
                 if let Some(backup) = &e.backup_ref {
+                    match mode {
+                        Some("soft") => repo.reset(&target, ResetMode::Soft, cancel)?,
+                        Some("mixed") => repo.reset(&target, ResetMode::Mixed, cancel)?,
+                        _ => {
+                            repo.reset(&target, ResetMode::Hard, cancel)?;
+                            repo.stash_apply_ref(backup, cancel)?;
+                        }
+                    }
+                } else if mode == Some("hard") && !repo.status(cancel)?.is_dirty() {
                     repo.reset(&target, ResetMode::Hard, cancel)?;
-                    repo.git.run(
-                        &GitCommand::mutating(&repo.root).args(["stash", "apply", "--index", "-q", backup]),
-                        cancel,
-                    )?;
                 } else {
                     repo.reset(&target, ResetMode::Soft, cancel)?;
                 }
@@ -82,24 +85,41 @@ impl Journal {
                 format!("restored branch {}", restored.join(", "))
             }
             OpKind::BranchCreate => {
-                for (name, _) in e.after.iter().flat_map(|a| &a.refs) {
+                let refs: Vec<(String, Option<String>)> =
+                    e.after.iter().flat_map(|a| a.refs.clone()).collect();
+                for (name, after_oid) in &refs {
+                    if repo.read_ref(name, cancel)? != *after_oid {
+                        return Err(JournalError::NotUndoable(
+                            "branch has moved since creation; use the reflog to recover".into(),
+                        ));
+                    }
+                }
+                for (name, _) in &refs {
+                    if current.head_branch.as_deref() == Some(name.trim_start_matches("refs/heads/")) {
+                        match (&e.before.head_branch, &e.before.head_oid) {
+                            (Some(b), _) => repo.checkout(b, cancel)?,
+                            (None, Some(oid)) => repo.checkout_detached(oid, cancel)?,
+                            _ => {
+                                return Err(JournalError::NotUndoable(
+                                    "cannot delete checked-out branch without previous HEAD".into(),
+                                ));
+                            }
+                        }
+                    }
                     repo.delete_ref(name, cancel)?;
                 }
                 "branch removed".into()
             }
             OpKind::Discard => {
                 for f in &e.files {
-                    let full = repo.root.join(&f.path);
+                    let full = git_core::safe_repo_path(&repo.root, &f.path)?;
                     match &f.blob {
                         Some(blob) => {
-                            let o = repo.git.run(
-                                &GitCommand::read(&repo.root).args(["cat-file", "blob", blob]),
-                                cancel,
-                            )?;
+                            let bytes = repo.cat_file_blob(blob, cancel)?;
                             if let Some(dir) = full.parent() {
                                 std::fs::create_dir_all(dir)?;
                             }
-                            std::fs::write(&full, o.stdout)?;
+                            std::fs::write(&full, bytes)?;
                             set_executable(&full, f.executable);
                         }
                         None => {

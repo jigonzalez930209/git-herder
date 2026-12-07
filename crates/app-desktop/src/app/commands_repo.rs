@@ -30,6 +30,12 @@ impl App {
                 }
             }
             Cmd::RunInTerminal(id, command) => {
+                let trusted = self.store.project(id).is_some_and(|p| p.overrides.trusted);
+                let is_safe_dir_fix = command.starts_with("git config --global --add safe.directory ");
+                if !trusted && !is_safe_dir_fix {
+                    self.toasts.error(t("hooks.untrusted"));
+                    return;
+                }
                 self.store.data.session.bottom_panel_open = true;
                 self.bottom_tab = BottomTab::Terminal;
                 if let Some(path) = self.path_of(id) {
@@ -104,15 +110,13 @@ impl App {
             Cmd::FocusSearch => self.search_focus = true,
             Cmd::GlobalSearch(q) => {
                 let repos = self.all_repo_paths();
-                self.global_search.running = true;
-                self.engine.global_search(q, repos);
+                self.global_search.running = self.engine.global_search(q, repos);
             }
             Cmd::LoadActivity(days) => {
                 let since = crate::app::now_secs() - days * 86_400;
                 let repos = self.all_repo_paths();
                 self.timeline.days = days;
-                self.timeline.running = true;
-                self.engine.activity(since, repos);
+                self.timeline.running = self.engine.activity(since, repos);
             }
             Cmd::SelectCommit(id, oid) => self.select_commit(id, oid),
             Cmd::SetCompare(id, base) => {

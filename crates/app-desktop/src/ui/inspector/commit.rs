@@ -40,22 +40,28 @@ pub(crate) fn commit_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut V
                         });
                         ui.end_row();
                         ui.label(crate::ui::muted(ui, t("commit.author")));
-                        ui.label(format!(
-                            "{} <{}> · {} ({})",
-                            d.author_name,
-                            d.author_email,
-                            crate::ui::date(d.author_time),
-                            crate::ui::relative_time(d.author_time, now)
-                        ));
+                        ui.add(
+                            egui::Label::new(format!(
+                                "{} <{}> · {} ({})",
+                                d.author_name,
+                                d.author_email,
+                                crate::ui::date(d.author_time),
+                                crate::ui::relative_time(d.author_time, now)
+                            ))
+                            .wrap(),
+                        );
                         ui.end_row();
                         if d.committer_email != d.author_email || d.committer_time != d.author_time {
                             ui.label(crate::ui::muted(ui, t("commit.committer")));
-                            ui.label(format!(
-                                "{} <{}> · {}",
-                                d.committer_name,
-                                d.committer_email,
-                                crate::ui::date(d.committer_time)
-                            ));
+                            ui.add(
+                                egui::Label::new(format!(
+                                    "{} <{}> · {}",
+                                    d.committer_name,
+                                    d.committer_email,
+                                    crate::ui::date(d.committer_time)
+                                ))
+                                .wrap(),
+                            );
                             ui.end_row();
                         }
                         ui.label(crate::ui::muted(ui, t("commit.parents")));

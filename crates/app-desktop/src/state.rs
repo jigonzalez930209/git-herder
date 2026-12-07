@@ -256,6 +256,7 @@ pub struct RepoView {
     pub tree_view: bool,
     pub diff: Option<(DiffKey, Vec<FileDiff>)>,
     pub diff_loading: bool,
+    pub diff_generation: u64,
     /// Image diff previews by file path (several show at once in the stacked diff) and
     /// the files being loaded. Each entry carries its diff key, so stale ones are ignored.
     pub images: HashMap<String, crate::engine::ImagePair>,

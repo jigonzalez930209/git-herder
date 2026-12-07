@@ -59,7 +59,7 @@ pub fn overrides_for(entries: &[(String, String, String)], hooks_dir: &Path) -> 
             "core.fsmonitor" | "core.hookspath" => None, // always overridden above
             "core.sshcommand" => Some("ssh"),
             "core.gitproxy" | "core.askpass" | "core.alternaterefscommand" | "diff.external" => Some(""),
-            "core.pager" | "core.editor" | "sequence.editor" => Some(""),
+            "core.pager" | "core.editor" | "sequence.editor" | "commit.template" => Some(""),
             "credential.helper" => Some(""),
             "gpg.program" | "gpg.openpgp.program" => Some("gpg"),
             "gpg.ssh.program" => Some("ssh-keygen"),
@@ -76,6 +76,7 @@ pub fn overrides_for(entries: &[(String, String, String)], hooks_dir: &Path) -> 
             _ if k.starts_with("merge.") && k.ends_with(".driver") => Some(""),
             _ if k.starts_with("remote.") && k.ends_with(".uploadpack") => Some("git-upload-pack"),
             _ if k.starts_with("remote.") && k.ends_with(".receivepack") => Some("git-receive-pack"),
+            _ if k.starts_with("remote.") && k.ends_with(".vcs") => Some(""),
             _ if k.starts_with("submodule.") && k.ends_with(".update") => Some("none"),
             _ if k.starts_with("protocol.") && k.ends_with(".allow") => Some("user"),
             "protocol.allow" => Some("user"),
@@ -175,12 +176,21 @@ pub fn untrusted_overrides(
     }
     let cmd = GitCommand::read(root).args(["config", "--list", "--show-scope", "--includes", "-z"]);
     let out = git.run_unchecked(&cmd, cancel)?;
-    let list = overrides_for(&parse_scoped_list(&out.stdout), &policy.hooks_dir);
-    CACHE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get_or_insert_with(HashMap::new)
-        .insert(root.to_path_buf(), (key, list.clone()));
+    let parsed = parse_scoped_list(&out.stdout);
+    let has_local_include = parsed.iter().any(|(scope, k, _)| {
+        (scope == "local" || scope == "worktree")
+            && (k.eq_ignore_ascii_case("include.path")
+                || (k.to_ascii_lowercase().starts_with("includeif.")
+                    && k.to_ascii_lowercase().ends_with(".path")))
+    });
+    let list = overrides_for(&parsed, &policy.hooks_dir);
+    if !has_local_include {
+        CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new)
+            .insert(root.to_path_buf(), (key, list.clone()));
+    }
     Ok(list)
 }
 

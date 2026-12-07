@@ -17,31 +17,29 @@ pub fn section(app: &App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
         .id_salt("attention")
         .default_open(n > 0)
         .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt("attention-list")
-                .max_height(220.0)
-                .show(ui, |ui| {
-                    for (id, items) in &board {
-                        let Some(p) = app.store.project(*id) else { continue };
-                        for a in items {
-                            ui.horizontal(|ui| {
-                                crate::ui::pill(ui, " ", crate::ui::rgb(p.color));
-                                ui.label(RichText::new(&p.name).strong());
-                                let text = RichText::new(a.text());
-                                // Urgent: warning colour and a "!" (colour is never the only signal).
-                                if a.urgent() {
-                                    ui.label(text.color(ui.visuals().warn_fg_color).strong())
-                                        .on_hover_text(t("attention.urgent"));
-                                } else {
-                                    ui.label(text);
-                                }
-                                let (label, fix) = a.fix(*id);
-                                if crate::ui::style::small_button(ui, label).clicked() {
-                                    cmds.extend(fix);
-                                }
-                            });
+            for (id, items) in &board {
+                let Some(p) = app.store.project(*id) else { continue };
+                for a in items {
+                    ui.horizontal(|ui| {
+                        crate::ui::pill(ui, " ", crate::ui::rgb(p.color));
+                        ui.label(RichText::new(&p.name).strong());
+                        // Urgent: warning colour and a "!" prefix (colour is never the only signal).
+                        if a.urgent() {
+                            ui.label(
+                                RichText::new(format!("! {}", a.text()))
+                                    .color(ui.visuals().warn_fg_color)
+                                    .strong(),
+                            )
+                            .on_hover_text(t("attention.urgent"));
+                        } else {
+                            ui.label(a.text());
                         }
-                    }
-                });
+                        let (label, fix) = a.fix(*id);
+                        if crate::ui::style::small_button(ui, label).clicked() {
+                            cmds.extend(fix);
+                        }
+                    });
+                }
+            }
         });
 }

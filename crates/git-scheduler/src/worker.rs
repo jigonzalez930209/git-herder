@@ -57,6 +57,7 @@ pub(crate) fn worker<T: Send + 'static>(s: &Shared<T>) {
                         id: p.id,
                         repo: p.spec.repo,
                         priority: p.spec.priority,
+                        key: p.spec.key.clone(),
                         label: label.clone(),
                         token: p.token.clone(),
                         started: Instant::now(),

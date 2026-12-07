@@ -14,7 +14,8 @@ changed differently on both sides. Git stops and asks you to decide.
 
 ## Resolving with the 3-way editor
 
-Right-click a conflicted file → **Resolve conflict…**. The editor shows
+Click a conflicted file in **Conflicts** (or right-click → **Resolve conflict…**) to open
+the 3-way editor. The editor shows
 each conflicting hunk (*Conflict 1*, *Conflict 2*… — *N conflicting hunks*) with both
 versions:
 

@@ -16,18 +16,8 @@ pub(crate) fn keep_blobs_tree(
             input.push_str(&format!("100644 blob {b}\tf{i}\n"));
         }
     }
-    let o = repo.git.run(
-        &GitCommand::mutating(&repo.root)
-            .arg("mktree")
-            .stdin(input.into_bytes()),
-        cancel,
-    )?;
-    let tree = o.stdout_str().trim().to_owned();
-    let c = repo.git.run(
-        &GitCommand::mutating(&repo.root).args(["commit-tree", &tree, "-m", "git-herder discard backup"]),
-        cancel,
-    )?;
-    Ok(c.stdout_str().trim().to_owned())
+    let tree = repo.mktree(input.into_bytes(), cancel)?;
+    repo.commit_tree(&tree, "git-herder discard backup", cancel)
 }
 
 #[cfg(unix)]
