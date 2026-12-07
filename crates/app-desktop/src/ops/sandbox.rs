@@ -29,8 +29,9 @@ fn git_cmd(git: &Git, dir: &Path, args: &[&str], c: &CancelToken) -> Result<Stri
 
 impl Sandbox {
     pub fn new(git: &Git, real: &Repo, c: &CancelToken) -> Result<Sandbox, String> {
+        let prefix = format!("{PREFIX}{}-", std::process::id());
         let tmp = tempfile::Builder::new()
-            .prefix(PREFIX)
+            .prefix(&prefix)
             .tempdir()
             .map_err(|e| e.to_string())?;
         let dir = tmp.path().to_path_buf();
