@@ -127,6 +127,56 @@ impl Repo {
             .map(drop)
     }
 
+    pub fn reset_keep(&self, rev: &str, cancel: &CancelToken) -> Result<(), GitError> {
+        validate_revision(rev).map_err(inv)?;
+        self.run(self.mutating().args(["reset", "-q", "--keep", rev]), cancel)
+            .map(drop)
+    }
+
+    pub fn stash_apply_ref(&self, ref_or_oid: &str, cancel: &CancelToken) -> Result<(), GitError> {
+        validate_revision(ref_or_oid).map_err(inv)?;
+        self.run(
+            self.mutating()
+                .args(["stash", "apply", "--index", "-q", ref_or_oid]),
+            cancel,
+        )
+        .map(drop)
+    }
+
+    pub fn cat_file_blob(&self, oid: &str, cancel: &CancelToken) -> Result<Vec<u8>, GitError> {
+        validate_revision(oid).map_err(inv)?;
+        Ok(self
+            .run(self.read().args(["cat-file", "blob", oid]), cancel)?
+            .stdout)
+    }
+
+    pub fn hash_object_write_no_filters(&self, path: &str, cancel: &CancelToken) -> Result<String, GitError> {
+        Ok(self
+            .out(
+                self.mutating()
+                    .args(["hash-object", "-w", "--no-filters"])
+                    .paths([path]),
+                cancel,
+            )?
+            .trim()
+            .to_owned())
+    }
+
+    pub fn mktree(&self, input: Vec<u8>, cancel: &CancelToken) -> Result<String, GitError> {
+        Ok(self
+            .out(self.mutating().arg("mktree").stdin(input), cancel)?
+            .trim()
+            .to_owned())
+    }
+
+    pub fn commit_tree(&self, tree: &str, message: &str, cancel: &CancelToken) -> Result<String, GitError> {
+        validate_revision(tree).map_err(inv)?;
+        Ok(self
+            .out(self.mutating().args(["commit-tree", tree, "-m", message]), cancel)?
+            .trim()
+            .to_owned())
+    }
+
     pub fn list_refs(&self, prefix: &str, cancel: &CancelToken) -> Result<Vec<(String, String)>, GitError> {
         let o = self.out(
             self.read()
@@ -179,23 +229,22 @@ impl Repo {
                 item.summary.replace('\n', " ")
             ));
         }
-        let dir = std::env::temp_dir().join(format!("git-herder-todo-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        let todo_file = dir.join("todo");
+        let tmp = tempfile::Builder::new().prefix("git-herder-todo-").tempdir()?;
+        let todo_file = tmp.path().join("todo");
         std::fs::write(&todo_file, text)?;
         // GIT_SEQUENCE_EDITOR receives the todo path as argument: copy ours over it.
-        let editor = if cfg!(windows) {
-            format!("cp '{}'", todo_file.display().to_string().replace('\\', "/"))
+        // Pass the path through an env var so TMPDIR characters cannot break shell quoting.
+        let todo_val = if cfg!(windows) {
+            todo_file.display().to_string().replace('\\', "/")
         } else {
-            format!("cp '{}'", todo_file.display())
+            todo_file.display().to_string()
         };
         let c = self
             .mutating()
             .args(["rebase", "-i", "--autostash", base])
-            .env("GIT_SEQUENCE_EDITOR", editor);
-        let r = self.run(c, cancel);
-        let _ = std::fs::remove_dir_all(dir);
-        r
+            .env("GIT_HERDER_TODO", todo_val)
+            .env("GIT_SEQUENCE_EDITOR", "cp -- \"$GIT_HERDER_TODO\"");
+        self.run(c, cancel)
     }
 
     /// Commits from `base` (exclusive) to HEAD, oldest first, ready for an interactive rebase.

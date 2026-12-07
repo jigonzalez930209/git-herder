@@ -4,8 +4,8 @@
 //! anything real changes. The clone has its own refs, index and work tree (objects are
 //! shared read-only through alternates); it is deleted on drop, and stale ones left by
 //! a crash are removed at the next start.
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::path::Path;
+use std::time::Duration;
 
 use git_core::{CancelToken, Git, Repo};
 use parking_lot::Mutex;
@@ -18,14 +18,8 @@ const DEPTH: usize = 60;
 
 /// A throw-away copy of a repository's current branch.
 pub struct Sandbox {
-    dir: PathBuf,
+    _dir: tempfile::TempDir,
     pub repo: Repo,
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 fn git_cmd(git: &Git, dir: &Path, args: &[&str], c: &CancelToken) -> Result<String, String> {
@@ -35,10 +29,13 @@ fn git_cmd(git: &Git, dir: &Path, args: &[&str], c: &CancelToken) -> Result<Stri
 
 impl Sandbox {
     pub fn new(git: &Git, real: &Repo, c: &CancelToken) -> Result<Sandbox, String> {
-        let dir = std::env::temp_dir().join(format!("{PREFIX}{}-{}", std::process::id(), unique()));
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = tempfile::Builder::new()
+            .prefix(PREFIX)
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let dir = tmp.path().to_path_buf();
         let sb = Sandbox {
-            dir: dir.clone(),
+            _dir: tmp,
             repo: Repo::new(git.clone(), &dir),
         };
         let src = real.root.to_string_lossy().into_owned();
@@ -81,7 +78,7 @@ impl Sandbox {
         // Same identity as the real repository; no hooks, no signing prompts.
         for key in ["user.name", "user.email"] {
             if let Ok(Some(v)) = real.config_get(key, c) {
-                git_cmd(git, &dir, &["config", key, &v], c)?;
+                git_cmd(git, &dir, &["config", "--", key, &v], c)?;
             }
         }
         git_cmd(git, &dir, &["config", "commit.gpgsign", "false"], c)?;
@@ -97,12 +94,6 @@ impl Sandbox {
         )?;
         Ok(sb)
     }
-}
-
-fn unique() -> u128 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos())
 }
 
 /// Removes sandboxes older than `age` left behind by a crash — never one of this

@@ -36,9 +36,9 @@ fn is_sensitive_env(key: &str) -> bool {
 
 fn kill_child(child: &mut Child) {
     #[cfg(unix)]
-    {
+    if child.id() > 1 {
         let _ = Command::new("kill")
-            .args(["-KILL", &format!("-{}", child.id())])
+            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();

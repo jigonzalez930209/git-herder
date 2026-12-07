@@ -75,12 +75,20 @@ impl App {
             }
             Cmd::OpenFileAt(id, rev, file) => {
                 let Some(path) = self.path_of(id) else { return };
-                // A read-only copy in the app's temp folder, named after the commit.
-                let name = file.rsplit('/').next().unwrap_or(&file).to_owned();
-                let dest = std::env::temp_dir()
-                    .join("git-herder-files")
-                    .join(&rev[..rev.len().min(10)])
-                    .join(name);
+                // A read-only copy in the app's private preview folder, named after the commit.
+                let safe_rev: String = rev
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .take(12)
+                    .collect();
+                let safe_rev = if safe_rev.is_empty() { "head" } else { &safe_rev };
+                let raw_name = file.rsplit(['/', '\\']).next().unwrap_or("file");
+                let name = if raw_name.is_empty() || raw_name == "." || raw_name == ".." {
+                    "file"
+                } else {
+                    raw_name
+                };
+                let dest = self.config_dir.join("preview").join(safe_rev).join(name);
                 self.engine.export_file(id, &path, rev, file, dest, true);
             }
             Cmd::SaveFileAt(id, rev, file) => {

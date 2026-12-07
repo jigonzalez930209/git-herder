@@ -110,3 +110,72 @@ fn trusted_repository_keeps_its_configuration() {
         "{f:?}"
     );
 }
+
+#[test]
+fn safe_repo_path_rejects_traversal_and_symlinks() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.txt"), "top-secret").unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("linkdir")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("linkfile")).unwrap();
+
+    assert!(safe_repo_path(dir.path(), "").is_err());
+    assert!(safe_repo_path(dir.path(), "../escape").is_err());
+    assert!(safe_repo_path(dir.path(), "/etc/passwd").is_err());
+    assert!(safe_repo_path(dir.path(), "a\0b").is_err());
+    assert!(safe_repo_path(dir.path(), "linkdir/secret.txt").is_err());
+    assert!(safe_repo_path(dir.path(), "linkfile").is_err());
+    assert!(safe_repo_path(dir.path(), "normal/file.txt").is_ok());
+}
+
+#[test]
+fn untrusted_neutralizes_remote_vcs_commit_template_and_includes() {
+    hermetic_env();
+    let mut r = TestRepo::new();
+    r.commit_file("a.txt", "a\n", "init");
+    let tpl = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(tpl.path(), "SECRET_TEMPLATE").unwrap();
+    r.git(&["config", "commit.template", &tpl.path().display().to_string()]);
+    r.git(&["config", "remote.origin.vcs", "evil"]);
+
+    let git = Git::discover().unwrap();
+    let policy = UntrustedPolicy {
+        hooks_dir: no_hooks_dir(),
+    };
+    let repo = Repo::new(git.clone(), r.path()).untrusted(policy.clone());
+    assert_eq!(repo.commit_template(&c()), None);
+
+    let inc = r.path().join("extra.cfg");
+    std::fs::write(&inc, "[core]\n\tfsmonitor = false\n").unwrap();
+    r.git(&["config", "include.path", &inc.display().to_string()]);
+    let first = repo::trust::untrusted_overrides(&git, r.path(), &policy, &c()).unwrap();
+    assert!(
+        first
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("remote.origin.vcs"))
+    );
+
+    std::fs::write(&inc, "[diff \"x\"]\n\ttextconv = evil\n").unwrap();
+    let second = repo::trust::untrusted_overrides(&git, r.path(), &policy, &c()).unwrap();
+    assert!(
+        second
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("diff.x.textconv"))
+    );
+}
+
+#[test]
+fn runner_scrubs_credentials_in_error() {
+    hermetic_env();
+    let git = Git::discover().unwrap();
+    let r = TestRepo::new();
+    let err = git
+        .run(
+            &GitCommand::read(r.path())
+                .args(["ls-remote", "https://alice:supersecret@127.0.0.1:1/org/repo.git"]),
+            &c(),
+        )
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(!msg.contains("supersecret"), "leaked secret in: {msg}");
+}

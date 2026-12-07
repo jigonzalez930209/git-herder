@@ -283,7 +283,7 @@ impl Git {
             return Err(GitError::Failed {
                 code: out.code,
                 kind: classify_failure(&text),
-                stderr: text,
+                stderr: crate::proc_util::scrub_url_creds(&text).into_owned(),
             });
         }
         Ok(out)
@@ -409,7 +409,8 @@ fn summarize(stdout: &[u8], stderr: &str) -> String {
         if !s.is_empty() {
             s.push('\n');
         }
-        s.push_str(&line.chars().take(200).collect::<String>());
+        let scrubbed = crate::proc_util::scrub_url_creds(line);
+        s.push_str(&scrubbed.chars().take(200).collect::<String>());
     }
     s
 }
