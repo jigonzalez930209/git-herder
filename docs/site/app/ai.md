@@ -5,7 +5,7 @@ leaves your computer until you turn it on *and* allow each repository.
 
 ## Turn it on
 
-*Settings → Privacy → AI assistant*:
+*Settings → AI*:
 
 | Setting | Meaning |
 |---|---|
@@ -36,4 +36,5 @@ Answers are drafts: read them before relying on them.
 - Files the [secret scan](../safety/secrets.md) flags and **`.env` files** are never sent;
   a notice lists what was left out (also when a diff is too long to send whole).
 - Requests go through `curl`, with the URL, key and body in a private temporary file —
-  never on the command line.
+  never on the command line. API keys require `https://` (`http://` is only permitted
+  for loopback/localhost endpoints).

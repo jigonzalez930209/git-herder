@@ -11,7 +11,8 @@ ordinary Git commands **run programs**:
 | `core.fsmonitor` | `status` |
 | `diff.<driver>.textconv` | `diff`, `blame` |
 | hooks (`.git/hooks/*`, `core.hooksPath`) | `commit`, `merge`, `push`… |
-| `core.sshCommand` | `fetch`, `pull`, `push` |
+| `core.sshCommand`, `remote.<name>.vcs` | `fetch`, `pull`, `push` |
+| `commit.template` | `commit` (reads local files into the message box) |
 
 A repository you download as an archive or copy from someone else brings that
 configuration with it. A Git GUI refreshes status automatically, so simply *opening* such
@@ -38,7 +39,11 @@ yourself.
 
 - Repositories without such settings work normally; there is nothing to trust.
 - The [integrated terminal](../app/console.md) is your own shell: commands you type there
-  use the repository's configuration as Git normally would.
+  use the repository's configuration as Git normally would. App-triggered **Run in
+  terminal** actions are blocked on untrusted repositories (except the `safe.directory`
+  trust fix).
+- Relocating a missing repository resets its trust and AI consent so a new directory is
+  never implicitly trusted.
 
 ## `safe.directory` is different
 

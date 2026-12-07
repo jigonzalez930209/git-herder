@@ -79,7 +79,8 @@ Manage installed plugins, inspect permissions, and enable or reload them (see [P
 Also here:
 
 - **Export settings… / Import settings…** — save your settings to a file and load them on
-  another machine.
+  another machine (importing preserves local security-sensitive settings such as `shell`,
+  `editor`, `diff_tool`, `merge_tool`, `AI`, and `plugin_consents`).
 - **Export diagnostics…** — see [Privacy, files and diagnostics](privacy.md).
 
 ## Shortcuts

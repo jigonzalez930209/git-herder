@@ -14,10 +14,10 @@ command palette) undoes the most recent one.
 | Operation | Undo does |
 |---|---|
 | **Commit** / **Amend** | Moves the branch back to the previous commit; the changes stay **staged**. |
-| **Reset** (soft, mixed, hard) | Moves the branch back to where it was. A hard reset also backed up your uncommitted changes. |
+| **Reset** (soft, mixed, hard) | Moves the branch back to where it was, preserving the reset mode (a hard reset also restores backed-up uncommitted changes). |
 | **Merge**, **Rebase**, **Cherry-pick**, **Revert** | Moves the branch back to its tip before the operation. |
 | **Checkout** | Returns to the previous branch or commit. |
-| **Create branch** | Deletes the branch again. |
+| **Create branch** | Deletes the branch again if it has not moved (switching back first if checked out). |
 | **Delete branch** | Recreates it at its old tip. |
 | **Discard changes** / **Delete file** | Restores the files byte for byte from the safety backup. |
 | **Drop stash** | Restores the stash. |
