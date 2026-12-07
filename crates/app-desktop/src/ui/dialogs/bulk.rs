@@ -94,7 +94,10 @@ fn table(ui: &mut Ui, b: &BulkState, cmds: &mut Vec<Cmd>) {
                             BulkStatus::Ok(m) | BulkStatus::Failed(_, m) => m.as_str(),
                             _ => "",
                         };
-                        ui.add(egui::Label::new(crate::ui::muted(ui, detail)).truncate());
+                        let lbl = ui.add(egui::Label::new(crate::ui::muted(ui, detail)).truncate());
+                        if !detail.is_empty() {
+                            lbl.on_hover_text(detail);
+                        }
                         ui.end_row();
                     }
                 });

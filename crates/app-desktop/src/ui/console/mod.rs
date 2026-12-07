@@ -22,6 +22,7 @@ struct ProjectTerms {
     current: usize,
     split: bool,
     scroll: usize,
+    scroll_split: usize,
 }
 
 #[derive(Default)]
@@ -228,12 +229,11 @@ fn terminal_tab(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
         let half = rect.width() / 2.0;
         let left = egui::Rect::from_min_size(rect.min, egui::vec2(half - 2.0, rect.height()));
         let right = egui::Rect::from_min_max(rect.min + egui::vec2(half + 2.0, 0.0), rect.max);
-        let mut s2 = 0;
         ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
             draw_terminal(ui, &p.terms[cur], &mut p.scroll, &search, (id, cur))
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
-            draw_terminal(ui, &p.terms[other], &mut s2, &search, (id, other))
+            draw_terminal(ui, &p.terms[other], &mut p.scroll_split, &search, (id, other))
         });
         ui.allocate_rect(rect, egui::Sense::hover());
     } else {

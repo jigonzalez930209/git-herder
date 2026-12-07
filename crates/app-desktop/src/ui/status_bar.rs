@@ -76,7 +76,7 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                     .on_click(Cmd::ShowView(id, InspectorTab::Branches)),
             );
             if s.is_dirty() {
-                let n = s.staged() + s.unstaged() + s.untracked();
+                let n = s.entries.len();
                 let key = if n == 1 { "status.change" } else { "status.changes" };
                 left.push(
                     Segment::plain(tf(key, &[&n]))
@@ -86,15 +86,17 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             }
         }
         if let Some(i) = app.views.get(&id).and_then(|v| v.info.as_ref()) {
-            let (sign, tip) = if i.signing.enabled {
-                (
-                    format!("{} {}", t("status.signing"), i.signing.format),
-                    t("status.signing_tip"),
-                )
-            } else {
-                (t("status.unsigned").to_owned(), t("status.unsigned_tip"))
-            };
-            right.push(Segment::plain(sign).tooltip(tip));
+            if ui.available_width() >= 760.0 {
+                let (sign, tip) = if i.signing.enabled {
+                    (
+                        format!("{} {}", t("status.signing"), i.signing.format),
+                        t("status.signing_tip"),
+                    )
+                } else {
+                    (t("status.unsigned").to_owned(), t("status.unsigned_tip"))
+                };
+                right.push(Segment::plain(sign).tooltip(tip));
+            }
             if i.shallow {
                 right.push(Segment::plain(t("status.shallow")).warning());
             }
@@ -135,7 +137,9 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     if let Some(v) = &app.update_available {
         right.push(Segment::plain(tf("status.update", &[v])));
     }
-    if let Some(g) = &app.engine.git {
+    if ui.available_width() >= 760.0
+        && let Some(g) = &app.engine.git
+    {
         right.push(Segment::plain(format!(
             "git {}",
             crate::app::git_version_label(g)

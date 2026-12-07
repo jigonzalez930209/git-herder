@@ -112,7 +112,7 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
 }
 
 fn short(rev: &str) -> &str {
-    if rev.len() == 40 || rev.len() == 64 {
+    if (rev.len() == 40 || rev.len() == 64) && rev.bytes().all(|b| b.is_ascii_hexdigit()) {
         &rev[..7]
     } else {
         rev
@@ -385,6 +385,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             None => {}
         }
     }
+    let _ = app.toasts.show(&ctx, &mut app.icons);
     cmds
 }
 

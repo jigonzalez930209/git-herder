@@ -27,9 +27,9 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
     let err_color = ui.visuals().error_fg_color;
     let total = InspectorTab::PRIMARY.len() + InspectorTab::SECONDARY.len();
     let div_h = 8.0;
-    let step = ((rect.height() - 8.0 - div_h) / total as f32).clamp(24.0, 40.0);
+    let step = ((rect.height() - 8.0 - div_h) / total as f32).clamp(18.0, 40.0);
     let mut y = rect.top() + 4.0;
-    let mut draw_tab = |tab: InspectorTab, y: f32| {
+    let mut draw_tab = |tab: InspectorTab, idx: usize, y: f32| {
         let r = egui::Rect::from_min_size(egui::pos2(rect.left(), y), egui::vec2(ACTIVITY_W, step));
         let (title_key, hint_key) = if tab == InspectorTab::Branches {
             ("tab.refs", "tab.hint.refs")
@@ -68,17 +68,23 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
             _ => None,
         };
         if let Some((n, fill)) = badge {
+            let lum = 0.299 * fill.r() as f32 + 0.587 * fill.g() as f32 + 0.114 * fill.b() as f32;
+            let badge_fg = if lum > 150.0 {
+                egui::Color32::from_rgb(20, 20, 24)
+            } else {
+                egui::Color32::WHITE
+            };
             let label = if n > 99 { "99+".to_owned() } else { n.to_string() };
             let font = egui::FontId::proportional(9.0);
-            let galley = ui.painter().layout_no_wrap(label, font, egui::Color32::WHITE);
+            let galley = ui.painter().layout_no_wrap(label, font, badge_fg);
             let size = egui::vec2((galley.size().x + 6.0).max(14.0), 14.0);
             let b = egui::Rect::from_min_size(egui::pos2(r.center().x + 2.0, r.top() + 5.0), size);
             ui.painter().rect_filled(b, 7.0, fill);
             let pos = crate::ui::style::optical_text_pos(ui.painter(), b, &galley);
-            ui.painter().galley(pos, galley, egui::Color32::WHITE);
+            ui.painter().galley(pos, galley, badge_fg);
         }
         let resp = resp.on_hover_ui(|ui| {
-            ui.label(RichText::new(t(title_key)).strong());
+            ui.label(RichText::new(format!("{} (Ctrl+{idx})", t(title_key))).strong());
             ui.label(t(hint_key));
         });
         if resp.clicked() && v.tab.group() != tab {
@@ -86,8 +92,10 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
             v.tab_chosen = true;
         }
     };
+    let mut idx = 1;
     for tab in InspectorTab::PRIMARY {
-        draw_tab(tab, y);
+        draw_tab(tab, idx, y);
+        idx += 1;
         y += step;
     }
     ui.painter().hline(
@@ -97,7 +105,8 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
     );
     y += div_h;
     for tab in InspectorTab::SECONDARY {
-        draw_tab(tab, y);
+        draw_tab(tab, idx, y);
+        idx += 1;
         y += step;
     }
 }

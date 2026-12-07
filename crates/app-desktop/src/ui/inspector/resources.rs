@@ -199,50 +199,55 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
 pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
     let now = crate::app::now_secs();
-    if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
-        cmds.push(Cmd::Git(
-            id,
-            GitOp::StashPush {
-                message: None,
-                include_untracked: true,
-                paths: Vec::new(),
-            },
-        ));
-    }
-    if info.stashes.is_empty() {
-        ui.label(crate::ui::muted(ui, t("stashes.empty")));
-    }
-    for s in &info.stashes {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("stash@{{{}}}", s.index)).monospace());
-            ui.add(egui::Label::new(&s.message).truncate());
-            ui.label(crate::ui::muted(ui, crate::ui::relative_time(s.time, now)));
-            if crate::ui::read_only::git_small_button(ui, t("stashes.apply")).clicked() {
+    egui::ScrollArea::vertical()
+        .id_salt(("stashes", id))
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            if crate::ui::read_only::git_button(ui, t("cmd.stash")).clicked() {
                 cmds.push(Cmd::Git(
                     id,
-                    GitOp::StashApply {
-                        index: s.index,
-                        pop: false,
+                    GitOp::StashPush {
+                        message: None,
+                        include_untracked: true,
+                        paths: Vec::new(),
                     },
                 ));
             }
-            if crate::ui::read_only::git_small_button(ui, t("stashes.pop")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::StashApply {
-                        index: s.index,
-                        pop: true,
-                    },
-                ));
+            if info.stashes.is_empty() {
+                ui.label(crate::ui::muted(ui, t("stashes.empty")));
             }
-            if crate::ui::style::small_button(ui, t("stashes.show")).clicked() {
-                cmds.push(Cmd::SelectCommit(id, s.oid.clone()));
-            }
-            if crate::ui::read_only::git_small_button(ui, t("stashes.drop")).clicked() {
-                cmds.push(Cmd::Git(id, GitOp::StashDrop { index: s.index }));
+            for s in &info.stashes {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("stash@{{{}}}", s.index)).monospace());
+                    ui.add(egui::Label::new(&s.message).truncate());
+                    ui.label(crate::ui::muted(ui, crate::ui::relative_time(s.time, now)));
+                    if crate::ui::read_only::git_small_button(ui, t("stashes.apply")).clicked() {
+                        cmds.push(Cmd::Git(
+                            id,
+                            GitOp::StashApply {
+                                index: s.index,
+                                pop: false,
+                            },
+                        ));
+                    }
+                    if crate::ui::read_only::git_small_button(ui, t("stashes.pop")).clicked() {
+                        cmds.push(Cmd::Git(
+                            id,
+                            GitOp::StashApply {
+                                index: s.index,
+                                pop: true,
+                            },
+                        ));
+                    }
+                    if crate::ui::style::small_button(ui, t("stashes.show")).clicked() {
+                        cmds.push(Cmd::SelectCommit(id, s.oid.clone()));
+                    }
+                    if crate::ui::read_only::git_small_button(ui, t("stashes.drop")).clicked() {
+                        cmds.push(Cmd::Git(id, GitOp::StashDrop { index: s.index }));
+                    }
+                });
             }
         });
-    }
 }
 
 pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
@@ -282,102 +287,112 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
 
 pub(crate) fn remotes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
-    if crate::ui::read_only::git_button(ui, t("remotes.add")).clicked() {
-        cmds.push(Cmd::RemotePrompt(id));
-    }
-    for r in &info.remotes {
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(&r.name).strong());
-                if crate::ui::read_only::git_small_button(ui, t("cmd.fetch")).clicked() {
-                    cmds.push(Cmd::Git(
-                        id,
-                        GitOp::Fetch {
-                            remote: Some(r.name.clone()),
-                            prune: false,
-                        },
-                    ));
-                }
-                if crate::ui::read_only::git_small_button(ui, t("remotes.prune")).clicked() {
-                    cmds.push(Cmd::Git(id, GitOp::RemotePrune(r.name.clone())));
-                }
-                if crate::ui::read_only::git_small_button(ui, t("remotes.remove")).clicked() {
-                    cmds.push(Cmd::Git(id, GitOp::RemoteRemove(r.name.clone())));
-                }
-            });
-            ui.label(RichText::new(&r.fetch_url).monospace().small());
-            if r.push_url != r.fetch_url {
-                ui.label(RichText::new(format!("push: {}", r.push_url)).monospace().small());
+    egui::ScrollArea::vertical()
+        .id_salt(("remotes", id))
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            if crate::ui::read_only::git_button(ui, t("remotes.add")).clicked() {
+                cmds.push(Cmd::RemotePrompt(id));
+            }
+            for r in &info.remotes {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&r.name).strong());
+                        if crate::ui::read_only::git_small_button(ui, t("cmd.fetch")).clicked() {
+                            cmds.push(Cmd::Git(
+                                id,
+                                GitOp::Fetch {
+                                    remote: Some(r.name.clone()),
+                                    prune: false,
+                                },
+                            ));
+                        }
+                        if crate::ui::read_only::git_small_button(ui, t("remotes.prune")).clicked() {
+                            cmds.push(Cmd::Git(id, GitOp::RemotePrune(r.name.clone())));
+                        }
+                        if crate::ui::read_only::git_small_button(ui, t("remotes.remove")).clicked() {
+                            cmds.push(Cmd::Git(id, GitOp::RemoteRemove(r.name.clone())));
+                        }
+                    });
+                    ui.label(RichText::new(&r.fetch_url).monospace().small());
+                    if r.push_url != r.fetch_url {
+                        ui.label(RichText::new(format!("push: {}", r.push_url)).monospace().small());
+                    }
+                });
             }
         });
-    }
 }
 
 pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     let Some(info) = &v.info else { return };
-    ui.horizontal(|ui| {
-        if crate::ui::read_only::git_button(ui, t("worktrees.add")).clicked() {
-            cmds.push(Cmd::WorktreePrompt(id, None));
-        }
-        if crate::ui::read_only::git_button(ui, t("worktrees.prune")).clicked() {
-            cmds.push(Cmd::Git(id, GitOp::WorktreePrune));
-        }
-    });
-    for w in &info.worktrees {
-        ui.horizontal(|ui| {
-            let label = format!(
-                "{} — {}",
-                w.branch.as_deref().unwrap_or("(detached)"),
-                w.path.display()
-            );
-            ui.label(RichText::new(label).monospace());
-            if w.is_main {
-                ui.label(crate::ui::muted(ui, t("worktrees.main")));
-            } else {
-                if w.prunable {
-                    ui.label(
-                        RichText::new(t("worktrees.prunable"))
-                            .small()
-                            .color(ui.visuals().warn_fg_color),
-                    );
-                }
-                if crate::ui::style::small_button(ui, t("worktrees.open")).clicked() {
-                    cmds.push(Cmd::OpenWorktree(w.path.clone()));
-                }
-                if crate::ui::read_only::git_small_button(ui, t("worktrees.remove")).clicked() {
-                    cmds.push(Cmd::Git(
-                        id,
-                        GitOp::WorktreeRemove {
-                            path: w.path.clone(),
-                            force: false,
-                        },
-                    ));
-                }
-            }
-        });
-    }
-    if !info.submodules.is_empty() {
-        ui.separator();
-        ui.horizontal(|ui| {
-            crate::ui::style::section(ui, t("submodules.title"));
-            if crate::ui::read_only::git_small_button(ui, t("submodules.update")).clicked() {
-                cmds.push(Cmd::Git(id, GitOp::SubmoduleUpdate { init: true }));
-            }
-            if crate::ui::read_only::git_small_button(ui, t("submodules.sync")).clicked() {
-                cmds.push(Cmd::Git(id, GitOp::SubmoduleSync));
-            }
-        });
-        for s in &info.submodules {
+    egui::ScrollArea::vertical()
+        .id_salt(("worktrees", id))
+        .auto_shrink(false)
+        .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&s.path).monospace());
-                ui.label(crate::ui::muted(ui, format!("{:?}", s.state)));
-                if crate::ui::style::small_button(ui, t("submodules.open")).clicked() {
-                    cmds.push(Cmd::OpenSubmodule(id, s.path.clone()));
+                if crate::ui::read_only::git_button(ui, t("worktrees.add")).clicked() {
+                    cmds.push(Cmd::WorktreePrompt(id, None));
+                }
+                if crate::ui::read_only::git_button(ui, t("worktrees.prune")).clicked() {
+                    cmds.push(Cmd::Git(id, GitOp::WorktreePrune));
                 }
             });
-        }
-    }
-    lfs_section(ui, v, id, cmds);
+            for w in &info.worktrees {
+                ui.horizontal(|ui| {
+                    let label = format!(
+                        "{} — {}",
+                        w.branch.as_deref().unwrap_or("(detached)"),
+                        w.path.display()
+                    );
+                    ui.label(RichText::new(label).monospace());
+                    if w.is_main {
+                        ui.label(crate::ui::muted(ui, t("worktrees.main")));
+                    } else {
+                        if w.prunable {
+                            ui.label(
+                                RichText::new(t("worktrees.prunable"))
+                                    .small()
+                                    .color(ui.visuals().warn_fg_color),
+                            );
+                        }
+                        if crate::ui::style::small_button(ui, t("worktrees.open")).clicked() {
+                            cmds.push(Cmd::OpenWorktree(w.path.clone()));
+                        }
+                        if crate::ui::read_only::git_small_button(ui, t("worktrees.remove")).clicked() {
+                            cmds.push(Cmd::Git(
+                                id,
+                                GitOp::WorktreeRemove {
+                                    path: w.path.clone(),
+                                    force: false,
+                                },
+                            ));
+                        }
+                    }
+                });
+            }
+            if !info.submodules.is_empty() {
+                ui.separator();
+                crate::ui::style::section(ui, t("submodules.title"));
+                ui.horizontal(|ui| {
+                    if crate::ui::read_only::git_small_button(ui, t("submodules.update")).clicked() {
+                        cmds.push(Cmd::Git(id, GitOp::SubmoduleUpdate { init: true }));
+                    }
+                    if crate::ui::read_only::git_small_button(ui, t("submodules.sync")).clicked() {
+                        cmds.push(Cmd::Git(id, GitOp::SubmoduleSync));
+                    }
+                });
+                for s in &info.submodules {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&s.path).monospace());
+                        ui.label(crate::ui::muted(ui, format!("{:?}", s.state)));
+                        if crate::ui::style::small_button(ui, t("submodules.open")).clicked() {
+                            cmds.push(Cmd::OpenSubmodule(id, s.path.clone()));
+                        }
+                    });
+                }
+            }
+            lfs_section(ui, v, id, cmds);
+        });
 }
 
 pub(crate) fn file_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {

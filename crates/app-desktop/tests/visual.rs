@@ -232,8 +232,13 @@ fn screens() {
     shot(&mut h, "screen-diff-syntax");
     show_diff(&mut h, id, "logo.png");
     shot(&mut h, "screen-diff-image");
+    send(
+        &mut h,
+        Cmd::ShowView(id, git_herder::state::InspectorTab::General),
+    );
     h.state_mut().store.data.session.right_top_ratio = 0.85;
     shot(&mut h, "screen-metrics");
+    h.state_mut().view(id).tab = git_herder::state::InspectorTab::Changes;
     h.state_mut().store.data.session.right_top_ratio = 0.4;
     for (tab, name) in [
         (BottomTab::Output, "screen-console-output"),

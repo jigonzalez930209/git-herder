@@ -31,9 +31,12 @@ pub(crate) fn repo_settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<C
                 ui.label(t("settings.default_pull"));
                 let label = |x: Option<PullPreference>| match x {
                     None => t("repo_settings.inherit").to_owned(),
-                    Some(v) => format!("{v:?}"),
+                    Some(PullPreference::Configured) => t("pull.configured").to_owned(),
+                    Some(PullPreference::Merge) => t("pull.merge").to_owned(),
+                    Some(PullPreference::Rebase) => t("pull.rebase").to_owned(),
+                    Some(PullPreference::FastForwardOnly) => t("pull.ff_only").to_owned(),
                 };
-                egui::ComboBox::from_id_salt("repo-pull")
+                let combo = egui::ComboBox::from_id_salt("repo-pull")
                     .selected_text(label(o.pull))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut o.pull, None, label(None));
@@ -46,6 +49,7 @@ pub(crate) fn repo_settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<C
                             ui.selectable_value(&mut o.pull, Some(v), label(Some(v)));
                         }
                     });
+                crate::ui::style::a11y_name(ui.ctx(), combo.response.id, t("settings.default_pull"));
             });
             if !o.trusted
                 && ui

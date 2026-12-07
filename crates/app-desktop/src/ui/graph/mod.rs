@@ -65,7 +65,7 @@ pub(super) fn toolbar(
 ) {
     // Wraps on a narrow pane instead of widening it.
     ui.horizontal_wrapped(|ui| {
-        let search_w = (ui.available_width() - 360.0).clamp(100.0, 180.0);
+        let search_w = (ui.available_width() - 440.0).clamp(90.0, 145.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
                 .hint_text(t("graph.search"))
@@ -76,7 +76,16 @@ pub(super) fn toolbar(
             r.request_focus();
         }
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !v.search.trim().is_empty() {
-            match navigate::find(v, &v.search) {
+            let found = navigate::find(v, &v.search).or_else(|| {
+                let start = v
+                    .selected
+                    .as_deref()
+                    .and_then(|s| v.rows.iter().position(|row| row.id == s))
+                    .map_or(0, |i| i + 1);
+                let n = v.rows.len();
+                (0..n).map(|off| (start + off) % n).find(|&i| v.matches(i))
+            });
+            match found {
                 Some(row) => {
                     cmds.push(Cmd::SelectCommit(id, v.rows[row].id.clone()));
                     v.scroll_to_row = Some(row);
@@ -90,7 +99,9 @@ pub(super) fn toolbar(
             + usize::from(v.prefs.first_parent)
             + usize::from(v.prefs.current_branch_only)
             + usize::from(v.prefs.hide_remotes)
-            + usize::from(v.prefs.hide_tags);
+            + usize::from(v.prefs.hide_tags)
+            + usize::from(v.prefs.collapse_merged)
+            + usize::from(v.branch_filter.is_some());
         let filters_label = if active_filters > 0 {
             format!("{} ({active_filters})", t("graph.filters"))
         } else {
@@ -129,6 +140,20 @@ pub(super) fn toolbar(
             show(ui, &mut v.prefs.hide_date, "graph.col_date");
             ui.separator();
             show(ui, &mut v.prefs.no_inline_details, "graph.inline_details");
+            if active_filters > 0 {
+                ui.separator();
+                if ui.button(t("output.clear")).clicked() {
+                    v.search_author.clear();
+                    v.search_path.clear();
+                    v.prefs.first_parent = false;
+                    v.prefs.current_branch_only = false;
+                    v.prefs.hide_remotes = false;
+                    v.prefs.hide_tags = false;
+                    v.prefs.collapse_merged = false;
+                    v.branch_filter = None;
+                    reload = true;
+                }
+            }
         });
         if crate::ui::style::icon_toggle_button(
             ui,
@@ -166,7 +191,7 @@ pub(super) fn toolbar(
             .unwrap_or_else(|| t("graph.all_branches").to_owned());
         let combo = egui::ComboBox::from_id_salt(("branch-filter", id))
             .selected_text(current)
-            .width(130.0)
+            .width(105.0)
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(v.branch_filter.is_none(), t("graph.all_branches"))
@@ -206,6 +231,9 @@ pub(super) fn toolbar(
         }
         if let Some(cmp) = &v.compare {
             ui.label(RichText::new(tf("graph.comparing", &[&&cmp[..cmp.len().min(7)]])).small());
+            if crate::ui::style::icon_button(ui, "x", t("graph.compare_clear")) {
+                cmds.push(Cmd::SetCompare(id, None));
+            }
         }
         if v.log_loading {
             ui.spinner();

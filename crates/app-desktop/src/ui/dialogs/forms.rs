@@ -72,6 +72,7 @@ pub(crate) fn name_prompt(app: &mut App, ctx: &egui::Context) {
                 });
             });
         if submit {
+            ctx.data_mut(|d| d.remove_temp::<bool>(focus_id));
             ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SUBMIT_ID), true));
         } else if cancel || !open {
             ctx.data_mut(|d| d.remove_temp::<bool>(focus_id));
@@ -102,6 +103,7 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
     let Some(c) = &mut app.clone else { return };
     let mut open = true;
     let mut submit = false;
+    let mut cancel = false;
     egui::Window::new(t("clone.title"))
         .collapsible(false)
         .resizable(false)
@@ -166,6 +168,9 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
                         }
                     },
                 );
+                if ui.button(t("common.cancel")).clicked() || ctx.input(|i| i.key_pressed(Key::Escape)) {
+                    cancel = true;
+                }
                 if c.running {
                     ui.spinner();
                     ui.label(t("clone.running"));
@@ -191,7 +196,7 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
             c.error = Some(t("error.git_missing").to_owned());
         }
     }
-    if !open {
+    if !open || cancel {
         app.clone = None;
     }
     let _ = cmds;

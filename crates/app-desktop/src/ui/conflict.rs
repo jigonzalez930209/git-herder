@@ -196,42 +196,42 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     if v.conflict_choice.len() != n {
         v.conflict_choice = vec![OURS; n];
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.strong(&path);
         ui.label(crate::ui::muted(ui, crate::i18n::tn("conflict.count", n, &[&n])));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(t("conflict.close")).clicked() {
-                v.conflict = None;
-            }
-            if crate::ui::read_only::git_button(ui, t("conflict.take_theirs")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::ResolveSide {
-                        path: path.clone(),
-                        side: git_core::ConflictSide::Theirs,
-                    },
-                ));
-            }
-            if crate::ui::read_only::git_button(ui, t("conflict.take_ours")).clicked() {
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::ResolveSide {
-                        path: path.clone(),
-                        side: git_core::ConflictSide::Ours,
-                    },
-                ));
-            }
-            if crisol::primary_button(ui, t("conflict.save_resolved"), false).clicked() {
-                let content = resolve(&hs, &v.conflict_choice, ours.ends_with('\n'));
-                cmds.push(Cmd::Git(
-                    id,
-                    GitOp::ResolveWith {
-                        path: path.clone(),
-                        content,
-                    },
-                ));
-            }
-        });
+        if ui.button(t("conflict.close")).clicked() {
+            v.conflict = None;
+        }
+        if crate::ui::read_only::git_button(ui, t("conflict.take_theirs")).clicked() {
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::ResolveSide {
+                    path: path.clone(),
+                    side: git_core::ConflictSide::Theirs,
+                },
+            ));
+        }
+        if crate::ui::read_only::git_button(ui, t("conflict.take_ours")).clicked() {
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::ResolveSide {
+                    path: path.clone(),
+                    side: git_core::ConflictSide::Ours,
+                },
+            ));
+        }
+        if crate::ui::read_only::git_scope(ui, |ui| {
+            crisol::primary_button(ui, t("conflict.save_resolved"), false).clicked()
+        }) {
+            let content = resolve(&hs, &v.conflict_choice, ours.ends_with('\n'));
+            cmds.push(Cmd::Git(
+                id,
+                GitOp::ResolveWith {
+                    path: path.clone(),
+                    content,
+                },
+            ));
+        }
     });
     ui.separator();
     let ours_c = Color32::from_rgb(80, 160, 230);

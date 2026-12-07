@@ -345,6 +345,11 @@ pub(crate) fn previews(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     cmds.push(Cmd::RunInTerminal(id, "git clean -i".into()));
                     v.preview = None;
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(t("common.close")).clicked() {
+                        v.preview = None;
+                    }
+                });
             });
         });
     if !open {

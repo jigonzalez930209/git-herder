@@ -111,10 +111,20 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
         } else {
             e.path.clone()
         };
-        let r = ui.selectable_label(selected, RichText::new(name).monospace());
+        let label_w = (ui.available_width() - 28.0).max(40.0);
+        let r = ui
+            .add_sized(
+                [label_w, ui.spacing().interact_size.y],
+                egui::Button::selectable(selected, RichText::new(name).monospace()).truncate(),
+            )
+            .on_hover_text(&e.path);
         if r.clicked() {
             v.selected_file = Some((key.clone(), e.path.clone()));
-            cmds.push(Cmd::LoadDiff(id, key.clone()));
+            if letter == 'U' {
+                cmds.push(Cmd::LoadConflict(id, e.path.clone()));
+            } else {
+                cmds.push(Cmd::LoadDiff(id, key.clone()));
+            }
         }
         r.context_menu(|ui| {
             let pctx = plugin_host::Context {

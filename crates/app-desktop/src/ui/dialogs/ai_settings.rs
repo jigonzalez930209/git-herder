@@ -34,14 +34,17 @@ pub fn ai_settings(ui: &mut Ui, a: &mut AiSettings) {
     });
     let (url, model) = defaults(a.provider);
     settings_row(ui, t("ai.base_url"), "", |ui| {
-        crisol::text_field(ui, &mut a.base_url, url, 240.0);
+        let r = crisol::text_field(ui, &mut a.base_url, url, 240.0);
+        crate::ui::style::a11y_name(ui.ctx(), r.id, t("ai.base_url"));
     });
     settings_row(ui, t("ai.model"), "", |ui| {
-        crisol::text_field(ui, &mut a.model, model, 240.0);
+        let r = crisol::text_field(ui, &mut a.model, model, 240.0);
+        crate::ui::style::a11y_name(ui.ctx(), r.id, t("ai.model"));
     });
     if a.provider != AiProvider::Ollama {
         settings_row(ui, t("ai.key_env"), t("ai.key_env_hint"), |ui| {
-            crisol::text_field(ui, &mut a.api_key_env, "ANTHROPIC_API_KEY", 240.0);
+            let r = crisol::text_field(ui, &mut a.api_key_env, "ANTHROPIC_API_KEY", 240.0);
+            crate::ui::style::a11y_name(ui.ctx(), r.id, t("ai.key_env"));
         });
     }
 }

@@ -111,19 +111,23 @@ pub fn vsplit(
     top: impl FnOnce(&mut Ui),
     bottom: impl FnOnce(&mut Ui),
 ) {
+    let parent_clip = ui.clip_rect();
     let rect = ui.available_rect_before_wrap();
-    let h = rect.height();
+    let h = rect.height().max(0.0);
     *ratio = ratio.clamp(0.15, 0.85);
-    let top_h = (h * *ratio).round();
-    let top_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), top_h - 3.0));
+    let top_h = (h * *ratio).round().min((h - 6.0).max(0.0));
+    let top_rect = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), (top_h - 3.0).max(0.0)));
     let handle = egui::Rect::from_min_size(
-        rect.min + egui::vec2(0.0, top_h - 3.0),
+        rect.min + egui::vec2(0.0, (top_h - 3.0).max(0.0)),
         egui::vec2(rect.width(), 6.0),
     );
-    let bottom_rect = egui::Rect::from_min_max(rect.min + egui::vec2(0.0, top_h + 3.0), rect.max);
+    let bottom_rect = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x, (rect.min.y + top_h + 3.0).min(rect.max.y)),
+        rect.max,
+    );
     let resp = ui.interact(handle, ui.scope_id().with(id), egui::Sense::drag());
     if resp.dragged() {
-        *ratio = ((top_h + resp.drag_delta().y) / h).clamp(0.15, 0.85);
+        *ratio = ((top_h + resp.drag_delta().y) / h.max(1.0)).clamp(0.15, 0.85);
     }
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
@@ -134,13 +138,13 @@ pub fn vsplit(
         ui.visuals().widgets.noninteractive.bg_stroke,
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(top_rect).id_salt((id, 1)), |ui| {
-        ui.set_clip_rect(top_rect);
+        ui.set_clip_rect(top_rect.intersect(parent_clip));
         top(ui)
     });
     ui.scope_builder(
         egui::UiBuilder::new().max_rect(bottom_rect).id_salt((id, 2)),
         |ui| {
-            ui.set_clip_rect(bottom_rect);
+            ui.set_clip_rect(bottom_rect.intersect(parent_clip));
             bottom(ui)
         },
     );
