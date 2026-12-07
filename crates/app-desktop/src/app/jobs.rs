@@ -7,21 +7,57 @@ impl App {
     pub(crate) fn process_jobs(&mut self) {
         for c in self.engine.poll() {
             self.bulk_task_done(c.id, c.cancelled);
+            if c.repo.is_some_and(|id| self.store.project(id).is_none()) {
+                self.quiet_fetch.remove(&c.id);
+                continue;
+            }
             let Some(job) = c.output else {
-                if c.repo.is_some_and(|r| self.views.contains_key(&r))
-                    && c.label.starts_with("analytics")
-                    && let Some(v) = c.repo.and_then(|r| self.views.get_mut(&r))
-                {
-                    v.analytics_loading = false;
-                }
+                self.quiet_fetch.remove(&c.id);
+                self.clear_loading_on_abort(c.repo, &c.label);
                 continue;
             };
-            self.apply_job(job);
+            self.apply_job(c.id, job);
         }
         self.bulk_finish_check();
     }
 
-    pub(crate) fn apply_job(&mut self, job: Job) {
+    fn clear_loading_on_abort(&mut self, repo: Option<ProjectId>, label: &str) {
+        if label.starts_with("search ") {
+            self.global_search.running = false;
+        } else if label == "activity timeline" {
+            self.timeline.running = false;
+        } else if label.starts_with("clone ")
+            && let Some(d) = &mut self.clone
+        {
+            d.running = false;
+        }
+        let Some(v) = repo.and_then(|r| self.views.get_mut(&r)) else {
+            return;
+        };
+        if label.starts_with("analytics") {
+            v.analytics_loading = false;
+        } else if label.starts_with("diff ") {
+            v.diff_loading = false;
+        } else if label.starts_with("log ") {
+            v.log_loading = false;
+        } else if label.starts_with("radar ") {
+            v.radar_loading = false;
+        } else if label.starts_with("reflog ") {
+            v.reflog_loading = false;
+        } else if label.starts_with("range-diff ") {
+            v.range_diff_loading = false;
+        } else if label.starts_with("hooks ") {
+            v.hooks_loading = false;
+        } else if label.contains(" pr ")
+            || label.starts_with("gh ")
+            || label.starts_with("glab ")
+            || label.starts_with("tea ")
+        {
+            v.forge_loading = false;
+        }
+    }
+
+    pub(crate) fn apply_job(&mut self, task_id: git_scheduler::TaskId, job: Job) {
         match job {
             Job::Status(id, r) => {
                 let v = self.view(id);
@@ -139,8 +175,11 @@ impl App {
                     }
                 }
             }
-            Job::Diff(id, key, _ws, r) => {
+            Job::Diff(id, generation, key, _ws, r) => {
                 let v = self.view(id);
+                if generation != v.diff_generation {
+                    return;
+                }
                 v.diff_loading = false;
                 match r {
                     Ok(files) => {
@@ -181,7 +220,7 @@ impl App {
                     Err(e) => v.analytics_error = Some(e),
                 }
             }
-            Job::Op(id, outcome) => self.op_done(id, *outcome),
+            Job::Op(id, outcome) => self.op_done(task_id, id, *outcome),
             Job::Clone(r) => {
                 if let Some(d) = &mut self.clone {
                     d.running = false;
@@ -342,11 +381,16 @@ impl App {
         }
     }
 
-    pub(crate) fn op_done(&mut self, id: ProjectId, o: crate::ops::OpOutcome) {
+    pub(crate) fn op_done(
+        &mut self,
+        task_id: git_scheduler::TaskId,
+        id: ProjectId,
+        o: crate::ops::OpOutcome,
+    ) {
         // Automatic fetches stay silent; failures go to the log and the status bar.
-        let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&id);
+        let quiet = o.label.starts_with("Fetch") && self.quiet_fetch.remove(&task_id);
         // Bulk actions report per repository in their own table, not in toasts.
-        let in_bulk = self.bulk_record(id, &o);
+        let in_bulk = self.bulk_record(task_id, id, &o);
         if o.ok {
             self.plugin_after_op(id, &o.label);
         }
@@ -366,7 +410,9 @@ impl App {
                 );
             }
         } else if o.ok {
-            v.running_ops = v.running_ops.saturating_sub(1);
+            if !in_bulk {
+                v.running_ops = v.running_ops.saturating_sub(1);
+            }
             v.last_failure = None;
             if o.label.starts_with("Commit") || o.label.starts_with("Amend") {
                 v.commit_box = Default::default();
@@ -390,7 +436,9 @@ impl App {
                 self.toasts.success(msg);
             }
         } else {
-            v.running_ops = v.running_ops.saturating_sub(1);
+            if !in_bulk {
+                v.running_ops = v.running_ops.saturating_sub(1);
+            }
             v.last_failure = Some(o.clone());
             if !in_bulk {
                 self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));

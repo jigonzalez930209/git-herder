@@ -143,8 +143,8 @@ pub struct App {
     last_poll: Instant,
     last_auto_fetch: Instant,
     startup_fetch_done: bool,
-    /// Repositories with an automatic fetch in flight: its result is not announced.
-    pub(crate) quiet_fetch: std::collections::HashSet<ProjectId>,
+    /// Automatic fetches in flight (by scheduler task id): results are not announced.
+    pub(crate) quiet_fetch: std::collections::HashSet<git_scheduler::TaskId>,
     last_save: Instant,
     started: Instant,
     pub frame_times: std::collections::VecDeque<f32>,

@@ -117,6 +117,7 @@ struct Running {
     id: TaskId,
     repo: Option<RepoId>,
     priority: Priority,
+    key: Option<String>,
     label: String,
     token: CancelToken,
     started: Instant,
@@ -341,7 +342,11 @@ impl<T: Send + 'static> Scheduler<T> {
     pub fn cancel_where(&self, f: impl Fn(Option<RepoId>, Priority, Option<&str>) -> bool) -> usize {
         let mut st = self.shared.state.lock();
         let mut n = 0;
-        for r in st.running.iter().filter(|r| f(r.repo, r.priority, None)) {
+        for r in st
+            .running
+            .iter()
+            .filter(|r| f(r.repo, r.priority, r.key.as_deref()))
+        {
             r.token.cancel();
             n += 1;
         }
@@ -401,6 +406,15 @@ impl<T: Send + 'static> Scheduler<T> {
 
     pub fn recv_timeout(&self, d: Duration) -> Option<Completion<T>> {
         self.rx.recv_timeout(d).ok()
+    }
+
+    /// Returns the first running task belonging to `repo`, if any.
+    pub fn running_for(&self, repo: RepoId) -> Option<(TaskId, Priority, String, Duration)> {
+        let st = self.shared.state.lock();
+        st.running
+            .iter()
+            .find(|r| r.repo == Some(repo))
+            .map(|r| (r.id, r.priority, r.label.clone(), r.started.elapsed()))
     }
 
     pub fn is_idle(&self) -> bool {

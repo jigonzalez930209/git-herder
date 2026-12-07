@@ -40,21 +40,27 @@ pub fn run_op(repo: &Repo, op: &GitOp, journal: &Mutex<Journal>, cancel: &Cancel
     let kind = op.journal_kind();
     let refs = affected_refs(repo, op, cancel);
     let id = kind.and_then(|k| journal.lock().begin(repo, k, label.clone(), &refs, cancel).ok());
+    let backup_fail = |e| OpOutcome {
+        label: label.clone(),
+        ok: false,
+        message: format!("safety backup failed, nothing was discarded: {e}"),
+        kind: None,
+        journal_id: id,
+        interactive_command: None,
+    };
     if let (Some(id), GitOp::Discard { tracked, untracked }) = (id, op) {
         let all: Vec<&str> = tracked.iter().chain(untracked).map(String::as_str).collect();
         if let Err(e) = journal.lock().backup_files(id, repo, &all, cancel) {
-            return OpOutcome {
-                label,
-                ok: false,
-                message: format!("safety backup failed, nothing was discarded: {e}"),
-                kind: None,
-                journal_id: Some(id),
-                interactive_command: None,
-            };
+            return backup_fail(e);
         }
     }
-    if let (Some(id), GitOp::DiscardLines { file, .. }) = (id, op) {
-        let _ = journal.lock().backup_files(id, repo, &[file.path()], cancel);
+    if let (Some(id), GitOp::DiscardLines { file, .. }) = (id, op)
+        && let Err(e) = journal.lock().backup_files(id, repo, &[file.path()], cancel)
+    {
+        return backup_fail(e);
+    }
+    if let (Some(id), GitOp::Reset { mode, .. }) = (id, op) {
+        journal.lock().record_reset_mode(id, *mode);
     }
     if let (Some(id), GitOp::StashDrop { index }) = (id, op)
         && let Ok(stashes) = repo.stashes(cancel)
@@ -266,7 +272,10 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
                     &[],
                     c,
                 )?;
-                repo.checkout(target, c)?;
+                if let Err(err) = repo.checkout(target, c) {
+                    let _ = repo.stash_apply(0, true, c);
+                    return Err(err);
+                }
                 match repo.stash_apply(0, true, c) {
                     Ok(_) => "Switched; local changes re-applied".into(),
                     Err(e) => {
@@ -280,7 +289,10 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
                     }
                 }
             } else {
-                repo.checkout(target, c)?;
+                if let Err(err) = repo.checkout(target, c) {
+                    let _ = repo.stash_apply(0, true, c);
+                    return Err(err);
+                }
                 String::new()
             }
         }
@@ -308,10 +320,10 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             repo.delete_branch(name, *force, c)?;
             "Deleted (undo available)".into()
         }
-        GitOp::DeleteRemoteBranch { remote, branch } => out(repo.git.run(
-            &git_core::GitCommand::network(&repo.root).args(["push", remote, "--delete", branch]),
-            c,
-        )?),
+        GitOp::DeleteRemoteBranch { remote, branch } => {
+            repo.delete_remote_branch(remote, branch, c)?;
+            String::new()
+        }
         GitOp::SetUpstream { branch, upstream } => {
             repo.set_upstream(branch, upstream, c)?;
             String::new()
@@ -331,7 +343,8 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             String::new()
         }
         GitOp::ResolveWith { path, content } => {
-            std::fs::write(repo.root.join(path), content)?;
+            let dest = git_core::safe_repo_path(&repo.root, path)?;
+            std::fs::write(dest, content)?;
             repo.mark_resolved(path, c)?;
             String::new()
         }
@@ -473,16 +486,11 @@ pub fn clone(
     blobless: bool,
     c: &CancelToken,
 ) -> Result<Repo, GitError> {
-    Repo::clone_repo(
-        git,
-        url,
-        dest,
-        &CloneOptions {
-            depth,
-            blobless,
-            recurse_submodules: true,
-            background: true,
-        },
-        c,
-    )
+    let opts = CloneOptions {
+        depth,
+        blobless,
+        recurse_submodules: true,
+        background: true,
+    };
+    Repo::clone_repo(git, url, dest, &opts, c)
 }

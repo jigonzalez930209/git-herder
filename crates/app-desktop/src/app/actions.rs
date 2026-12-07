@@ -24,31 +24,48 @@ impl App {
     pub(crate) fn load_diff(&mut self, id: ProjectId, key: DiffKey) {
         let Some(path) = self.path_of(id) else { return };
         let ws = self.view(id).ignore_ws;
-        let v = self.view(id);
-        v.diff_loading = true;
-        v.line_sel.clear();
-        v.images.clear();
-        self.engine.load_diff(id, &path, key, ws);
+        let generation = {
+            let v = self.view(id);
+            v.diff_generation = v.diff_generation.wrapping_add(1);
+            v.line_sel.clear();
+            v.images.clear();
+            v.diff_generation
+        };
+        let submitted = self.engine.load_diff(id, &path, generation, key, ws);
+        self.view(id).diff_loading = submitted;
     }
 
     pub(crate) fn select_commit(&mut self, id: ProjectId, oid: String) {
         let Some(path) = self.path_of(id) else { return };
-        let v = self.view(id);
-        v.selected = Some(oid.clone());
-        if oid == WORKTREE_ROW {
-            v.tab = InspectorTab::Changes;
+        let (cmp, generation) = {
+            let v = self.view(id);
+            v.selected = Some(oid.clone());
+            if oid == WORKTREE_ROW {
+                v.tab = InspectorTab::Changes;
+                v.tab_chosen = true;
+                return;
+            }
+            v.tab = InspectorTab::Commit;
             v.tab_chosen = true;
-            return;
-        }
-        v.tab = InspectorTab::Commit;
-        v.tab_chosen = true;
-        if let Some(cmp) = v.compare.clone() {
-            self.engine
-                .load_diff(id, &path, DiffKey::Compare(cmp, Some(oid.clone())), false);
+            v.diff_generation = v.diff_generation.wrapping_add(1);
+            (v.compare.clone(), v.diff_generation)
+        };
+        if let Some(cmp) = cmp {
+            let submitted = self.engine.load_diff(
+                id,
+                &path,
+                generation,
+                DiffKey::Compare(cmp, Some(oid.clone())),
+                false,
+            );
+            self.view(id).diff_loading = submitted;
         } else {
             self.engine.load_details(id, &path, oid.clone());
             self.engine.semantic_commit(id, &path, oid.clone());
-            self.engine.load_diff(id, &path, DiffKey::Commit(oid), false);
+            let submitted = self
+                .engine
+                .load_diff(id, &path, generation, DiffKey::Commit(oid), false);
+            self.view(id).diff_loading = submitted;
         }
     }
 

@@ -138,12 +138,28 @@ impl Store {
         }
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
         }
         let json = serde_json::to_vec_pretty(&self.data)?;
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, json)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
         if self.path.exists() {
-            let _ = std::fs::copy(&self.path, self.path.with_extension("json.bak"));
+            let bak = self.path.with_extension("json.bak");
+            let _ = std::fs::copy(&self.path, &bak);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&bak, std::fs::Permissions::from_mode(0o600));
+            }
         }
         std::fs::rename(tmp, &self.path)?;
         self.dirty = false;
@@ -270,6 +286,8 @@ impl Store {
         let p = self.project_mut(id).ok_or(StoreError::UnknownId(id))?;
         p.path = c;
         p.kind = kind;
+        p.overrides.trusted = false;
+        p.overrides.ai_consent = false;
         Ok(())
     }
 

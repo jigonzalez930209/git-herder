@@ -131,3 +131,24 @@ fn status_text() {
     let s = sched();
     assert_eq!(s.snapshot().status_text(), "Git Queue: Idle (0)");
 }
+
+#[test]
+fn cancel_where_passes_key_for_running_tasks() {
+    let s = sched();
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.submit(
+        TaskSpec::new(Priority::P1, "keyed", move |t| {
+            let _ = tx.send(());
+            while !t.is_cancelled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            1
+        })
+        .key("my-running-key"),
+    );
+    rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let cancelled = s.cancel_where(|_, _, k| k == Some("my-running-key"));
+    assert_eq!(cancelled, 1);
+    let c = s.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(c.cancelled);
+}

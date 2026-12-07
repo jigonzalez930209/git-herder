@@ -377,7 +377,7 @@ fn count(p: &[String]) -> String {
 }
 
 fn short(r: &str) -> &str {
-    if r.len() == 40 || r.len() == 64 {
+    if (r.len() == 40 || r.len() == 64) && r.bytes().all(|b| b.is_ascii_hexdigit()) {
         &r[..7]
     } else {
         r
@@ -395,6 +395,9 @@ mod tests {
         assert!(lint_conventional("added stuff").is_some());
         assert!(lint_conventional("feet: x").is_some());
         assert!(lint_conventional("feat(ui: x").is_some());
+        let s = "á".repeat(20);
+        let oid = format!("{}01234567", "0123456789abcdef".repeat(2));
+        assert_eq!((s.len(), short(&s), short(&oid)), (40, s.as_str(), "0123456"));
     }
 
     #[test]

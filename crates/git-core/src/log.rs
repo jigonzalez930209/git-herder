@@ -85,13 +85,11 @@ impl LogQuery {
         } else if self.hide_remotes {
             a.extend(["--branches".into(), "--tags".into(), "HEAD".into()]);
         } else {
-            a.push("--all".into());
+            a.push("--exclude=refs/git-herder/*".into());
             if !self.include_stash {
                 a.push("--exclude=refs/stash".into());
-                // `--exclude` only applies to the following `--all`; re-order.
-                let n = a.len();
-                a.swap(n - 1, n - 2);
             }
+            a.push("--all".into());
         }
         a.push("--".into());
         if let Some(path) = &self.path {
@@ -201,6 +199,7 @@ mod tests {
         assert!(a.contains(&"--skip=500".to_owned()) && a.contains(&"--first-parent".to_owned()));
         let all = a.iter().position(|x| x == "--all").unwrap();
         assert_eq!(a[all - 1], "--exclude=refs/stash");
+        assert!(a[..all].contains(&"--exclude=refs/git-herder/*".to_owned()));
         assert_eq!(a.last().unwrap(), "--");
     }
 }

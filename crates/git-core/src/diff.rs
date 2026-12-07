@@ -243,12 +243,17 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
 }
 
 fn split_git_header(rest: &str) -> (String, String) {
-    if rest.starts_with('"')
-        && let Some(end) = rest[1..].find("\" ")
-    {
-        let a = &rest[..end + 2];
-        let b = &rest[end + 3..];
-        return (strip_ab(a), strip_ab(b));
+    if rest.starts_with('"') {
+        let (b, mut i) = (rest.as_bytes(), 1);
+        while i < b.len() {
+            if b[i] == b'\\' {
+                i += 2;
+            } else if b[i] == b'"' && b.get(i + 1) == Some(&b' ') {
+                return (strip_ab(&rest[..=i]), strip_ab(&rest[i + 2..]));
+            } else {
+                i += 1;
+            }
+        }
     }
     // Unquoted: "a/x b/x" - paths are equal for non-renames; split in the middle.
     if let Some(idx) = rest.find(" b/") {
@@ -433,66 +438,5 @@ pub fn side_by_side(h: &Hunk) -> Vec<(Option<&DiffLine>, Option<&DiffLine>)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SAMPLE: &str = "diff --git a/src/a b.rs b/src/a b.rs\nindex 111..222 100644\n--- a/src/a b.rs\n+++ b/src/a b.rs\n@@ -1,4 +1,4 @@ fn x\n one\n-two\n+TWO\n+extra\n three\n-four\n\\ No newline at end of file\ndiff --git a/old.txt b/new.txt\nsimilarity index 90%\nrename from old.txt\nrename to new.txt\ndiff --git a/img.png b/img.png\nnew file mode 100644\nindex 000..333\nBinary files /dev/null and b/img.png differ\n";
-
-    #[test]
-    fn parses_files_hunks_and_numbers() {
-        let f = parse_diff(SAMPLE);
-        assert_eq!(f.len(), 3);
-        assert_eq!(f[0].new_path, "src/a b.rs");
-        let h = &f[0].hunks[0];
-        assert_eq!((h.old_start, h.old_lines, h.new_start, h.new_lines), (1, 4, 1, 4));
-        assert_eq!(h.lines[1].kind, LineKind::Removed);
-        assert_eq!(h.lines[1].old_no, Some(2));
-        assert_eq!(h.lines[3].new_no, Some(3));
-        assert_eq!(f[0].stats(), (2, 2));
-        assert_eq!(f[1].status, FileStatus::Renamed);
-        assert_eq!(
-            (f[1].old_path.as_str(), f[1].new_path.as_str()),
-            ("old.txt", "new.txt")
-        );
-        assert_eq!(f[1].similarity, Some(90));
-        assert!(f[2].binary && f[2].status == FileStatus::Added);
-    }
-
-    #[test]
-    fn partial_patch_stage() {
-        let f = parse_diff(SAMPLE);
-        // select only "+TWO" (index 2) and "-two" (index 1)
-        let sel: BTreeSet<usize> = [1, 2].into();
-        let p = build_partial_patch(&f[0], 0, &sel, false).unwrap();
-        assert!(p.contains("@@ -1,4 +1,4 @@"), "{p}");
-        assert!(p.contains("-two\n+TWO\n three\n four\n\\ No newline"), "{p}");
-        assert!(!p.contains("extra"));
-    }
-
-    #[test]
-    fn partial_patch_unstage() {
-        let f = parse_diff(SAMPLE);
-        let sel: BTreeSet<usize> = [3].into();
-        let p = build_partial_patch(&f[0], 0, &sel, true).unwrap();
-        // "two" removal dropped, "TWO" becomes context, extra stays added
-        assert!(p.contains("@@ -1,3 +1,4 @@"), "{p}");
-        assert!(p.contains(" one\n TWO\n+extra\n three\n"), "{p}");
-        assert!(build_partial_patch(&f[0], 0, &BTreeSet::new(), false).is_none());
-    }
-
-    #[test]
-    fn unquotes_paths() {
-        assert_eq!(unquote("\"a\\tb\""), "a\tb");
-        assert_eq!(unquote("\"\\303\\261\""), "ñ");
-    }
-
-    #[test]
-    fn words_and_side_by_side() {
-        let (a, b) = word_diff("let x = 1;", "let y = 1;");
-        assert!(a.iter().any(|s| s.changed && s.text.contains('x')));
-        assert!(b.iter().any(|s| s.changed && s.text.contains('y')));
-        let f = parse_diff(SAMPLE);
-        let rows = side_by_side(&f[0].hunks[0]);
-        assert_eq!(rows.len(), 5);
-    }
-}
+#[path = "diff_tests.rs"]
+mod tests;

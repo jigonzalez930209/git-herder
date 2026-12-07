@@ -12,14 +12,20 @@ pub const CURRENT_VERSION: u32 = 3;
 /// Migrate a document to [`CURRENT_VERSION`]. Returns the migrated value and the
 /// version it started at.
 pub fn migrate(mut v: Value) -> Result<(Value, u32), StoreError> {
-    let from = v
+    let from_u64 = v
         .get("schema_version")
         .or_else(|| v.get("version"))
         .and_then(Value::as_u64)
-        .unwrap_or(1) as u32;
-    if from > CURRENT_VERSION {
-        return Err(StoreError::TooNew(from));
+        .unwrap_or(1);
+    if from_u64 == 0 {
+        return Err(StoreError::Json(
+            serde_json::from_str::<()>("x").expect_err("invalid"),
+        ));
     }
+    if from_u64 > u64::from(CURRENT_VERSION) {
+        return Err(StoreError::TooNew(u32::try_from(from_u64).unwrap_or(u32::MAX)));
+    }
+    let from = from_u64 as u32;
     if !v.is_object() {
         return Err(StoreError::Json(
             serde_json::from_str::<()>("x").expect_err("invalid"),

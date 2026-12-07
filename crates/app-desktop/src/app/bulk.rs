@@ -36,6 +36,7 @@ pub enum BulkStatus {
 pub struct BulkRow {
     pub id: ProjectId,
     pub name: String,
+    pub task: Option<u64>,
     pub status: BulkStatus,
 }
 
@@ -222,6 +223,7 @@ impl App {
         let git = op.git_op();
         for id in ids {
             let name = self.store.project(id).map(|p| p.name.clone()).unwrap_or_default();
+            let mut task_id = None;
             let status = match self.path_of(id) {
                 None => continue,
                 Some(path) if !path.exists() => BulkStatus::Skipped(t("sidebar.missing").to_owned()),
@@ -229,6 +231,7 @@ impl App {
                     Some(why) => BulkStatus::Skipped(why),
                     None => match self.engine.run_background(id, &path, git.clone()) {
                         Some(task) => {
+                            task_id = Some(task);
                             b.tasks.push((task, id));
                             b.total += 1;
                             BulkStatus::Pending
@@ -238,7 +241,12 @@ impl App {
                     },
                 },
             };
-            b.rows.push(BulkRow { id, name, status });
+            b.rows.push(BulkRow {
+                id,
+                name,
+                task: task_id,
+                status,
+            });
         }
         self.bulk_report = None;
         self.bulk = Some(b);
@@ -274,9 +282,13 @@ impl App {
 
     /// Records an operation outcome in the running bulk action; `true` when it belonged
     /// to it (the caller then shows no toast of its own).
-    pub(crate) fn bulk_record(&mut self, id: ProjectId, o: &OpOutcome) -> bool {
+    pub(crate) fn bulk_record(&mut self, task_id: u64, id: ProjectId, o: &OpOutcome) -> bool {
         let Some(b) = &mut self.bulk else { return false };
-        let Some(r) = b.row(id).filter(|r| r.status == BulkStatus::Pending) else {
+        let Some(r) = b
+            .rows
+            .iter_mut()
+            .find(|r| r.id == id && r.task == Some(task_id) && r.status == BulkStatus::Pending)
+        else {
             return false;
         };
         let first = o

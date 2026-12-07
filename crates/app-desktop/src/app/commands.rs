@@ -227,10 +227,10 @@ impl App {
             Cmd::RunPreviewed => {
                 // The preview counts as the confirmation: run it as shown.
                 if let Some((id, op, _)) = self.simulation.take() {
-                    self.preview_bypass = Some(id);
                     if op.is_destructive() {
                         self.run_op(id, op);
                     } else {
+                        self.preview_bypass = Some(id);
                         self.request_op(id, op);
                     }
                 }
@@ -423,7 +423,9 @@ impl App {
                         self.plugins_sync_trust();
                         self.watcher.unwatch(id);
                         self.watcher.watch(id, &path);
-                        self.view(id).missing = false;
+                        let v = self.view(id);
+                        v.missing = false;
+                        v.forge = None;
                         self.refresh(id, Priority::P0, true);
                         self.reload_graph(id);
                     }
@@ -466,7 +468,16 @@ impl App {
                     .map_err(|e| e.to_string())
                     .and_then(|s| serde_json::from_str::<Settings>(&s).map_err(|e| e.to_string()))
                 {
-                    Ok(s) => {
+                    Ok(mut s) => {
+                        // Preserve security-sensitive local settings (exec paths, plugin
+                        // consents, and AI endpoint/env-var configuration).
+                        let cur = &self.store.data.settings;
+                        s.plugin_consents = cur.plugin_consents.clone();
+                        s.shell = cur.shell.clone();
+                        s.editor = cur.editor.clone();
+                        s.diff_tool = cur.diff_tool.clone();
+                        s.merge_tool = cur.merge_tool.clone();
+                        s.ai = cur.ai.clone();
                         self.apply_settings(ctx, s);
                         self.toasts.success(t("toast.settings_imported"));
                     }

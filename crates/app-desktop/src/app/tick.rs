@@ -85,19 +85,16 @@ impl App {
             for (id, path, enabled) in ids {
                 if enabled
                     && path.exists()
-                    && self
-                        .engine
-                        .run_background(
-                            id,
-                            &path,
-                            GitOp::Fetch {
-                                remote: None,
-                                prune: false,
-                            },
-                        )
-                        .is_some()
+                    && let Some(tid) = self.engine.run_background(
+                        id,
+                        &path,
+                        GitOp::Fetch {
+                            remote: None,
+                            prune: false,
+                        },
+                    )
                 {
-                    self.quiet_fetch.insert(id);
+                    self.quiet_fetch.insert(tid);
                 }
             }
         }
@@ -108,9 +105,11 @@ impl App {
                 tracing::warn!("saving workspace: {e}");
             }
         }
-        // Keep repainting while work is in flight so results appear promptly.
-        let delay = if !self.engine.sched.is_idle() || self.watcher.has_pending() || self.console.is_active()
-        {
+        // Keep repainting while work is in flight or an open terminal is active.
+        let term_active = self.store.data.session.bottom_panel_open
+            && self.bottom_tab == BottomTab::Terminal
+            && self.console.is_active();
+        let delay = if !self.engine.sched.is_idle() || self.watcher.has_pending() || term_active {
             Duration::from_millis(50)
         } else {
             Duration::from_millis(500)
