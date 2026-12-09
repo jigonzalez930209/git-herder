@@ -58,4 +58,8 @@ features:
     link: /app/console
 ---
 
-![Git Herder main window](/images/screen-repo-graph.png)
+<div class="hero-video-wrap"><video class="hero-video" autoplay muted loop playsinline preload="auto" poster="/videos/git-herder-promo-poster.jpg" src="/videos/git-herder-promo.mp4" aria-label="Git Herder in action: repositories, fetch, graph, commit, undo, secret guard and themes"></video></div>
+
+<style>
+.hero-video { display: block; width: 100%; max-width: 540px; margin: 24px auto; border-radius: 12px; background: #0d1117; aspect-ratio: 4 / 5; }
+</style>
