@@ -88,10 +88,12 @@ pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
             });
             ui.separator();
             // Learning mode: what Git Herder will run.
-            ui.horizontal_wrapped(|ui| {
-                ui.label(crate::ui::muted(ui, t("sim.command")));
-                ui.label(RichText::new(crate::ops::interactive_command(op)).monospace());
-            });
+            if let Some(command) = crate::ops::equivalent_command(op) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::ui::muted(ui, t("sim.command")));
+                    ui.label(RichText::new(command).monospace());
+                });
+            }
             ui.label(crate::ui::muted(ui, t("sim.safe")));
             ui.horizontal(|ui| {
                 if crate::ui::read_only::git_scope(ui, |ui| crisol::primary_button(ui, t("sim.run"), false))

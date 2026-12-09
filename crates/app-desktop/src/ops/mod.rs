@@ -457,6 +457,40 @@ mod tests {
     }
 
     #[test]
+    fn preview_shows_the_real_command_or_none() {
+        let reset = GitOp::Reset {
+            rev: "v1.0.0".into(),
+            mode: ResetMode::Hard,
+        };
+        assert_eq!(
+            equivalent_command(&reset).as_deref(),
+            Some("git reset --hard v1.0.0")
+        );
+        let merge = GitOp::Merge {
+            rev: "feature/ui".into(),
+            mode: MergeMode::NoFastForward,
+        };
+        assert_eq!(
+            equivalent_command(&merge).as_deref(),
+            Some("git merge --no-ff feature/ui")
+        );
+        assert_eq!(
+            equivalent_command(&GitOp::CherryPick("abc123".into())).as_deref(),
+            Some("git cherry-pick abc123")
+        );
+        assert_eq!(
+            equivalent_command(&GitOp::Pull(PullStrategy::Rebase)).as_deref(),
+            Some("git pull --rebase")
+        );
+        // No faithful one-liner: the preview hides the line instead of showing `git status`.
+        assert_eq!(
+            equivalent_command(&GitOp::MarkResolved("a".into())).as_deref(),
+            Some("git add -- a")
+        );
+        assert_eq!(equivalent_command(&GitOp::Undo(1)), None);
+    }
+
+    #[test]
     fn shell_quote_keeps_hostile_names_literal() {
         assert_eq!(shell_quote("main"), "main");
         assert_eq!(shell_quote("feature/ui-2"), "feature/ui-2");
