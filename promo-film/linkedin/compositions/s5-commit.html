@@ -1,0 +1,26 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; background:#0D1117; overflow:hidden; font-family:Inter, sans-serif; color:#F0F6FC; }
+    .t { position:absolute; left:72px; top:92px; width:936px; font-size:84px; font-weight:800; letter-spacing:-0.03em; line-height:1.02; }
+    .t .w { display:inline-block; }
+    .t .a { color:#2DD4BF; }
+    .sub { position:absolute; left:72px; top:290px; width:936px; font-size:34px; font-weight:500; line-height:1.25; color:#9FB0C3; }
+    .view { position:absolute; left:0; top:420px; width:1080px; height:930px; overflow:hidden; background:#0D1117; }
+    .cam { position:absolute; left:0; top:0; width:1800px; height:1124px; transform-origin:0 0; }
+    .cam video { position:absolute; left:0; top:0; width:1800px; height:1124px; }
+    .ring { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border:5px solid #2DD4BF; border-radius:50%; opacity:0; }
+  </style>
+  <div id="root" data-composition-id="commit" data-width="1080" data-height="1350" data-layout-allow-overflow data-layout-allow-overlap>
+    <div class="t" id="commit-t"><span class="w">Stage.&nbsp;</span><span class="w">Write.&nbsp;</span><span class="w a">Commit.&nbsp;</span></div>
+    <div class="view" id="commit-v"><div class="cam" id="commit-cam">
+      <video id="commit-vid" class="clip" data-start="0" data-duration="4.754" data-media-start="10.43" data-track-index="1" muted playsinline src="assets/rec/take.mp4"></video>
+    </div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#commit-cam", { x:-1737.1499999999999, y:-125.19999999999999, scale:1.565 }, 0);
+    tl.from("#commit-v", { yPercent:100, duration:0.5, ease:"expo.out" }, 0);
+    tl.from("#commit-t .w", { y:50, opacity:0, duration:0.4, ease:"power3.out", stagger:0.06 }, 0.12);
+    window.__timelines["commit"] = tl;
+  </script>
+</template>

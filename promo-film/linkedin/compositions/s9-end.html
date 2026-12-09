@@ -1,0 +1,27 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; background:#FFFFFF; overflow:hidden; font-family:Inter, sans-serif; color:#F0F6FC; }
+    .t { position:absolute; left:72px; top:92px; width:936px; font-size:84px; font-weight:800; letter-spacing:-0.03em; line-height:1.02; }
+    .t .w { display:inline-block; }
+    .t .a { color:#2DD4BF; }
+    .sub { position:absolute; left:72px; top:290px; width:936px; font-size:34px; font-weight:500; line-height:1.25; color:#9FB0C3; }
+    .view { position:absolute; left:0; top:420px; width:1080px; height:930px; overflow:hidden; background:#0D1117; }
+    .cam { position:absolute; left:0; top:0; width:1800px; height:1124px; transform-origin:0 0; }
+    .cam video { position:absolute; left:0; top:0; width:1800px; height:1124px; }
+    .ring { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border:5px solid #2DD4BF; border-radius:50%; opacity:0; }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1080" data-height="1350" data-layout-allow-overflow data-layout-allow-overlap>
+    <img id="logo" src="assets/img/git-herder.svg" alt="Git Herder logo" style="position:absolute; left:400px; top:330px; width:280px; height:280px" />
+    <div id="name" style="position:absolute; left:0; top:640px; width:1080px; text-align:center; font-size:110px; font-weight:800; letter-spacing:-0.04em; color:#1F2328">Git Herder</div>
+    <div id="tag" style="position:absolute; left:0; top:780px; width:1080px; text-align:center; font-size:38px; font-weight:500; color:#57606A">Free &amp; open source · Linux · Windows · macOS</div>
+    <div id="cta" style="position:absolute; left:120px; top:890px; width:840px; height:96px; border-radius:16px; background:#0D9488; color:#fff; font-size:34px; font-weight:700; text-align:center; line-height:96px">github.com/jigonzalez930209/git-herder</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.from("#logo", { scale:0, rotation:-25, duration:0.7, ease:"back.out(1.8)", transformOrigin:"50% 50%" }, 0.15);
+    tl.from("#name", { clipPath:"inset(0 100% 0 0)", duration:0.6, ease:"power3.out" }, 0.7);
+    tl.from("#tag", { opacity:0, y:20, duration:0.4, ease:"power2.out" }, 1.15);
+    tl.from("#cta", { scaleX:0, duration:0.45, ease:"expo.out", transformOrigin:"50% 50%" }, 1.45);
+    window.__timelines["end"] = tl;
+  </script>
+</template>

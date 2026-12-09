@@ -1,0 +1,231 @@
+[
+ {
+  "t": 0.5,
+  "label": "start",
+  "x": 900,
+  "y": 600
+ },
+ {
+  "t": 0.504,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "web-app"
+ },
+ {
+  "t": 0.625,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "billing"
+ },
+ {
+  "t": 0.748,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "auth-service"
+ },
+ {
+  "t": 0.873,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "mobile-app"
+ },
+ {
+  "t": 0.999,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "docs-site"
+ },
+ {
+  "t": 1.123,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "infra"
+ },
+ {
+  "t": 1.247,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "data-pipeline"
+ },
+ {
+  "t": 1.372,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "search"
+ },
+ {
+  "t": 1.496,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "notifications"
+ },
+ {
+  "t": 1.618,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "design-system"
+ },
+ {
+  "t": 1.741,
+  "label": "add",
+  "x": 900,
+  "y": 600,
+  "repo": "cli"
+ },
+ {
+  "t": 3.163,
+  "label": "menu-repo",
+  "x": 137,
+  "y": 19
+ },
+ {
+  "t": 4.02,
+  "label": "fetch-all",
+  "x": 137,
+  "y": 300
+ },
+ {
+  "t": 6.959,
+  "label": "open-web-app",
+  "x": 60,
+  "y": 260
+ },
+ {
+  "t": 8.336,
+  "label": "ctx-menu",
+  "x": 600,
+  "y": 310
+ },
+ {
+  "t": 9.986,
+  "label": "dismiss",
+  "x": 1000,
+  "y": 900
+ },
+ {
+  "t": 10.83,
+  "label": "open-diff",
+  "x": 1430,
+  "y": 174
+ },
+ {
+  "t": 12.175,
+  "label": "stage",
+  "x": 1717,
+  "y": 174
+ },
+ {
+  "t": 13.206,
+  "label": "focus-msg",
+  "x": 1430,
+  "y": 300
+ },
+ {
+  "t": 13.208,
+  "label": "type-msg",
+  "x": 1430,
+  "y": 300,
+  "text": "feat: cache sums"
+ },
+ {
+  "t": 14.384,
+  "label": "commit",
+  "x": 1183,
+  "y": 421
+ },
+ {
+  "t": 15.939,
+  "label": "menu-repo2",
+  "x": 137,
+  "y": 19
+ },
+ {
+  "t": 16.813,
+  "label": "undo",
+  "x": 175,
+  "y": 190
+ },
+ {
+  "t": 17.955,
+  "label": "confirm-undo",
+  "x": 1035,
+  "y": 603
+ },
+ {
+  "t": 19.421,
+  "label": "open-infra",
+  "x": 60,
+  "y": 505
+ },
+ {
+  "t": 20.655,
+  "label": "stage-env",
+  "x": 1717,
+  "y": 174
+ },
+ {
+  "t": 21.611,
+  "label": "focus-msg2",
+  "x": 1430,
+  "y": 240
+ },
+ {
+  "t": 21.617,
+  "label": "type-msg2",
+  "x": 1430,
+  "y": 240,
+  "text": "chore: prod config"
+ },
+ {
+  "t": 22.808,
+  "label": "commit2",
+  "x": 1183,
+  "y": 355
+ },
+ {
+  "t": 24.845,
+  "label": "cancel",
+  "x": 71,
+  "y": 282
+ },
+ {
+  "t": 25.784,
+  "label": "menu-view",
+  "x": 211,
+  "y": 19
+ },
+ {
+  "t": 26.669,
+  "label": "light",
+  "x": 230,
+  "y": 143
+ },
+ {
+  "t": 28.003,
+  "label": "menu-view2",
+  "x": 211,
+  "y": 19
+ },
+ {
+  "t": 28.892,
+  "label": "espanol",
+  "x": 230,
+  "y": 426
+ },
+ {
+  "t": 29.893,
+  "label": "end",
+  "x": 230,
+  "y": 426
+ }
+]
