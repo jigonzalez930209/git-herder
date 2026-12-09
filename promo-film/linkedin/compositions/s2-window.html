@@ -1,0 +1,28 @@
+<template>
+  <style>
+    #root { position:absolute; inset:0; background:#0D1117; overflow:hidden; font-family:Inter, sans-serif; color:#F0F6FC; }
+    .t { position:absolute; left:72px; top:92px; width:936px; font-size:84px; font-weight:800; letter-spacing:-0.03em; line-height:1.02; }
+    .t .w { display:inline-block; }
+    .t .a { color:#2DD4BF; }
+    .sub { position:absolute; left:72px; top:290px; width:936px; font-size:34px; font-weight:500; line-height:1.25; color:#9FB0C3; }
+    .view { position:absolute; left:0; top:420px; width:1080px; height:930px; overflow:hidden; background:#0D1117; }
+    .cam { position:absolute; left:0; top:0; width:1800px; height:1124px; transform-origin:0 0; }
+    .cam video { position:absolute; left:0; top:0; width:1800px; height:1124px; }
+    .ring { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border:5px solid #2DD4BF; border-radius:50%; opacity:0; }
+  </style>
+  <div id="root" data-composition-id="window" data-width="1080" data-height="1350" data-layout-allow-overflow data-layout-allow-overlap>
+    <div class="t" id="window-t"><span class="w">One&nbsp;</span><span class="w">window.&nbsp;</span><span class="w a">Every&nbsp;</span><span class="w">repo.&nbsp;</span></div>
+    <div class="sub" id="window-s">Each one with its branch, changes and sync state.</div>
+    <div class="view" id="window-v"><div class="cam" id="window-cam">
+      <video id="window-vid" class="clip" data-start="0" data-duration="2.437" data-media-start="0.204" data-track-index="1" muted playsinline src="assets/rec/take.mp4"></video>
+    </div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#window-cam", { x:0.0, y:-56.8, scale:1.42 }, 0);
+    tl.from("#window-v", { yPercent:100, duration:0.5, ease:"expo.out" }, 0);
+    tl.from("#window-t .w", { y:50, opacity:0, duration:0.4, ease:"power3.out", stagger:0.06 }, 0.12);
+    tl.from("#window-s", { opacity:0, duration:0.4 }, 0.6);
+    window.__timelines["window"] = tl;
+  </script>
+</template>

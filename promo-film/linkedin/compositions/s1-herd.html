@@ -1,0 +1,45 @@
+<template>
+  <style>
+    .term { position:absolute; width:320px; height:206px; background:#161B22; border:1px solid #30363D; border-radius:14px; overflow:hidden; }
+    .term .bar { height:26px; background:#21262D; }
+    .term .tx { padding:14px; font-family:"JetBrains Mono", monospace; font-size:19px; line-height:1.5; color:#C9D1D9; white-space:nowrap; }
+    .term b { color:#2DD4BF; font-weight:700; }
+  </style>
+  <style>
+    #root { position:absolute; inset:0; background:#0D1117; overflow:hidden; font-family:Inter, sans-serif; color:#F0F6FC; }
+    .t { position:absolute; left:72px; top:92px; width:936px; font-size:84px; font-weight:800; letter-spacing:-0.03em; line-height:1.02; }
+    .t .w { display:inline-block; }
+    .t .a { color:#2DD4BF; }
+    .sub { position:absolute; left:72px; top:290px; width:936px; font-size:34px; font-weight:500; line-height:1.25; color:#9FB0C3; }
+    .view { position:absolute; left:0; top:420px; width:1080px; height:930px; overflow:hidden; background:#0D1117; }
+    .cam { position:absolute; left:0; top:0; width:1800px; height:1124px; transform-origin:0 0; }
+    .cam video { position:absolute; left:0; top:0; width:1800px; height:1124px; }
+    .ring { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border:5px solid #2DD4BF; border-radius:50%; opacity:0; }
+  </style>
+  <div id="root" data-composition-id="herd" data-width="1080" data-height="1350" data-layout-allow-overflow data-layout-allow-overlap>
+    <div class="t" id="t1a"><span class="w">12&nbsp;</span><span class="w">repos.&nbsp;</span></div>
+    <div class="t" id="t1b" style="top:184px"><span class="w">12&nbsp;</span><span class="w a">terminals.&nbsp;</span></div>
+    <div class="term" id="term0" style="left:36px; top:420px"><div class="bar"></div><div class="tx"><b>~/api-gateway $</b> git status<br>nothing to commit, working tree clean<br><b>~/api-gateway $</b> git fetch</div></div>
+    <div class="term" id="term1" style="left:380px; top:420px"><div class="bar"></div><div class="tx"><b>~/web-app $</b> git status<br>modified:   src/lib.rs<br><b>~/web-app $</b> git fetch</div></div>
+    <div class="term" id="term2" style="left:724px; top:420px"><div class="bar"></div><div class="tx"><b>~/billing $</b> git status<br>ahead of 'origin/main' by 2 commits<br><b>~/billing $</b> git fetch</div></div>
+    <div class="term" id="term3" style="left:36px; top:646px"><div class="bar"></div><div class="tx"><b>~/auth-service $</b> git status<br>behind 'origin/main' by 1 commit<br><b>~/auth-service $</b> git fetch</div></div>
+    <div class="term" id="term4" style="left:380px; top:646px"><div class="bar"></div><div class="tx"><b>~/mobile-app $</b> git status<br>have diverged: 1 and 1<br><b>~/mobile-app $</b> git fetch</div></div>
+    <div class="term" id="term5" style="left:724px; top:646px"><div class="bar"></div><div class="tx"><b>~/docs-site $</b> git status<br>modified:   README.md<br><b>~/docs-site $</b> git fetch</div></div>
+    <div class="term" id="term6" style="left:36px; top:872px"><div class="bar"></div><div class="tx"><b>~/infra $</b> git status<br>Untracked files: .env.production<br><b>~/infra $</b> git fetch</div></div>
+    <div class="term" id="term7" style="left:380px; top:872px"><div class="bar"></div><div class="tx"><b>~/data-pipeline $</b> git status<br>You have unmerged paths.<br><b>~/data-pipeline $</b> git fetch</div></div>
+    <div class="term" id="term8" style="left:724px; top:872px"><div class="bar"></div><div class="tx"><b>~/search $</b> git status<br>nothing to commit<br><b>~/search $</b> git fetch</div></div>
+    <div class="term" id="term9" style="left:36px; top:1098px"><div class="bar"></div><div class="tx"><b>~/notifications $</b> git status<br>nothing to commit<br><b>~/notifications $</b> git fetch</div></div>
+    <div class="term" id="term10" style="left:380px; top:1098px"><div class="bar"></div><div class="tx"><b>~/design-system $</b> git status<br>nothing to commit<br><b>~/design-system $</b> git fetch</div></div>
+    <div class="term" id="term11" style="left:724px; top:1098px"><div class="bar"></div><div class="tx"><b>~/cli $</b> git status<br>nothing to commit<br><b>~/cli $</b> git fetch</div></div>
+    <div data-layout-allow-overflow></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.from("#t1b .w", { y:50, opacity:0, duration:0.4, ease:"power3.out", stagger:0.06 }, 0.9);
+    tl.from(".term .tx", { opacity:0.2, duration:0.25, stagger:{ each:0.08, from:"random" } }, 0.1);
+    tl.to(".term", { x:(i)=>[-8,7,-5,10,-7,5][i%6], y:(i)=>[5,-7,8,-5,7,-8][i%6], duration:0.08, ease:"none", repeat:9, yoyo:true }, 1.8);
+    tl.to(".term", { scale:0.2, opacity:0, x:(i)=>-(i%3)*344, y:(i)=>-Math.floor(i/3)*226, duration:0.5, ease:"power3.in", stagger:0.02, transformOrigin:"0 0" }, 3.3);
+    tl.to("#t1a, #t1b", { opacity:0, duration:0.25 }, 3.55);
+    window.__timelines["herd"] = tl;
+  </script>
+</template>
