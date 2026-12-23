@@ -76,7 +76,7 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
     if protected_push {
         return (
             t("confirm.protected_title").to_owned(),
-            tf("confirm.protected_body", &[&op.label()]),
+            tf("confirm.protected_body", &[&crate::ops::label_text(&op.label())]),
         );
     }
     let body = match op {
@@ -106,14 +106,14 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
             ..
         } => t("confirm.force_push").to_owned(),
         GitOp::FetchAllBranches => t("confirm.fetch_all_branches").to_owned(),
-        _ => tf("confirm.generic", &[&op.label()]),
+        _ => tf("confirm.generic", &[&crate::ops::label_text(&op.label())]),
     };
     let message = if op.is_undoable() {
         format!("{body}\n\n{}", t("confirm.undo_hint"))
     } else {
         body
     };
-    (op.label(), message)
+    (short_title(&crate::ops::label_text(&op.label())), message)
 }
 
 fn short(rev: &str) -> &str {
@@ -122,6 +122,26 @@ fn short(rev: &str) -> &str {
     } else {
         rev
     }
+}
+
+/// A window that opens in the middle (it can still be moved), not over the menus.
+pub(crate) fn centered(ctx: &egui::Context, title: String) -> egui::Window<'static> {
+    egui::Window::new(title)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+}
+
+/// Titles share a row with the close button: long names are cut in the middle, so the
+/// end of a path stays readable.
+fn short_title(s: &str) -> String {
+    const MAX: usize = 32;
+    let n = s.chars().count();
+    if n <= MAX {
+        return s.to_owned();
+    }
+    let head: String = s.chars().take(16).collect();
+    let tail: String = s.chars().skip(n - (MAX - 17)).collect();
+    format!("{head}…{tail}")
 }
 
 const SUBMIT_ID: &str = "git-herder-prompt-submit";
@@ -196,7 +216,7 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
                     id,
                     GitOp::Fetch {
                         remote: None,
-                        prune: false,
+                        prune: true,
                     },
                 ),
             ),
@@ -205,13 +225,7 @@ fn palette_items(app: &App) -> Vec<PaletteItem<Cmd>> {
                 "cmd.push",
                 Cmd::Git(
                     id,
-                    GitOp::Push {
-                        remote: None,
-                        branch: None,
-                        set_upstream: false,
-                        force_with_lease: false,
-                        tags: false,
-                    },
+                    GitOp::push_current(app.views.get(&id).and_then(|v| v.status.as_ref())),
                 ),
             ),
             ("cmd.stage_all", Cmd::Git(id, GitOp::StageAll)),

@@ -5,6 +5,11 @@ use crate::state::TreeBrowse;
 impl App {
     pub(crate) fn history_cmd(&mut self, ctx: &egui::Context, cmd: Cmd) {
         match cmd {
+            Cmd::LoadLastMessage(id) => {
+                if let Some(path) = self.path_of(id) {
+                    self.engine.last_message(id, &path);
+                }
+            }
             Cmd::LoadReflog(id) => {
                 if let Some(path) = self.path_of(id) {
                     let v = self.view(id);
@@ -151,6 +156,16 @@ impl App {
             }
             Job::Symbols(_, Err(e)) if e == "cancelled" => {}
             Job::Symbols(id, r) => self.view(id).symbols = Some(r),
+            Job::LastMessage(id, r) => match r {
+                Ok(m) => {
+                    let cb = &mut self.view(id).commit_box;
+                    if cb.amend && cb.message.trim().is_empty() {
+                        cb.message.clone_from(&m);
+                        cb.loaded = Some(m);
+                    }
+                }
+                Err(e) => self.toast_err(e),
+            },
             Job::Preflight(id, op, r) => match r {
                 Ok(f) if f.is_empty() => {
                     self.scan_bypass = Some(id);

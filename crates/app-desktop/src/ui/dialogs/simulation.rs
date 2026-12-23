@@ -60,7 +60,7 @@ pub fn summary(r: &SimReport) -> String {
 pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
     let Some((_, op, r)) = &app.simulation else { return };
     let mut open = true;
-    egui::Window::new(tf("sim.title", &[&op.label()]))
+    super::centered(ctx, tf("sim.title", &[&crate::ops::label_text(&op.label())]))
         .id(egui::Id::unique("simulation"))
         .collapsible(false)
         .default_width(760.0)

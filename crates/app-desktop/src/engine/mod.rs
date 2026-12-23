@@ -110,6 +110,7 @@ pub enum Job {
         crate::ai::AiTask,
         Result<(String, Option<String>), String>,
     ),
+    LastMessage(ProjectId, Result<String, String>),
     Reflog(ProjectId, Result<Vec<git_core::repo::ReflogEntry>, String>),
     RangeDiff(ProjectId, Result<Vec<git_core::repo::RangeDiffEntry>, String>),
     Hooks(ProjectId, Result<HooksInfo, String>),

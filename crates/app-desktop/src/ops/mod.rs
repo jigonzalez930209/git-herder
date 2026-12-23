@@ -2,9 +2,11 @@
 //! undone. This module has no UI dependency and is covered by integration tests.
 mod command;
 mod execute;
+mod label_text;
 mod run;
 pub use command::*;
 pub(crate) use execute::execute;
+pub use label_text::{label_text, progress_text};
 #[allow(unused_imports)]
 pub use run::*;
 pub mod sandbox;
@@ -291,6 +293,17 @@ impl GitOp {
             GitOp::MaintenanceStop => "git maintenance unregister".into(),
             GitOp::Prune => "git prune".into(),
             GitOp::Undo(_) => "Undo".into(),
+        }
+    }
+
+    /// Push the checked-out branch, publishing it when it is new.
+    pub fn push_current(st: Option<&git_core::RepoStatus>) -> GitOp {
+        GitOp::Push {
+            remote: None,
+            branch: st.and_then(|s| s.branch.clone()),
+            set_upstream: st.is_some_and(|s| s.upstream.is_none() && s.branch.is_some()),
+            force_with_lease: false,
+            tags: false,
         }
     }
 

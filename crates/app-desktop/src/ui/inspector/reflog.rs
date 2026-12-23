@@ -33,9 +33,9 @@ pub(crate) fn reflog_section(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds:
         .id_salt(("reflog-list", id))
         .auto_shrink(false)
         .show(ui, |ui| {
-            for e in entries {
+            for (i, e) in entries.iter().enumerate() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&e.selector).monospace().small());
+                    ui.label(RichText::new(format!("HEAD@{{{i}}}")).monospace().small());
                     ui.label(RichText::new(&e.oid[..e.oid.len().min(7)]).monospace());
                     if e.lost {
                         // Words, not only colour.
@@ -49,8 +49,7 @@ pub(crate) fn reflog_section(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds:
                     ui.label(&e.message);
                     ui.label(crate::ui::muted(ui, crate::ui::relative_time(e.time, now)));
                 });
-                ui.horizontal(|ui| {
-                    ui.add_space(12.0);
+                crate::ui::style::button_row(ui, |ui| {
                     if crate::ui::read_only::git_small_button(ui, t("reflog.branch_here")).clicked() {
                         cmds.push(Cmd::BranchPrompt(id, Some(e.oid.clone())));
                     }

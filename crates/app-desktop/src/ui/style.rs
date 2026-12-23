@@ -1,6 +1,7 @@
 //! Visual tokens shared by every view: spacing, panel margins, icon buttons and the
 //! single badge used for branches, tags and states. Values sit on a 4 px grid.
 
+use super::contrast::{blend, readable};
 use crisol::Icons;
 use crisol::egui::{self, Color32, FontId, Margin, Rect, Response, RichText, Sense, Stroke, Ui, Vec2};
 
@@ -176,6 +177,15 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, text: &str) -> Response {
     }
 }
 
+/// A row that wraps between widgets, never inside a button's text.
+pub fn button_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_wrapped(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        add(ui)
+    })
+    .inner
+}
+
 /// Icon + text label (non-interactive), vertically centred.
 pub fn icon_label(ui: &mut Ui, icon: &str, text: impl Into<egui::WidgetText>) -> Response {
     ui.horizontal(|ui| {
@@ -256,11 +266,15 @@ pub fn badge_clamped(
     let (fg, bg, stroke) = match kind {
         BadgeKind::Solid => (on(color), color, Stroke::NONE),
         BadgeKind::Soft => (
-            color,
+            readable(color, blend(ui.visuals().panel_fill, color, 0.18)),
             color.gamma_multiply(0.18),
             Stroke::new(1.0, color.gamma_multiply(0.45)),
         ),
-        BadgeKind::Outline => (color, Color32::TRANSPARENT, Stroke::new(1.0, color)),
+        BadgeKind::Outline => (
+            readable(color, ui.visuals().panel_fill),
+            Color32::TRANSPARENT,
+            Stroke::new(1.0, color),
+        ),
     };
     let (size, galley, truncated) = if text.is_empty() {
         (Vec2::new(badge_size(icon.is_some(), 0.0), BADGE_H), None, true)
@@ -458,13 +472,14 @@ pub struct SmallButton<'a>(pub egui::Button<'a>);
 
 impl egui::Widget for SmallButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        ui.scope(|ui| {
-            let spacing = ui.spacing_mut();
-            spacing.button_padding.y = 1.0;
-            spacing.interact_size.y = 0.0;
-            ui.add(self.0)
-        })
-        .inner
+        // Not a `scope`: a row that wraps could not tell the button does not fit.
+        let before = ui.spacing().clone();
+        let spacing = ui.spacing_mut();
+        spacing.button_padding.y = 1.0;
+        spacing.interact_size.y = 0.0;
+        let r = ui.add(self.0);
+        *ui.spacing_mut() = before;
+        r
     }
 }
 

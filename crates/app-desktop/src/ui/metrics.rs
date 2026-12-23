@@ -110,7 +110,7 @@ fn heatmap(ui: &mut Ui, data: &[Vec<u32>]) {
     let cell = ((ui.available_width() - 34.0) / 24.0).clamp(6.0, 16.0);
     let base = ui.visuals().selection.bg_fill;
     let empty = ui.visuals().faint_bg_color;
-    let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let days: Vec<&str> = t("metrics.days").split(' ').collect();
     for (d, row) in data.iter().enumerate().take(7) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 1.0;

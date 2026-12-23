@@ -159,32 +159,6 @@ pub(crate) fn line_job(ui: &Ui, text: &str, st: &LineStyle<'_>) -> LayoutJob {
     job
 }
 
-/// Word-level highlight ranges for every line of a hunk (removed/added runs are paired).
-pub(crate) fn hunk_highlights(lines: &[git_core::diff::DiffLine]) -> Vec<Option<(usize, usize)>> {
-    let mut out = vec![None; lines.len()];
-    let mut i = 0;
-    while i < lines.len() {
-        if lines[i].kind != LineKind::Removed {
-            i += 1;
-            continue;
-        }
-        let rs = i;
-        while i < lines.len() && lines[i].kind == LineKind::Removed {
-            i += 1;
-        }
-        let as_ = i;
-        while i < lines.len() && lines[i].kind == LineKind::Added {
-            i += 1;
-        }
-        for k in 0..(as_ - rs).min(i - as_) {
-            let (a, b) = changed_span(&lines[rs + k].content, &lines[as_ + k].content);
-            out[rs + k] = Some(a);
-            out[as_ + k] = Some(b);
-        }
-    }
-    out
-}
-
 /// Which line-level action the diff offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Staging {
@@ -225,8 +199,6 @@ pub(crate) fn file_diff(
     {
         ui.colored_label(ui.visuals().warn_fg_color, t("lfs.pointer_diff"));
     }
-    let weak = ui.visuals().weak_text_color();
-    let text = ui.visuals().text_color();
     let lang_rules = crate::ui::highlight::lang_for(f.path());
     let lang = lang_rules.as_ref();
     // Code lines are contiguous; hunks get explicit space instead.
@@ -301,142 +273,14 @@ pub(crate) fn file_diff(
                 }
             }
         });
-        let hl = hunk_highlights(&h.lines);
-        if v.side_by_side {
-            egui::Grid::new(("sbs", hi, f.path()))
-                .num_columns(2)
-                .spacing([6.0, 0.0])
-                .show(ui, |ui| {
-                    let mut li = 0;
-                    while li < h.lines.len() {
-                        let l = &h.lines[li];
-                        match l.kind {
-                            LineKind::Context | LineKind::NoNewline => {
-                                let st = LineStyle {
-                                    color: weak,
-                                    line_bg: Color32::TRANSPARENT,
-                                    hl: None,
-                                    hl_bg: Color32::TRANSPARENT,
-                                    prefix: 0,
-                                    prefix_color: weak,
-                                    lang,
-                                };
-                                ui.label(line_job(ui, &l.content, &st));
-                                ui.label(line_job(ui, &l.content, &st));
-                                ui.end_row();
-                                li += 1;
-                            }
-                            _ => {
-                                let rs = li;
-                                while li < h.lines.len() && h.lines[li].kind == LineKind::Removed {
-                                    li += 1;
-                                }
-                                let as_ = li;
-                                while li < h.lines.len() && h.lines[li].kind == LineKind::Added {
-                                    li += 1;
-                                }
-                                for k in 0..(as_ - rs).max(li - as_) {
-                                    let left = (rs + k < as_).then(|| rs + k);
-                                    let right = (as_ + k < li).then(|| as_ + k);
-                                    match left {
-                                        Some(i) => ui.label(line_job(
-                                            ui,
-                                            &h.lines[i].content,
-                                            &LineStyle {
-                                                color: text,
-                                                line_bg: DEL.gamma_multiply(0.12),
-                                                hl: hl[i],
-                                                hl_bg: DEL.gamma_multiply(0.35),
-                                                prefix: 0,
-                                                prefix_color: DEL,
-                                                lang,
-                                            },
-                                        )),
-                                        None => ui.label(""),
-                                    };
-                                    match right {
-                                        Some(i) => ui.label(line_job(
-                                            ui,
-                                            &h.lines[i].content,
-                                            &LineStyle {
-                                                color: text,
-                                                line_bg: ADD.gamma_multiply(0.12),
-                                                hl: hl[i],
-                                                hl_bg: ADD.gamma_multiply(0.35),
-                                                prefix: 0,
-                                                prefix_color: ADD,
-                                                lang,
-                                            },
-                                        )),
-                                        None => ui.label(""),
-                                    };
-                                    ui.end_row();
-                                }
-                            }
-                        }
-                    }
-                });
-        } else {
-            for (li, l) in h.lines.iter().enumerate() {
-                let (prefix, color) = match l.kind {
-                    LineKind::Added => ("+", ADD),
-                    LineKind::Removed => ("-", DEL),
-                    LineKind::Context => (" ", text),
-                    LineKind::NoNewline => ("\\", weak),
-                };
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let nums = format!(
-                        "{:>5} {:>5}",
-                        l.old_no.map(|n| n.to_string()).unwrap_or_default(),
-                        l.new_no.map(|n| n.to_string()).unwrap_or_default()
-                    );
-                    let selectable =
-                        staging != Staging::None && matches!(l.kind, LineKind::Added | LineKind::Removed);
-                    let selected = v.line_sel.contains(&(hi, li));
-                    let r = ui.add(
-                        egui::Label::new(RichText::new(nums).monospace().small().color(weak)).sense(
-                            if selectable {
-                                Sense::click()
-                            } else {
-                                Sense::hover()
-                            },
-                        ),
-                    );
-                    if selectable && r.clicked() && !v.line_sel.remove(&(hi, li)) {
-                        v.line_sel.insert((hi, li));
-                    }
-                    let changed = matches!(l.kind, LineKind::Added | LineKind::Removed);
-                    let st = LineStyle {
-                        color: if changed { text } else { color },
-                        line_bg: if changed {
-                            color.gamma_multiply(0.12)
-                        } else {
-                            Color32::TRANSPARENT
-                        },
-                        hl: hl[li].map(|(s, e)| (s + 1, e + 1)),
-                        hl_bg: color.gamma_multiply(0.35),
-                        prefix: 1,
-                        prefix_color: color,
-                        lang,
-                    };
-                    let mut job = line_job(ui, &format!("{prefix}{}", l.content), &st);
-                    if selected {
-                        job.sections
-                            .iter_mut()
-                            .for_each(|s| s.format.background = ui.visuals().selection.bg_fill);
-                    }
-                    ui.label(job);
-                });
-            }
-        }
+        hunk_rows(ui, v, hi, h, staging != Staging::None && !v.ignore_ws, lang);
     }
 }
 
 pub(crate) fn diff_panel(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
-    ui.horizontal(|ui| {
-        ui.toggle_value(&mut v.side_by_side, t("diff.side_by_side"));
-        if ui.toggle_value(&mut v.ignore_ws, t("diff.ignore_ws")).changed()
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut v.side_by_side, t("diff.side_by_side"));
+        if ui.checkbox(&mut v.ignore_ws, t("diff.ignore_ws")).changed()
             && let Some((key, _)) = &v.diff
         {
             cmds.push(Cmd::LoadDiff(id, key.clone()));

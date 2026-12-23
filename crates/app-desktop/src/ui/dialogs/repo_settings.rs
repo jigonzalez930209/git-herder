@@ -15,7 +15,7 @@ pub(crate) fn repo_settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<C
     };
     let before = p.overrides.clone();
     let mut open = true;
-    egui::Window::new(tf("repo_settings.title", &[&p.name]))
+    super::centered(ctx, tf("repo_settings.title", &[&p.name]))
         .id(egui::Id::unique("repo-settings"))
         .collapsible(false)
         .default_width(460.0)

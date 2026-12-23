@@ -41,6 +41,26 @@ All notable changes to Git Herder. The format follows
 - Metrics interrupted by a refresh are computed again instead of showing "cancelled".
 - A repository list that cannot be opened is reported instead of starting empty.
 
+### Changed — easier to use
+
+- Conflicted files have their own list, and a conflict is saved only once every part has
+  a choice; the view says which side is which, also during a rebase.
+- Switching branches with changes that would be overwritten offers to stash them.
+- Amending starts from the message of the last commit. Discard has its own button on each
+  file, next to stage.
+- Side by side uses both halves of the panel, with line numbers. Long diffs and conflicts
+  only draw what is visible: scrolling a 16,000-line diff is fluid.
+- The graph toolbar fits in one line from 1280 px; the search says it only covers the
+  loaded commits.
+- Without a diff open, the file list and the commit box use the whole panel; in short
+  windows they scroll, so the commit button stays within reach.
+- Buttons in narrow panels move to the next line instead of breaking their text.
+- Branch and tag labels keep enough contrast in every theme.
+- The welcome screen also offers to clone or scan a folder. Closing the clone dialog stops
+  the clone.
+- Removing a repository from the workspace asks first and says the files stay on disk.
+- In Spanish, operations, rebase actions, states and week days are translated.
+
 ## [0.1.2] — 2026-12-07
 
 ### Security

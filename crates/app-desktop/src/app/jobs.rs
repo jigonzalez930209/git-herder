@@ -16,6 +16,10 @@ impl App {
                 self.clear_loading_on_abort(c.repo, &c.label);
                 continue;
             };
+            // The user closed the clone dialog.
+            if c.cancelled && matches!(job, Job::Clone(Err(_))) {
+                continue;
+            }
             // Interrupted by something more urgent: ask again, it is not an error.
             if c.cancelled && matches!(job, Job::Analytics(_, _, Err(_))) {
                 self.clear_loading_on_abort(c.repo, &c.label);
@@ -269,20 +273,10 @@ impl App {
             }
             Job::Conflict(id, f, r) => match r {
                 Ok(v3) => {
-                    let n = v3[1]
-                        .as_deref()
-                        .map(|s| {
-                            crate::ui::conflict::hunks(
-                                v3[0].as_deref().unwrap_or(""),
-                                s,
-                                v3[2].as_deref().unwrap_or(""),
-                            )
-                            .len()
-                        })
-                        .unwrap_or(0);
                     let v = self.view(id);
                     v.conflict = Some((f, v3));
-                    v.conflict_choice = vec![0; n];
+                    v.conflict_hunks = None;
+                    v.conflict_choice.clear();
                 }
                 Err(e) => self.toast_err(e),
             },
@@ -310,7 +304,8 @@ impl App {
                 self.reload_graph(id);
                 self.load_forge(id);
             }
-            j @ (Job::Reflog(..)
+            j @ (Job::LastMessage(..)
+            | Job::Reflog(..)
             | Job::RangeDiff(..)
             | Job::Tree(..)
             | Job::Exported(..)

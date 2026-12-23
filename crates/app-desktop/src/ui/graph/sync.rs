@@ -117,16 +117,7 @@ pub(super) fn sync_buttons(
         "arrow-up-from-line"
     };
     if button(ui, icon, &tip, s.ahead, other_ahead, PUSH) {
-        cmds.push(Cmd::Git(
-            id,
-            GitOp::Push {
-                remote: None,
-                branch: s.branch.clone(),
-                set_upstream: publish,
-                force_with_lease: false,
-                tags: false,
-            },
-        ));
+        cmds.push(Cmd::Git(id, GitOp::push_current(Some(s))));
     }
     crate::ui::style::icon_menu(ui, "ellipsis", t("sync.more"), |ui| {
         if crate::ui::read_only::git_button(ui, t("sync.force_with_lease")).clicked() {

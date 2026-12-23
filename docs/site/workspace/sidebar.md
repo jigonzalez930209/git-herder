@@ -74,7 +74,7 @@ Right-click a repository:
 | **Open worktree in a tab** | For linked worktrees: opens each one as its own repository tab. |
 | **Trust (safe.directory)** | Shown when Git refuses a repository owned by another user. |
 | **Locate…** | For a missing repository: point to its new location. |
-| **Remove from workspace** | Removes it from Git Herder. **Files on disk are never deleted.** |
+| **Remove from workspace** | Removes it from Git Herder, after asking. **Files on disk are never deleted.** |
 
 ## Reordering
 

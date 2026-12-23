@@ -4,7 +4,9 @@ use super::*;
 // ------------------------------------------------------------------ changes tab
 
 pub(crate) fn status_letter(e: &FileEntry, staged: bool) -> char {
-    if e.kind == git_core::EntryKind::Untracked {
+    if e.is_conflicted() {
+        'U'
+    } else if e.kind == git_core::EntryKind::Untracked {
         '?'
     } else if staged {
         e.index
@@ -19,6 +21,19 @@ pub(crate) enum ListKind {
     Staged,
     Unstaged,
     Untracked,
+    /// Files to resolve one by one: no bulk actions.
+    Conflict,
+}
+
+impl ListKind {
+    /// The list whose diff and row actions apply.
+    pub(crate) fn diffed(self) -> Self {
+        if self == Self::Conflict {
+            Self::Unstaged
+        } else {
+            self
+        }
+    }
 }
 
 pub(crate) struct ListCtx<'a> {
@@ -64,6 +79,7 @@ pub(crate) fn section_header(
                         cmds.push(Cmd::Git(id, GitOp::Stage(paths)));
                     }
                 }
+                ListKind::Conflict => {}
                 ListKind::Untracked => {
                     if crate::ui::read_only::git_small_button(ui, t("changes.stage_all")).clicked() {
                         cmds.push(Cmd::Git(id, GitOp::Stage(paths)));
@@ -80,7 +96,7 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
     let cmds = &mut *ctx.cmds;
     let key = match kind {
         ListKind::Staged => DiffKey::Staged(e.path.clone()),
-        ListKind::Unstaged => DiffKey::Unstaged(e.path.clone()),
+        ListKind::Unstaged | ListKind::Conflict => DiffKey::Unstaged(e.path.clone()),
         ListKind::Untracked => DiffKey::Untracked(e.path.clone()),
     };
     let selected = v
@@ -111,12 +127,25 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
         } else {
             e.path.clone()
         };
-        let label_w = (ui.available_width() - 28.0).max(40.0);
+        // Buttons at the right end of the row; the name starts next to its icon.
+        let buttons = if kind == ListKind::Staged || e.is_conflicted() {
+            1.0
+        } else {
+            2.0
+        };
+        let label_w = (ui.available_width() - buttons * 29.0).max(40.0);
+        let size = egui::vec2(label_w, ui.spacing().interact_size.y);
+        let label = (RichText::new(name).monospace(), egui::Atom::grow());
         let r = ui
-            .add_sized(
-                [label_w, ui.spacing().interact_size.y],
-                egui::Button::selectable(selected, RichText::new(name).monospace()).truncate(),
-            )
+            .allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_max_width(label_w);
+                ui.add(
+                    egui::Button::selectable(selected, label)
+                        .truncate()
+                        .min_size(size),
+                )
+            })
+            .inner
             .on_hover_text(&e.path);
         if r.clicked() {
             v.selected_file = Some((key.clone(), e.path.clone()));
@@ -141,7 +170,7 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
             };
             match kind {
                 ListKind::Staged => it(ui, "changes.unstage", Cmd::Git(id, GitOp::Unstage(p.clone()))),
-                ListKind::Unstaged => {
+                ListKind::Unstaged | ListKind::Conflict => {
                     it(ui, "changes.stage", Cmd::Git(id, GitOp::Stage(p.clone())));
                     it(
                         ui,
@@ -181,7 +210,7 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
                     );
                 }
             }
-            if e.index == 'U' || e.worktree == 'U' {
+            if e.is_conflicted() {
                 it(ui, "changes.resolve", Cmd::LoadConflict(id, e.path.clone()));
                 it(
                     ui,
@@ -211,10 +240,26 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
             it(ui, "changes.reveal", Cmd::Reveal(root.join(&e.path)));
             it(ui, "changes.copy_path", Cmd::CopyText(e.path.clone()));
         });
+        if kind != ListKind::Staged && !e.is_conflicted() {
+            let (tip, op) = if kind == ListKind::Untracked {
+                let untracked = vec![e.path.clone()];
+                ("changes.delete_untracked", (Vec::new(), untracked))
+            } else {
+                ("changes.discard", (vec![e.path.clone()], Vec::new()))
+            };
+            if crate::ui::read_only::git_scope(ui, |ui| crate::ui::style::icon_button(ui, "undo-2", t(tip))) {
+                let (tracked, untracked) = op;
+                cmds.push(Cmd::Git(id, GitOp::Discard { tracked, untracked }));
+            }
+        }
+        // Staging a conflicted file marks it as resolved: say so.
+        let stage = if e.is_conflicted() {
+            "changes.mark_resolved"
+        } else {
+            "changes.stage"
+        };
         if kind != ListKind::Staged
-            && crate::ui::read_only::git_scope(ui, |ui| {
-                crate::ui::style::icon_button(ui, "plus", t("changes.stage"))
-            })
+            && crate::ui::read_only::git_scope(ui, |ui| crate::ui::style::icon_button(ui, "plus", t(stage)))
         {
             cmds.push(Cmd::Git(id, GitOp::Stage(vec![e.path.clone()])));
         }

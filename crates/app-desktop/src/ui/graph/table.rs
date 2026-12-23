@@ -327,7 +327,12 @@ pub(super) fn show_table(app: &mut App, ui: &mut Ui, id: ProjectId, px: &super::
                             ui, &resp, row_clip, badge_box, id, row, &oid, compact, per_line, &badges,
                             &mut cmds,
                         );
-                        ui.add_space(block_w + 8.0);
+                        // Next to the first line of badges: more branches below do not
+                        // push the message away.
+                        let bud = rows::budget(mid_w(gw), 0.0, compact);
+                        let first = rows::widths(ui, &badges, bud).into_iter().take(per_line[0]);
+                        let first_w = first.map(|w| w + rows::BADGE_GAP).sum::<f32>() - rows::BADGE_GAP;
+                        ui.add_space(first_w.min(*block_w) + 8.0);
                     }
                     let (x, w) = (ui.cursor().min.x, ui.available_width().max(10.0));
                     crate::ui::style::cell(ui, w, RichText::new(&c.summary));

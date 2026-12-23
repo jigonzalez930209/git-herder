@@ -54,6 +54,8 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// Bring the last commit's message into the commit box (amend).
+    LoadLastMessage(ProjectId),
     LoadReflog(ProjectId),
     /// `git range-diff` of one (`a...b`) or two ranges.
     LoadRangeDiff(ProjectId, Vec<String>),

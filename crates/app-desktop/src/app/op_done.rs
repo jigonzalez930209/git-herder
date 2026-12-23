@@ -22,6 +22,7 @@ impl App {
         if o.ok && o.label.starts_with("Note") {
             self.reload_details(id);
         }
+        let shown = crate::ops::label_text(&o.label);
         let v = self.view(id);
         let commit = o.label.starts_with("Commit") || o.label.starts_with("Amend");
         if commit && !o.ok {
@@ -56,9 +57,9 @@ impl App {
                 v.conflict = None;
             }
             let msg = if o.message.trim().is_empty() {
-                o.label.clone()
+                shown.clone()
             } else {
-                format!("{}: {}", o.label, o.message.lines().next().unwrap_or(""))
+                format!("{}: {}", shown, o.message.lines().next().unwrap_or(""))
             };
             if !in_bulk {
                 if o.label.starts_with("Fetch") || o.label.starts_with("Pull") || o.label.starts_with("Push")
@@ -72,18 +73,35 @@ impl App {
                 v.running_ops = v.running_ops.saturating_sub(1);
             }
             v.last_failure = Some(o.clone());
+            let blocked = v
+                .switching
+                .take()
+                .filter(|_| o.kind == Some(FailureKind::LocalChangesWouldBeOverwritten));
+            if let Some(target) = blocked.filter(|_| !in_bulk) {
+                self.confirm = Some(PendingConfirm {
+                    repo: id,
+                    title: t("switch.title").to_owned(),
+                    message: tf("switch.body", &[&target]),
+                    op: GitOp::Checkout {
+                        target,
+                        auto_stash: true,
+                    },
+                });
+                self.refresh(id, Priority::P1, true);
+                return;
+            }
             if !in_bulk {
-                self.os_notify(&o.label, o.message.lines().next().unwrap_or(""));
+                self.os_notify(&shown, o.message.lines().next().unwrap_or(""));
             }
             let text = match o.kind {
-                Some(FailureKind::AuthRequired) => tf("error.auth", &[&o.label]),
-                Some(FailureKind::IndexLocked) => tf("error.locked", &[&o.label]),
-                Some(FailureKind::DubiousOwnership) => tf("error.dubious", &[&o.label]),
-                Some(FailureKind::NonFastForward) => tf("error.nonff", &[&o.label]),
-                Some(FailureKind::StaleLease) => tf("error.lease", &[&o.label]),
-                Some(FailureKind::Conflict) => tf("error.conflict", &[&o.label]),
-                Some(FailureKind::HookFailed) => tf("error.hook", &[&o.label]),
-                _ => format!("{}: {}", o.label, o.message.lines().next().unwrap_or("")),
+                Some(FailureKind::AuthRequired) => tf("error.auth", &[&shown]),
+                Some(FailureKind::IndexLocked) => tf("error.locked", &[&shown]),
+                Some(FailureKind::DubiousOwnership) => tf("error.dubious", &[&shown]),
+                Some(FailureKind::NonFastForward) => tf("error.nonff", &[&shown]),
+                Some(FailureKind::StaleLease) => tf("error.lease", &[&shown]),
+                Some(FailureKind::Conflict) => tf("error.conflict", &[&shown]),
+                Some(FailureKind::HookFailed) => tf("error.hook", &[&shown]),
+                _ => format!("{}: {}", shown, o.message.lines().next().unwrap_or("")),
             };
             if !in_bulk {
                 self.toasts.error(text);

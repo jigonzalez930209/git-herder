@@ -131,6 +131,13 @@ impl App {
             return;
         }
         let Some(path) = self.path_of(id) else { return };
+        self.view(id).switching = match &op {
+            GitOp::Checkout {
+                target,
+                auto_stash: false,
+            } => Some(target.clone()),
+            _ => None,
+        };
         if matches!(op, GitOp::Commit { .. }) {
             let cb = &mut self.view(id).commit_box;
             if cb.sent.is_none() {

@@ -286,7 +286,8 @@ impl App {
                 };
                 self.plugin_decorate(id, kind, &oids);
             }
-            c @ (Cmd::LoadReflog(_)
+            c @ (Cmd::LoadLastMessage(_)
+            | Cmd::LoadReflog(_)
             | Cmd::LoadRangeDiff(..)
             | Cmd::LoadLfs(_)
             | Cmd::LoadRadar(_)

@@ -14,12 +14,12 @@ plan instead of editing a text file.
 
 | Action | Effect |
 |---|---|
-| **pick** | Keep the commit as is. |
-| **reword** | Keep the changes, edit the message. |
-| **edit** | Stop after this commit so you can amend it. |
-| **squash** | Merge into the previous commit, combining the messages. |
-| **fixup** | Merge into the previous commit, discarding this message. |
-| **drop** | Remove the commit. |
+| **Keep** (`pick`) | Keep the commit as is. |
+| **New message** (`reword`) | Keep the changes and write a new message in the row. |
+| **Edit** (`edit`) | Stop after this commit so you can amend it. |
+| **Squash** (`squash`) | Merge into the previous commit, combining the messages. |
+| **Fixup (drop message)** (`fixup`) | Merge into the previous commit, discarding this message. |
+| **Drop** (`drop`) | Remove the commit. |
 
 If the rebase stops (conflict, *edit*), a banner offers **Continue / Skip / Abort**.
 The branch's previous tip is recorded, so the whole rebase can be undone from

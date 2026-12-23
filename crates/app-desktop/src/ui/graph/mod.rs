@@ -65,12 +65,17 @@ pub(super) fn toolbar(
 ) {
     // Wraps on a narrow pane instead of widening it.
     ui.horizontal_wrapped(|ui| {
-        let search_w = (ui.available_width() - 440.0).clamp(90.0, 145.0);
+        let narrow = ui.available_width() < 620.0;
+        if narrow {
+            ui.spacing_mut().item_spacing.x = 3.0;
+        }
+        let search_w = (ui.available_width() - 430.0).clamp(80.0, 260.0);
         let r = ui.add(
             egui::TextEdit::singleline(&mut v.search)
-                .hint_text(t("graph.search"))
+                .hint_text(t("graph.search_short"))
                 .desired_width(search_w),
         );
+        let r = r.on_hover_text(format!("{}\n{}", t("graph.search"), t("graph.search_loaded")));
         crate::ui::style::a11y_name(ui.ctx(), r.id, t("graph.search"));
         if focus_search {
             r.request_focus();
@@ -107,7 +112,14 @@ pub(super) fn toolbar(
         } else {
             t("graph.filters").to_owned()
         };
-        let filters = crate::ui::style::icon_text_button(ui, "filter", &filters_label);
+        let short = match active_filters {
+            0 => String::new(),
+            n => n.to_string(),
+        };
+        let shown = if narrow { &short } else { &filters_label };
+        let filters =
+            crate::ui::style::icon_text_button(ui, "filter", shown).on_hover_text(t("graph.filters"));
+        crate::ui::style::a11y_name(ui.ctx(), filters.id, &filters_label);
         egui::Popup::menu(&filters).show(|ui| {
             ui.label(t("graph.author"));
             reload |= ui.text_edit_singleline(&mut v.search_author).lost_focus();
@@ -191,7 +203,7 @@ pub(super) fn toolbar(
             .unwrap_or_else(|| t("graph.all_branches").to_owned());
         let combo = egui::ComboBox::from_id_salt(("branch-filter", id))
             .selected_text(current)
-            .width(105.0)
+            .width(if narrow { 85.0 } else { 105.0 })
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(v.branch_filter.is_none(), t("graph.all_branches"))

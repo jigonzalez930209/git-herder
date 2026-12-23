@@ -30,7 +30,8 @@ pub(crate) fn commit_box(
             .id(msg_id)
             .hint_text(t("commit.message_hint"))
             .desired_rows(3)
-            .desired_width(f32::INFINITY)
+            // The frame's border is drawn outside the text: keep it inside the panel.
+            .desired_width(ui.available_width() - 10.0)
             .font(egui::TextStyle::Monospace),
     );
     if ai
@@ -72,7 +73,17 @@ pub(crate) fn commit_box(
     });
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
-        ui.checkbox(&mut cb.amend, t("commit.amend"));
+        if ui
+            .checkbox(&mut cb.amend, t("commit.amend"))
+            .on_hover_text(t("commit.amend_hint"))
+            .changed()
+        {
+            if cb.amend {
+                cmds.push(Cmd::LoadLastMessage(id));
+            } else if cb.loaded.take().is_some_and(|m| m == cb.message) {
+                cb.message.clear();
+            }
+        }
         ui.checkbox(&mut cb.signoff, t("commit.signoff"));
         ui.checkbox(&mut cb.no_verify, t("commit.no_verify"));
         // Co-authors live behind a disclosure arrow: rarely used, and the space goes to
@@ -164,7 +175,7 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
         ui.label(crate::ui::muted(ui, t("changes.clean")));
     }
     ui.horizontal_wrapped(|ui| {
-        ui.toggle_value(&mut v.tree_view, t("changes.tree"));
+        ui.checkbox(&mut v.tree_view, t("changes.tree"));
     });
     // Flatten the four sections into fixed-height rows and draw only the visible ones:
     // a working tree with thousands of changed files stays at frame budget.
@@ -176,14 +187,13 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
     let pick = |f: &dyn Fn(&FileEntry) -> bool| -> Vec<FileEntry> {
         s.entries.iter().filter(|e| f(e)).cloned().collect()
     };
-    let is_conflict = |e: &FileEntry| e.index == 'U' || e.worktree == 'U';
-    let conflicted = pick(&|e| is_conflict(e));
-    let staged = pick(&|e| e.is_staged() && !is_conflict(e));
-    let unstaged = pick(&|e| e.is_unstaged() && !is_conflict(e));
+    let conflicted = pick(&FileEntry::is_conflicted);
+    let staged = pick(&FileEntry::is_staged);
+    let unstaged = pick(&FileEntry::is_unstaged);
     let untracked = pick(&|e| e.kind == git_core::EntryKind::Untracked);
     let mut rows: Vec<Row> = Vec::new();
     for (title, list, kind) in [
-        ("changes.conflicts", &conflicted, ListKind::Unstaged),
+        ("changes.conflicts", &conflicted, ListKind::Conflict),
         ("changes.staged", &staged, ListKind::Staged),
         ("changes.unstaged", &unstaged, ListKind::Unstaged),
         ("changes.untracked", &untracked, ListKind::Untracked),
@@ -212,67 +222,78 @@ pub(crate) fn changes_tab(app: &mut App, ui: &mut Ui, id: ProjectId, cmds: &mut 
     let box_id = egui::Id::NULL.with(("commit-box-h", id));
     let box_h: f32 = ui.data(|d| d.get_temp(box_id)).unwrap_or(150.0);
     let avail_h = ui.available_height().max(1.0);
-    let min_top = ((box_h + row_h * 3.0 + 8.0) / avail_h).min(0.85);
+    // Room for the files too: up to eight rows before the list starts to scroll.
+    let list_rows = rows.len().clamp(3, 8) as f32;
+    let min_top = ((box_h + row_h * list_rows + 8.0) / avail_h).min(0.7);
     let stored = app.store.data.session.right_top_ratio;
     let mut ratio = stored.max(min_top);
     let before = ratio;
     let v = app.view(id);
     let cell = std::cell::RefCell::new((v, cmds));
-    crate::ui::vsplit(
-        ui,
-        "changes-split",
-        &mut ratio,
-        |ui| {
-            let (v, cmds) = &mut *cell.borrow_mut();
-            let list_h = (ui.available_height() - box_h).max(row_h * 2.0);
-            let mut lc = ListCtx {
-                id,
-                root: &root,
-                cmds,
-            };
-            egui::ScrollArea::vertical()
-                .id_salt(("changes", id))
-                .max_height(list_h)
-                .auto_shrink([false, true])
-                .show_rows(ui, row_h, rows.len(), |ui, range| {
-                    for row in &rows[range] {
-                        let size = egui::vec2(ui.available_width(), row_h);
-                        ui.allocate_ui_with_layout(
-                            size,
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.set_min_height(row_h);
-                                match row {
-                                    Row::Header(title, list, kind) => {
-                                        section_header(ui, &mut lc, t(title), list, *kind)
-                                    }
-                                    Row::Dir(dir) => {
-                                        let d = if dir.is_empty() {
-                                            "./".to_owned()
-                                        } else {
-                                            format!("{dir}/")
-                                        };
-                                        ui.label(crate::ui::muted(ui, d));
-                                    }
-                                    Row::File(e, kind) => file_row(ui, v, &mut lc, e, *kind),
+    let top = |ui: &mut Ui| {
+        let (v, cmds) = &mut *cell.borrow_mut();
+        let list_h = (ui.available_height() - box_h).max(row_h * 2.0);
+        let mut lc = ListCtx {
+            id,
+            root: &root,
+            cmds,
+        };
+        egui::ScrollArea::vertical()
+            .id_salt(("changes", id))
+            .max_height(list_h)
+            .auto_shrink([false, true])
+            .show_rows(ui, row_h, rows.len(), |ui, range| {
+                for row in &rows[range] {
+                    let size = egui::vec2(ui.available_width(), row_h);
+                    ui.allocate_ui_with_layout(
+                        size,
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.set_min_height(row_h);
+                            match row {
+                                Row::Header(title, list, kind) => {
+                                    section_header(ui, &mut lc, t(title), list, *kind)
                                 }
-                            },
-                        );
-                    }
-                });
-            let top = ui.cursor().top();
-            crate::ui::read_only::git_scope(ui, |ui| commit_box(ui, v, id, conventional, signoff, ai, cmds));
-            let h = ui.cursor().top() - top;
-            ui.data_mut(|d| d.insert_temp(box_id, h));
-        },
-        |ui| {
-            let (v, cmds) = &mut *cell.borrow_mut();
-            egui::ScrollArea::both()
-                .id_salt(("wt-diff", id))
+                                Row::Dir(dir) => {
+                                    let d = if dir.is_empty() {
+                                        "./".to_owned()
+                                    } else {
+                                        format!("{dir}/")
+                                    };
+                                    ui.label(crate::ui::muted(ui, d));
+                                }
+                                Row::File(e, kind) => file_row(ui, v, &mut lc, e, kind.diffed()),
+                            }
+                        },
+                    );
+                }
+            });
+        let top = ui.cursor().top();
+        crate::ui::read_only::git_scope(ui, |ui| commit_box(ui, v, id, conventional, signoff, ai, cmds));
+        let h = ui.cursor().top() - top;
+        ui.data_mut(|d| d.insert_temp(box_id, h));
+    };
+    // Without a diff to show, the list and the commit box take the whole panel.
+    let has_diff = cell.borrow().0.diff.is_some() || cell.borrow().0.diff_loading;
+    if !has_diff {
+        if avail_h < box_h + row_h * 2.0 {
+            // Too short for both: scroll, so the commit button stays within reach.
+            egui::ScrollArea::vertical()
+                .id_salt(("changes-short", id))
                 .auto_shrink(false)
-                .show(ui, |ui| diff_panel(ui, v, id, cmds));
-        },
-    );
+                .show(ui, top);
+        } else {
+            top(ui);
+        }
+        return;
+    }
+    crate::ui::vsplit(ui, "changes-split", &mut ratio, top, |ui| {
+        let (v, cmds) = &mut *cell.borrow_mut();
+        egui::ScrollArea::both()
+            .id_salt(("wt-diff", id))
+            .auto_shrink(false)
+            .show(ui, |ui| diff_panel(ui, v, id, cmds));
+    });
     if (ratio - before).abs() > 0.001 {
         app.store.data.session.right_top_ratio = ratio.max(min_top);
         app.store.mark_dirty();

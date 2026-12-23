@@ -99,7 +99,7 @@ fn project_row(
     };
     if let Some(s) = st {
         if let Some(op) = s.operation {
-            badge(format!("{op:?}").to_uppercase(), Color32::from_rgb(200, 60, 60));
+            badge(crate::ops::progress_text(op), Color32::from_rgb(200, 60, 60));
         }
         if s.behind > 0 {
             badge(format!("⬇{}", s.behind), Color32::from_rgb(90, 120, 200));
@@ -295,13 +295,15 @@ fn project_row(
             ui.close();
         }
         ui.separator();
-        if ui
-            .button(RichText::new(t("sidebar.remove")).color(ui.visuals().error_fg_color))
-            .clicked()
-        {
-            cmds.push(Cmd::RemoveProject(p.id));
-            ui.close();
-        }
+        // Asked twice: the repository's settings (colour, group, trust) go with it.
+        let remove = RichText::new(t("sidebar.remove")).color(ui.visuals().error_fg_color);
+        ui.menu_button(remove, |ui| {
+            ui.label(crate::ui::muted(ui, t("sidebar.remove_hint")));
+            if ui.button(t("sidebar.remove_confirm")).clicked() {
+                cmds.push(Cmd::RemoveProject(p.id));
+                ui.close();
+            }
+        });
     });
 
     // Worktrees of the active project, indented.

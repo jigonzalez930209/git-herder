@@ -24,32 +24,47 @@ pub enum Hunk {
 pub const OURS: u8 = 0;
 pub const THEIRS: u8 = 1;
 pub const BOTH: u8 = 2;
+/// Nothing chosen yet: the resolution cannot be saved.
+pub const UNSET: u8 = u8::MAX;
 
-/// Matching line pairs `(a_index, b_index)` of the longest common subsequence.
+/// Matching line pairs `(a_index, b_index)` of the longest common subsequence. The equal
+/// lines at both ends are matched first: usually little is left for the quadratic part.
 fn lcs(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
-    let (n, m) = (a.len(), b.len());
-    let mut dp = vec![vec![0u32; m + 1]; n + 1];
+    let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (ra, rb) = (&a[head..], &b[head..]);
+    let tail = ra
+        .iter()
+        .rev()
+        .zip(rb.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (ra, rb) = (&ra[..ra.len() - tail], &rb[..rb.len() - tail]);
+    let (n, m) = (ra.len(), rb.len());
+    let w = m + 1;
+    let mut dp = vec![0u32; (n + 1) * w];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            dp[i][j] = if a[i] == b[j] {
-                dp[i + 1][j + 1] + 1
+            dp[i * w + j] = if ra[i] == rb[j] {
+                dp[(i + 1) * w + j + 1] + 1
             } else {
-                dp[i + 1][j].max(dp[i][j + 1])
+                dp[(i + 1) * w + j].max(dp[i * w + j + 1])
             };
         }
     }
-    let (mut i, mut j, mut out) = (0, 0, Vec::new());
+    let mut out: Vec<(usize, usize)> = (0..head).map(|k| (k, k)).collect();
+    let (mut i, mut j) = (0, 0);
     while i < n && j < m {
-        if a[i] == b[j] {
-            out.push((i, j));
+        if ra[i] == rb[j] {
+            out.push((head + i, head + j));
             i += 1;
             j += 1;
-        } else if dp[i + 1][j] >= dp[i][j + 1] {
+        } else if dp[(i + 1) * w + j] >= dp[i * w + j + 1] {
             i += 1;
         } else {
             j += 1;
         }
     }
+    out.extend((0..tail).map(|k| (a.len() - tail + k, b.len() - tail + k)));
     out
 }
 
@@ -141,15 +156,13 @@ pub fn resolve(hunks: &[Hunk], choices: &[u8], trailing_newline: bool) -> String
     s
 }
 
-fn code_lines(ui: &mut Ui, lines: &[String], color: Color32) {
-    for l in lines {
-        let l = l.trim_end_matches('\r');
-        ui.label(
-            RichText::new(if l.is_empty() { " " } else { l })
-                .monospace()
-                .color(color),
-        );
-    }
+/// One fixed-height row of the conflict view.
+enum Row<'a> {
+    Code(&'a str, Color32),
+    /// Choices of conflict `k`.
+    Choice(usize),
+    Side(&'static str, Color32),
+    Gap,
 }
 
 /// The conflict panel shown inside the inspector when a conflicted file is selected.
@@ -157,6 +170,17 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let mut cmds = Vec::new();
     let ai = app.store.data.settings.ai.enabled;
     let v = app.view(id);
+    // In a rebase Git calls "ours" the branch being rebased onto, and "theirs" the user's
+    // own commits: say what each side is.
+    let rebasing = matches!(
+        v.status.as_ref().and_then(|s| s.operation),
+        Some(git_core::InProgressOp::Rebase | git_core::InProgressOp::RebaseInteractive)
+    );
+    let sides_hint = t(if rebasing {
+        "conflict.sides_rebase"
+    } else {
+        "conflict.sides"
+    });
     let Some((path, sides)) = v.conflict.clone() else {
         return cmds;
     };
@@ -171,6 +195,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     let (Some(ours), Some(theirs)) = (sides[1].clone(), sides[2].clone()) else {
         // Deleted on one side: only whole-file choices make sense.
         ui.label(tf("conflict.deleted_side", &[&path]));
+        ui.label(crate::ui::muted(ui, sides_hint));
         ui.horizontal(|ui| {
             if crate::ui::read_only::git_button(ui, t("conflict.take_ours")).clicked() {
                 cmds.push(Cmd::Git(
@@ -203,10 +228,13 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
     if let Some((_, help)) = &v.assists {
         crate::ui::inspector::conflict_assist(ui, help, &mut cmds);
     }
-    let hs = hunks(&base, &ours, &theirs);
+    let hs = v
+        .conflict_hunks
+        .get_or_insert_with(|| std::sync::Arc::new(hunks(&base, &ours, &theirs)))
+        .clone();
     let n = hs.iter().filter(|h| matches!(h, Hunk::Conflict { .. })).count();
     if v.conflict_choice.len() != n {
-        v.conflict_choice = vec![OURS; n];
+        v.conflict_choice = vec![UNSET; n];
     }
     ui.horizontal_wrapped(|ui| {
         ui.strong(&path);
@@ -232,9 +260,17 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
                 },
             ));
         }
-        if crate::ui::read_only::git_scope(ui, |ui| {
-            crisol::primary_button(ui, t("conflict.save_resolved"), false).clicked()
-        }) {
+        let left = v.conflict_choice.iter().filter(|c| **c == UNSET).count();
+        let save = |ui: &mut Ui| {
+            ui.add_enabled_ui(left == 0, |ui| {
+                crisol::primary_button(ui, t("conflict.save_resolved"), false).clicked()
+            })
+            .inner
+        };
+        if left > 0 {
+            ui.label(crate::i18n::tn("conflict.left", left, &[&left]));
+        }
+        if crate::ui::read_only::git_scope(ui, save) {
             let content = resolve(&hs, &v.conflict_choice, ours.ends_with('\n'));
             cmds.push(Cmd::Git(
                 id,
@@ -245,37 +281,56 @@ pub fn show(app: &mut App, ui: &mut Ui, id: ProjectId) -> Vec<Cmd> {
             ));
         }
     });
+    ui.label(crate::ui::muted(ui, sides_hint));
     ui.separator();
     let ours_c = Color32::from_rgb(80, 160, 230);
     let theirs_c = Color32::from_rgb(220, 140, 60);
-    egui::ScrollArea::vertical()
+    let weak = ui.visuals().weak_text_color();
+    let mut rows: Vec<Row> = Vec::new();
+    let mut k = 0;
+    for h in hs.iter() {
+        match h {
+            Hunk::Clean(lines) => rows.extend(lines.iter().map(|l| Row::Code(l, weak))),
+            Hunk::Conflict {
+                ours: o, theirs: th, ..
+            } => {
+                rows.push(Row::Gap);
+                rows.push(Row::Choice(k));
+                rows.push(Row::Side("conflict.ours", ours_c));
+                rows.extend(o.iter().map(|l| Row::Code(l, ours_c)));
+                rows.push(Row::Side("conflict.theirs", theirs_c));
+                rows.extend(th.iter().map(|l| Row::Code(l, theirs_c)));
+                rows.push(Row::Gap);
+                k += 1;
+            }
+        }
+    }
+    let row_h = crate::ui::inspector::code_row_h(ui).max(20.0);
+    egui::ScrollArea::both()
         .id_salt(("conflict", id))
         .auto_shrink(false)
         .show(ui, |ui| {
-            let mut k = 0;
-            for h in &hs {
-                match h {
-                    Hunk::Clean(lines) => code_lines(ui, lines, ui.visuals().weak_text_color()),
-                    Hunk::Conflict {
-                        ours: o, theirs: th, ..
-                    } => {
-                        let choice = &mut v.conflict_choice[k];
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tf("conflict.hunk", &[&(k + 1)])).strong());
-                                ui.radio_value(choice, OURS, t("conflict.ours"));
-                                ui.radio_value(choice, THEIRS, t("conflict.theirs"));
-                                ui.radio_value(choice, BOTH, t("conflict.both"));
-                            });
-                            ui.label(RichText::new(t("conflict.ours")).small().color(ours_c));
-                            code_lines(ui, o, ours_c);
-                            ui.label(RichText::new(t("conflict.theirs")).small().color(theirs_c));
-                            code_lines(ui, th, theirs_c);
-                        });
-                        k += 1;
+            crate::ui::inspector::visible_rows(ui, rows.len(), row_h, |ui, i| match &rows[i] {
+                Row::Code(l, color) => {
+                    if *color != weak {
+                        ui.painter()
+                            .rect_filled(ui.max_rect(), 0.0, color.gamma_multiply(0.10));
                     }
+                    let text = RichText::new(l.trim_end_matches('\r')).monospace().color(*color);
+                    ui.add(egui::Label::new(text).extend());
                 }
-            }
+                Row::Choice(k) => {
+                    let choice = &mut v.conflict_choice[*k];
+                    ui.label(RichText::new(tf("conflict.hunk", &[&(k + 1)])).strong());
+                    ui.radio_value(choice, OURS, t("conflict.ours"));
+                    ui.radio_value(choice, THEIRS, t("conflict.theirs"));
+                    ui.radio_value(choice, BOTH, t("conflict.both"));
+                }
+                Row::Side(key, color) => {
+                    ui.label(RichText::new(t(key)).small().strong().color(*color));
+                }
+                Row::Gap => {}
+            });
         });
     cmds
 }
@@ -301,6 +356,16 @@ mod tests {
         assert_eq!(resolve(&crlf, &[THEIRS], true), "a\r\nY\r\nc\r\n", "CRLF kept");
         assert_eq!(resolve(&h, &[THEIRS], true), "a\nY\nc\n");
         assert_eq!(resolve(&h, &[BOTH], false), "a\nX\nY\nc");
+    }
+
+    #[test]
+    fn equal_ends_do_not_change_the_result() {
+        let big = |mid: &str| format!("{}{mid}\n{}", "same\n".repeat(5_000), "end\n".repeat(5_000));
+        let h = hunks(&big("base"), &big("ours"), &big("theirs"));
+        assert_eq!(h.len(), 3);
+        assert_eq!(resolve(&h, &[OURS], true), big("ours"));
+        assert_eq!(lcs(&["a", "a"], &["a"]), [(0, 0)]);
+        assert_eq!(lcs(&["x", "k", "y"], &["z", "k", "w"]), [(1, 1)]);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Branches, stashes, tags, remotes, worktrees / submodules and file history tabs.
+//! Branches, stashes, tags, remotes and worktrees / submodules tabs.
 use super::*;
 
 // ------------------------------------------------------------------ resource tabs
@@ -33,7 +33,15 @@ pub(crate) fn branches_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &
                         if b.is_head {
                             name = name.strong();
                         }
-                        let r = ui.selectable_label(b.is_head, name);
+                        // Counters and age stay visible next to a long name.
+                        let max = (ui.available_width() - 130.0).max(80.0);
+                        let r = ui
+                            .scope(|ui| {
+                                ui.set_max_width(max);
+                                ui.add(egui::Button::selectable(b.is_head, name).truncate())
+                            })
+                            .inner
+                            .on_hover_text(&b.name);
                         if r.double_clicked() && !b.is_head {
                             let op = if remote {
                                 GitOp::CheckoutRemote {
@@ -217,10 +225,15 @@ pub(crate) fn stashes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
                 ui.label(crate::ui::muted(ui, t("stashes.empty")));
             }
             for s in &info.stashes {
+                // The message on its own line: long ones must not push the buttons out.
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("stash@{{{}}}", s.index)).monospace());
-                    ui.add(egui::Label::new(&s.message).truncate());
                     ui.label(crate::ui::muted(ui, crate::ui::relative_time(s.time, now)));
+                    ui.add(egui::Label::new(&s.message).truncate())
+                        .on_hover_text(&s.message);
+                });
+                crate::ui::style::button_row(ui, |ui| {
+                    ui.add_space(12.0);
                     if crate::ui::read_only::git_small_button(ui, t("stashes.apply")).clicked() {
                         cmds.push(Cmd::Git(
                             id,
@@ -260,7 +273,7 @@ pub(crate) fn tags_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut 
         .auto_shrink(false)
         .show(ui, |ui| {
             for tg in &info.tags {
-                ui.horizontal(|ui| {
+                crate::ui::style::button_row(ui, |ui| {
                     if ui.link(RichText::new(&tg.name).monospace()).clicked() {
                         cmds.push(Cmd::SelectCommit(id, tg.oid.clone()));
                         v.scroll_to_row = v.layout.row_of(&tg.oid);
@@ -296,7 +309,7 @@ pub(crate) fn remotes_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut V
             }
             for r in &info.remotes {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    crate::ui::style::button_row(ui, |ui| {
                         ui.label(RichText::new(&r.name).strong());
                         if crate::ui::read_only::git_small_button(ui, t("cmd.fetch")).clicked() {
                             cmds.push(Cmd::Git(
@@ -338,13 +351,13 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
                 }
             });
             for w in &info.worktrees {
-                ui.horizontal(|ui| {
-                    let label = format!(
-                        "{} — {}",
-                        w.branch.as_deref().unwrap_or("(detached)"),
-                        w.path.display()
-                    );
-                    ui.label(RichText::new(label).monospace());
+                let label = format!(
+                    "{} — {}",
+                    w.branch.as_deref().unwrap_or("(detached)"),
+                    w.path.display()
+                );
+                ui.add(egui::Label::new(RichText::new(label).monospace()).truncate());
+                crate::ui::style::button_row(ui, |ui| {
                     if w.is_main {
                         ui.label(crate::ui::muted(ui, t("worktrees.main")));
                     } else {
@@ -392,80 +405,5 @@ pub(crate) fn worktrees_tab(ui: &mut Ui, v: &RepoView, id: ProjectId, cmds: &mut
                 }
             }
             lfs_section(ui, v, id, cmds);
-        });
-}
-
-pub(crate) fn file_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
-    let now = crate::app::now_secs();
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut v.file_query)
-                .hint_text(t("file.path_hint"))
-                .desired_width(240.0),
-        );
-        let q = v.file_query.trim().to_owned();
-        if ui.button(t("changes.history")).clicked() && !q.is_empty() {
-            cmds.push(Cmd::LoadHistory(id, q.clone()));
-        }
-        if ui.button(t("changes.blame")).clicked() && !q.is_empty() {
-            cmds.push(Cmd::LoadBlame(id, q.clone()));
-        }
-        if git_semantic::Lang::from_path(&q).is_some()
-            && ui
-                .button(t("sem.symbols"))
-                .on_hover_text(t("sem.symbols_hint"))
-                .clicked()
-        {
-            cmds.push(Cmd::LoadSymbols(id, q));
-        }
-    });
-    egui::ScrollArea::both()
-        .id_salt(("file", id))
-        .auto_shrink(false)
-        .show(ui, |ui| {
-            symbols_panel(ui, v, id, cmds);
-            if let Some((f, h)) = &v.history {
-                ui.label(RichText::new(tf("file.history_of", &[f])).strong());
-                for c in h {
-                    ui.horizontal(|ui| {
-                        if ui.link(RichText::new(c.short()).monospace()).clicked() {
-                            cmds.push(Cmd::SelectCommit(id, c.oid.clone()));
-                        }
-                        ui.label(&c.summary);
-                        ui.label(crate::ui::muted(
-                            ui,
-                            format!(
-                                "{} · {}",
-                                c.author_name,
-                                crate::ui::relative_time(c.author_time, now)
-                            ),
-                        ));
-                    });
-                }
-                ui.separator();
-            }
-            if let Some((f, lines)) = &v.blame {
-                ui.label(RichText::new(tf("file.blame_of", &[f])).strong());
-                let mut prev = "";
-                for l in lines {
-                    ui.horizontal(|ui| {
-                        let meta = if l.oid != prev {
-                            format!("{} {:<12.12}", &l.oid[..l.oid.len().min(7)], l.author)
-                        } else {
-                            " ".repeat(20)
-                        };
-                        let r = ui.add(
-                            egui::Label::new(RichText::new(meta).monospace().small().weak())
-                                .sense(Sense::click()),
-                        );
-                        if r.clicked() {
-                            cmds.push(Cmd::SelectCommit(id, l.oid.clone()));
-                        }
-                        r.on_hover_text(format!("{}\n{}", l.summary, crate::ui::date(l.author_time)));
-                        ui.label(RichText::new(format!("{:>5} {}", l.line_no, l.content)).monospace());
-                    });
-                    prev = &l.oid;
-                }
-            }
         });
 }
