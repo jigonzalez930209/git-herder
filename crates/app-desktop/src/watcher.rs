@@ -35,6 +35,8 @@ pub struct RepoWatcher {
     watcher: Option<RecommendedWatcher>,
     rx: Receiver<PathBuf>,
     roots: Vec<(ProjectId, PathBuf)>,
+    /// Git folders outside a root ([`outside_git_dirs`]); `true`: only its refs matter.
+    git_dirs: Vec<(ProjectId, PathBuf, bool)>,
     pending: HashMap<ProjectId, (Change, Instant)>,
     polling: Vec<ProjectId>,
     pub debounce: Duration,
@@ -44,21 +46,46 @@ pub struct RepoWatcher {
 pub fn classify(root: &Path, path: &Path) -> Option<Change> {
     let rel = path.strip_prefix(root).ok()?;
     let s = format!("/{}", rel.to_string_lossy().replace('\\', "/"));
-    if s.starts_with("/.git/") || s == "/.git" {
-        let interesting = s == "/.git/HEAD"
-            || s.starts_with("/.git/refs/")
-            || s == "/.git/index"
-            || s == "/.git/packed-refs"
-            || s == "/.git/MERGE_HEAD"
-            || s.starts_with("/.git/rebase-")
-            || s == "/.git/FETCH_HEAD"
-            || s == "/.git/CHERRY_PICK_HEAD";
-        return interesting.then_some(Change::Git);
+    if s == "/.git" {
+        return None;
+    }
+    if let Some(inside) = s.strip_prefix("/.git/") {
+        return git_dir_change(inside).then_some(Change::Git);
     }
     if IGNORED.iter().any(|i| s.contains(i)) || s.ends_with(".lock") {
         return None;
     }
     Some(Change::WorkTree)
+}
+
+/// Does a file of the Git folder tell about external Git activity?
+fn git_dir_change(rel: &str) -> bool {
+    rel.starts_with("refs/")
+        || rel.starts_with("rebase-")
+        || matches!(
+            rel,
+            "HEAD" | "index" | "packed-refs" | "MERGE_HEAD" | "FETCH_HEAD" | "CHERRY_PICK_HEAD"
+        )
+}
+
+/// The Git folders of a linked worktree or submodule, which live outside its root:
+/// its own (HEAD, index) and, for a worktree, the shared one (branches).
+fn outside_git_dirs(root: &Path) -> Vec<(PathBuf, bool)> {
+    let Ok(text) = std::fs::read_to_string(root.join(".git")) else {
+        return Vec::new();
+    };
+    let Some(dir) = text.strip_prefix("gitdir:") else {
+        return Vec::new();
+    };
+    let Ok(own) = std::fs::canonicalize(root.join(dir.trim())) else {
+        return Vec::new();
+    };
+    let shared = std::fs::read_to_string(own.join("commondir"))
+        .ok()
+        .and_then(|c| std::fs::canonicalize(own.join(c.trim())).ok());
+    let mut dirs = vec![(own, false)];
+    dirs.extend(shared.map(|d| (d, true)));
+    dirs
 }
 
 impl RepoWatcher {
@@ -80,6 +107,7 @@ impl RepoWatcher {
             watcher,
             rx,
             roots: Vec::new(),
+            git_dirs: Vec::new(),
             pending: HashMap::new(),
             polling: Vec::new(),
             debounce,
@@ -97,6 +125,13 @@ impl RepoWatcher {
             .watcher
             .as_mut()
             .is_some_and(|w| w.watch(&root, RecursiveMode::Recursive).is_ok());
+        for (dir, shared) in outside_git_dirs(&root) {
+            if let Some(w) = self.watcher.as_mut() {
+                let _ = w.watch(&dir, RecursiveMode::NonRecursive);
+                let _ = w.watch(&dir.join("refs"), RecursiveMode::Recursive);
+            }
+            self.git_dirs.push((id, dir, shared));
+        }
         if !ok {
             tracing::warn!(root = %root.display(), "file watcher unavailable; polling instead");
             self.polling.push(id);
@@ -111,6 +146,9 @@ impl RepoWatcher {
                 let _ = w.unwatch(&root);
             }
         }
+        // Their watches stay: another repository may need the same folder, and events
+        // nobody claims are ignored.
+        self.git_dirs.retain(|(i, ..)| *i != id);
         self.polling.retain(|p| *p != id);
         self.pending.remove(&id);
     }
@@ -123,6 +161,18 @@ impl RepoWatcher {
     pub fn poll(&mut self) -> Vec<(ProjectId, Change)> {
         let now = Instant::now();
         for path in self.rx.try_iter().take(100_000) {
+            for (id, dir, shared) in &self.git_dirs {
+                let Ok(rel) = path.strip_prefix(dir) else { continue };
+                let rel = rel.to_string_lossy().replace('\\', "/");
+                let mine = if *shared {
+                    rel.starts_with("refs/") || rel == "packed-refs"
+                } else {
+                    git_dir_change(&rel)
+                };
+                if mine && !rel.ends_with(".lock") {
+                    self.pending.insert(*id, (Change::Git, now));
+                }
+            }
             let Some((id, root)) = self
                 .roots
                 .iter()

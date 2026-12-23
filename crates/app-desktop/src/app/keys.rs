@@ -70,9 +70,24 @@ pub const DEFAULT_SHORTCUTS: &[(&str, &str)] = &[
 ];
 
 pub fn default_keymap() -> Keymap<Cmd> {
+    keymap_for(&[])
+}
+
+/// Default shortcuts with the user's changes: a changed command answers only to its new
+/// chord, and the user's chord wins when another command uses it by default.
+pub fn keymap_for(overrides: &[(String, String)]) -> Keymap<Cmd> {
     let mut k = Keymap::new();
-    for (id, chord) in DEFAULT_SHORTCUTS {
+    let mut changed = Vec::new();
+    for (id, chord) in overrides {
         if let (Some((m, key)), Some(c)) = (ui::dialogs::parse_chord(chord), command_by_id(id)) {
+            k.insert(m, key, c);
+            changed.push(id.as_str());
+        }
+    }
+    for (id, chord) in DEFAULT_SHORTCUTS {
+        if !changed.contains(id)
+            && let (Some((m, key)), Some(c)) = (ui::dialogs::parse_chord(chord), command_by_id(id))
+        {
             k.insert(m, key, c);
         }
     }
@@ -132,6 +147,16 @@ pub fn allowed(cmd: &Cmd, k: &KeyContext) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_changed_shortcut_replaces_the_default() {
+        let k = keymap_for(&[("console".into(), "Ctrl+B".into())]);
+        assert!(!k.contains(Modifiers::COMMAND, Key::J), "old chord still bound");
+        assert!(k.contains(Modifiers::COMMAND, Key::B));
+        // An unreadable chord keeps the default.
+        let k = keymap_for(&[("console".into(), "Ctrl+".into())]);
+        assert!(k.contains(Modifiers::COMMAND, Key::J));
+    }
 
     #[test]
     fn when_clauses() {

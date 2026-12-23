@@ -26,13 +26,25 @@ impl Journal {
             ));
         }
         let msg = match e.kind {
-            OpKind::Commit | OpKind::Amend => {
-                let target =
-                    e.before.head_oid.clone().ok_or_else(|| {
-                        JournalError::NotUndoable("no previous commit (first commit)".into())
-                    })?;
-                repo.reset(&target, ResetMode::Soft, cancel)?;
-                format!("HEAD moved back to {}; the changes are staged", short(&target))
+            OpKind::Commit | OpKind::Amend => match &e.before.head_oid {
+                Some(target) => {
+                    repo.reset(target, ResetMode::Soft, cancel)?;
+                    format!("HEAD moved back to {}; the changes are staged", short(target))
+                }
+                None => {
+                    repo.unborn_head(cancel)?;
+                    "first commit removed; its files are staged".into()
+                }
+            },
+            // A squash merge stages the changes and leaves HEAD alone.
+            OpKind::Merge if e.after_tree.is_some() => {
+                if repo.write_tree(cancel).ok() != e.after_tree {
+                    return Err(JournalError::NotUndoable(
+                        "the staged files changed after the squash merge".into(),
+                    ));
+                }
+                repo.reset_merge(cancel)?;
+                "the squashed changes were removed".into()
             }
             OpKind::Merge | OpKind::Rebase | OpKind::CherryPick | OpKind::Revert => {
                 let target = e
@@ -143,6 +155,9 @@ impl Journal {
                         }
                         None => {
                             let _ = std::fs::remove_file(&full);
+                            if let Some(target) = &f.link {
+                                make_symlink(target, &full)?;
+                            }
                         }
                     }
                 }

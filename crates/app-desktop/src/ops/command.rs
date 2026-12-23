@@ -75,8 +75,8 @@ pub fn equivalent_command(op: &GitOp) -> Option<String> {
             },
             q(rev)
         ),
-        GitOp::Rebase { onto } => format!("git rebase {}", q(onto)),
-        GitOp::RebaseInteractive { base, .. } => format!("git rebase -i {}", q(base)),
+        GitOp::Rebase { onto } => format!("git rebase --autostash {}", q(onto)),
+        GitOp::RebaseInteractive { base, .. } => format!("git rebase -i --autostash {}", q(base)),
         GitOp::CherryPick(r) => format!("git cherry-pick {}", q(r)),
         GitOp::Revert(r) => format!("git revert {}", q(r)),
         GitOp::Reset { rev, mode } => format!(

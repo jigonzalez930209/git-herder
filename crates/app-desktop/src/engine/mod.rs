@@ -169,7 +169,6 @@ pub struct Engine {
     pub journal: Arc<Mutex<Journal>>,
     pub cache: Option<Arc<Mutex<AnalyticsCache>>>,
     pub analytics_max_commits: usize,
-    pub timeout: Duration,
     /// Repositories the user trusts: their own config (filters, hooks, textconv, …) may
     /// run programs. Every other repository runs Git with that config neutralised.
     pub trusted: std::collections::HashSet<PathBuf>,
@@ -212,12 +211,17 @@ impl Engine {
             journal: Arc::new(Mutex::new(journal)),
             cache: cache.map(|c| Arc::new(Mutex::new(c))),
             analytics_max_commits: 50_000,
-            timeout: Duration::from_secs(120),
             trusted: Default::default(),
             symbols: Default::default(),
             no_hooks_dir: std::env::temp_dir().join("git-herder-no-hooks"),
             gix: Default::default(),
             builtin_reader: true,
+        }
+    }
+
+    pub fn set_time_limit(&mut self, secs: u64) {
+        if let Some(g) = &mut self.git {
+            g.set_time_limit(Duration::from_secs(secs.max(5)));
         }
     }
 

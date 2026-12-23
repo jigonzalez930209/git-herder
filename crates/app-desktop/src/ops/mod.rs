@@ -393,5 +393,20 @@ fn short(r: &str) -> &str {
     }
 }
 
+/// The `.gitignore` line that matches exactly `path` (wildcards escaped).
+pub fn ignore_pattern(path: &str) -> String {
+    let mut s = String::from("/");
+    for ch in path.chars() {
+        if matches!(ch, '\\' | '*' | '?' | '[' | ']') {
+            s.push('\\');
+        }
+        s.push(ch);
+    }
+    if s.ends_with(' ') {
+        s.insert(s.len() - 1, '\\');
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests;

@@ -88,7 +88,10 @@ pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
             });
             ui.separator();
             // Learning mode: what Git Herder will run.
-            if let Some(command) = crate::ops::equivalent_command(op) {
+            if let Some(mut command) = crate::ops::equivalent_command(op) {
+                if r.mainline {
+                    command.push_str(" -m 1");
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(crate::ui::muted(ui, t("sim.command")));
                     ui.label(RichText::new(command).monospace());

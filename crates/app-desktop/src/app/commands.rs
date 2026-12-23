@@ -149,8 +149,8 @@ impl App {
             Cmd::MoveToGroup(id, g) => {
                 let _ = self.store.move_to_group(id, g);
             }
-            Cmd::Reorder(id, to) => {
-                let _ = self.store.reorder(id, to);
+            Cmd::Reorder(id, target) => {
+                let _ = self.store.move_before(id, target);
             }
             Cmd::RenameGroup(g) => {
                 let name = self
@@ -219,7 +219,11 @@ impl App {
                 self.scan_bypass = Some(id);
                 self.run_op(id, op);
             }
-            Cmd::DismissFindings => self.findings = None,
+            Cmd::DismissFindings => {
+                if let Some((id, ..)) = self.findings.take() {
+                    self.view(id).commit_box.sent = None;
+                }
+            }
             Cmd::RepoSettings(id) => self.repo_settings = id,
             Cmd::Ai(id, task) => self.ai_request(id, task),
             Cmd::Simulate(id, op) => self.preview(id, op),

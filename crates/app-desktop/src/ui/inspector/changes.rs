@@ -14,8 +14,8 @@ pub(crate) fn commit_box(
     let template = v.info.as_ref().and_then(|i| i.template.clone());
     let cb = &mut v.commit_box;
     if !cb.prefilled_template && cb.message.is_empty() {
-        if let Some(tpl) = template {
-            cb.message = tpl;
+        if let Some(tpl) = &template {
+            cb.message.clone_from(tpl);
         }
         cb.prefilled_template = true;
         cb.signoff = signoff_default;
@@ -104,7 +104,7 @@ pub(crate) fn commit_box(
     let pending = v.status.as_ref().map_or(0, |s| s.unstaged() + s.untracked());
     let conflicted = v.status.as_ref().map_or(0, |s| s.conflicted());
     let all = staged == 0 && !cb.amend && pending > 0 && conflicted == 0;
-    let can = (staged > 0 || cb.amend || all) && !cb.message.trim().is_empty();
+    let can = (staged > 0 || cb.amend || all) && !cb.message.trim().is_empty() && cb.sent.is_none();
     ui.horizontal_wrapped(|ui| {
         ui.add_enabled_ui(can, |ui| {
             let label = match (cb.amend, all, staged) {
@@ -128,7 +128,10 @@ pub(crate) fn commit_box(
                 cmds.push(Cmd::Git(
                     id,
                     GitOp::Commit {
-                        message: with_coauthors(&cb.message, &cb.coauthor),
+                        message: with_coauthors(
+                            &without_template(&cb.message, template.as_deref()),
+                            &cb.coauthor,
+                        ),
                         amend: cb.amend,
                         signoff: cb.signoff,
                         no_verify: cb.no_verify,
@@ -139,6 +142,8 @@ pub(crate) fn commit_box(
         });
         if conflicted > 0 {
             ui.label(crate::ui::muted(ui, t("commit.resolve_first")));
+        } else if cb.sent.is_some() {
+            ui.spinner();
         } else if !can && cb.message.trim().is_empty() && (staged > 0 || pending > 0) {
             ui.label(crate::ui::muted(ui, t("commit.need_message")));
         }

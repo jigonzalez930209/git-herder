@@ -488,10 +488,8 @@ fn show_inner(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                 if group != src_group {
                     cmds.push(Cmd::MoveToGroup(src, group));
                 }
-                if target != u64::MAX
-                    && let Some(pos) = app.store.data.projects.iter().position(|p| p.id == target)
-                {
-                    cmds.push(Cmd::Reorder(src, pos));
+                if target != u64::MAX && target != src {
+                    cmds.push(Cmd::Reorder(src, target));
                 }
             }
         }

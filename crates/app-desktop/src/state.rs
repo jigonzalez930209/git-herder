@@ -181,6 +181,9 @@ pub struct CommitBox {
     pub warnings: Vec<CommitWarning>,
     pub warnings_for: Option<u64>,
     pub prefilled_template: bool,
+    /// The message of the commit being made: the button waits for it, and only that
+    /// text is cleared when it succeeds (the user may already be writing the next one).
+    pub sent: Option<String>,
 }
 
 #[derive(Default)]

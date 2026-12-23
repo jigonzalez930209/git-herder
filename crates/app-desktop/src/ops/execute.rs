@@ -46,7 +46,18 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
         GitOp::Stage(p) => repo.stage(&strs(p), c).map(|_| String::new())?,
         GitOp::StageAll => repo.stage_all(c).map(|_| String::new())?,
         GitOp::Rename { from, to } => repo.rename_path(from, to, c).map(|_| String::new())?,
-        GitOp::Unstage(p) => repo.unstage(&strs(p), c).map(|_| String::new())?,
+        GitOp::Unstage(p) => {
+            // Both halves of a rename, or the old name stays staged as deleted.
+            let st = repo.status(c)?;
+            let old = st
+                .entries
+                .iter()
+                .filter(|e| e.is_staged() && p.contains(&e.path))
+                .filter_map(|e| e.orig_path.as_deref().filter(|_| e.index == 'R'));
+            let mut all = strs(p);
+            all.extend(old);
+            repo.unstage(&all, c).map(|_| String::new())?
+        }
         GitOp::UnstageAll => repo.unstage_all(c).map(|_| String::new())?,
         GitOp::StageLines {
             file,
@@ -138,6 +149,10 @@ pub(crate) fn execute(repo: &Repo, op: &GitOp, c: &CancelToken) -> Result<String
             }
         }
         GitOp::CheckoutRemote { remote_branch, local } => {
+            if repo.read_ref(&format!("refs/heads/{local}"), c)?.is_some() {
+                repo.checkout(local, c)?;
+                return Ok(format!("switched to your local branch {local}"));
+            }
             repo.checkout_tracking(remote_branch, local, c)?;
             String::new()
         }

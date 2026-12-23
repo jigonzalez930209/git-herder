@@ -153,6 +153,8 @@ pub struct SimReport {
     pub error: Option<String>,
     /// Rewritten or dropped commits already on the upstream (teammates affected).
     pub pushed_affected: usize,
+    /// The commit is a merge: the command needs `-m 1`.
+    pub mainline: bool,
 }
 
 impl SimReport {
@@ -251,14 +253,58 @@ pub fn simulate(
             .count(),
         None => 0,
     };
-    let error = (!o.ok && conflicts.is_empty()).then(|| o.message.lines().next().unwrap_or("").to_owned());
+    let error = (!o.ok && conflicts.is_empty())
+        .then(|| o.message.lines().next().unwrap_or("").to_owned())
+        .or_else(|| blocked_by_local_changes(&sb.repo, real, op, c));
+    let mainline = match op {
+        GitOp::CherryPick(r) | GitOp::Revert(r) => real.mainline(r, c).is_ok_and(|m| !m.is_empty()),
+        _ => false,
+    };
     Ok(SimReport {
         before: b,
         after: a,
         conflicts,
         error,
         pushed_affected,
+        mainline,
     })
+}
+
+/// The sandbox starts clean, the real work tree may not be: Git refuses to touch files
+/// with uncommitted changes, and picks / reverts with anything staged.
+fn blocked_by_local_changes(sandbox: &Repo, real: &Repo, op: &GitOp, c: &CancelToken) -> Option<String> {
+    let needs_clean_index = matches!(op, GitOp::CherryPick(_) | GitOp::Revert(_));
+    if !needs_clean_index && !matches!(op, GitOp::Merge { .. }) {
+        return None;
+    }
+    let st = real.status(c).ok()?;
+    if needs_clean_index && st.staged() > 0 {
+        return Some(crate::i18n::t("sim.staged_changes").to_owned());
+    }
+    let head = st.head_oid.as_deref()?;
+    let _ = sandbox.raw(&["add", "-A"], c);
+    let touched = sandbox
+        .raw(
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                head,
+                "--",
+            ],
+            c,
+        )
+        .ok()?;
+    let touched: std::collections::HashSet<&str> = touched.split('\0').filter(|p| !p.is_empty()).collect();
+    let mine: Vec<&str> = st
+        .entries
+        .iter()
+        .map(|e| e.path.as_str())
+        .filter(|p| touched.contains(p) || (p.ends_with('/') && touched.iter().any(|t| t.starts_with(p))))
+        .collect();
+    (!mine.is_empty()).then(|| crate::i18n::tf("sim.local_changes", &[&mine.join(", ")]))
 }
 
 #[cfg(test)]

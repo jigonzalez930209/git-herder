@@ -149,6 +149,9 @@ pub struct FileBackup {
     pub after_known: bool,
     #[serde(default)]
     pub after_blob: Option<String>,
+    /// Target of a symbolic link (links have no blob).
+    #[serde(default)]
+    pub link: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,6 +172,9 @@ pub struct Entry {
     pub message: Option<String>,
     #[serde(default)]
     pub reset_mode: Option<String>,
+    /// Index tree a squash merge left: undoing it must not touch anything newer.
+    #[serde(default)]
+    pub after_tree: Option<String>,
 }
 
 impl Entry {
@@ -285,6 +291,7 @@ impl Journal {
             succeeded: false,
             message: None,
             reset_mode: None,
+            after_tree: None,
         };
         if (kind == OpKind::Reset || kind == OpKind::Merge || kind == OpKind::Rebase)
             && let Some(oid) = repo.snapshot_worktree(cancel)?
@@ -315,10 +322,10 @@ impl Journal {
             let full = repo.root.join(p);
             let meta = std::fs::symlink_metadata(&full);
             if let Ok(m) = &meta
-                && (m.file_type().is_symlink() || m.is_dir())
+                && m.is_dir()
             {
                 return Err(JournalError::NotUndoable(
-                    "cannot safely back up symlink or directory".into(),
+                    "cannot safely back up a directory".into(),
                 ));
             }
             if meta.as_ref().is_ok_and(|m| m.is_file()) {
@@ -330,6 +337,7 @@ impl Journal {
                 executable: is_executable(meta.ok()),
                 after_known: false,
                 after_blob: None,
+                link: std::fs::read_link(&full).ok(),
             });
         }
         let names: Vec<&str> = present.iter().map(|(_, p)| *p).collect();
@@ -386,7 +394,12 @@ impl Journal {
             Some(e) if ok && !e.files.is_empty() => file_states(repo, &e.files, cancel).ok(),
             _ => None,
         };
+        let squashed = self
+            .entry(id)
+            .is_some_and(|e| ok && e.kind == OpKind::Merge && e.before.head_oid == after.head_oid);
+        let after_tree = squashed.then(|| repo.write_tree(cancel).ok()).flatten();
         if let Some(e) = self.entry_mut(id) {
+            e.after_tree = after_tree;
             for (f, state) in e.files.iter_mut().zip(left.into_iter().flatten()) {
                 (f.after_known, f.after_blob) = (true, state);
             }

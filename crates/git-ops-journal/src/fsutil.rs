@@ -42,6 +42,17 @@ pub(crate) fn keep_blobs_tree(
 }
 
 #[cfg(unix)]
+pub(crate) fn make_symlink(target: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, at)
+}
+#[cfg(not(unix))]
+pub(crate) fn make_symlink(_: &Path, _: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::other(
+        "symbolic links cannot be restored on this system",
+    ))
+}
+
+#[cfg(unix)]
 pub(crate) fn is_executable(m: Option<std::fs::Metadata>) -> bool {
     use std::os::unix::fs::PermissionsExt;
     m.is_some_and(|m| m.permissions().mode() & 0o111 != 0)

@@ -265,7 +265,14 @@ impl Repo {
             c = c.arg("--recurse-submodules");
         }
         c.background = opts.background;
-        git.run(&c.arg("--").arg(url).arg(dest), cancel)?;
+        // Git removes what it downloaded when it fails, not when it is stopped.
+        let ours = std::fs::read_dir(dest).map_or(!dest.exists(), |mut d| d.next().is_none());
+        if let Err(e) = git.run(&c.arg("--").arg(url).arg(dest), cancel) {
+            if ours && cancel.is_cancelled() {
+                let _ = std::fs::remove_dir_all(dest);
+            }
+            return Err(e);
+        }
         Ok(Repo::new(git.clone(), dest))
     }
 

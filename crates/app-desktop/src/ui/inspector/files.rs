@@ -174,7 +174,7 @@ pub(crate) fn file_row(ui: &mut Ui, v: &mut RepoView, ctx: &mut ListCtx<'_>, e: 
                         Cmd::Git(
                             id,
                             GitOp::Ignore {
-                                pattern: format!("/{}", e.path),
+                                pattern: crate::ops::ignore_pattern(&e.path),
                                 local: false,
                             },
                         ),

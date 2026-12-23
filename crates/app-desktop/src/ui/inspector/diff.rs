@@ -27,6 +27,18 @@ pub fn changed_span(a: &str, b: &str) -> ((usize, usize), (usize, usize)) {
     )
 }
 
+/// The message without the `#` help lines of the commit template. Other lines starting
+/// with `#` ("#123 fix login") are the user's.
+pub fn without_template(message: &str, template: Option<&str>) -> String {
+    let help: Vec<&str> = template
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.starts_with('#'))
+        .collect();
+    let kept: Vec<&str> = message.lines().filter(|l| !help.contains(l)).collect();
+    kept.join("\n")
+}
+
 /// Append `Co-authored-by` trailers (one per non-empty comma separated entry).
 pub fn with_coauthors(message: &str, coauthors: &str) -> String {
     let list: Vec<&str> = coauthors
@@ -227,7 +239,10 @@ pub(crate) fn file_diff(
                     .monospace()
                     .color(ui.visuals().hyperlink_color),
             );
-            if staging != Staging::None {
+            if staging != Staging::None && v.ignore_ws {
+                // The patch would lack the hidden changes and not apply.
+                ui.label(crate::ui::muted(ui, t("diff.ws_no_staging")));
+            } else if staging != Staging::None {
                 let reverse = staging == Staging::Unstage;
                 let all: BTreeSet<usize> = (0..h.lines.len())
                     .filter(|i| h.lines[*i].kind != LineKind::Context)

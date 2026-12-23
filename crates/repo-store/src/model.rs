@@ -144,6 +144,8 @@ pub struct Settings {
     pub language: String,
     pub ui_scale: f32,
     pub reduced_motion: bool,
+    /// Black / white visuals with strong borders, over any theme.
+    pub high_contrast: bool,
     /// Scan commits and pushes for secrets (private keys, tokens, .env files) and stop.
     pub secret_scan: bool,
     /// Show the exact result of merges, rebases, cherry-picks, reverts and resets before
@@ -203,6 +205,7 @@ impl Default for Settings {
             language: "en".into(),
             ui_scale: 1.0,
             reduced_motion: false,
+            high_contrast: false,
             secret_scan: true,
             preview_risky: true,
             ai: AiSettings::default(),

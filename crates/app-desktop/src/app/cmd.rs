@@ -36,7 +36,8 @@ pub enum Cmd {
     ToggleFavorite(ProjectId),
     SetColor(ProjectId, [u8; 3]),
     MoveToGroup(ProjectId, Option<GroupId>),
-    Reorder(ProjectId, usize),
+    /// Move the first repository right before the second in the sidebar.
+    Reorder(ProjectId, ProjectId),
     RenameGroup(GroupId),
     DeleteGroup(GroupId),
     ToggleGroup(GroupId),

@@ -79,6 +79,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     crate::ui::style::a11y_name(ui.ctx(), r.response.id, t("settings.ui_scale"));
                 });
                 settings_switch(ui, t("settings.reduced_motion"), "", &mut s.reduced_motion);
+                settings_switch(ui, t("cmd.high_contrast"), "", &mut s.high_contrast);
                 settings_switch(
                     ui,
                     t("settings.graph_follow_lanes"),
@@ -108,7 +109,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                         ui.add(egui::DragValue::new(&mut s.max_in_flight).range(1..=4));
                     },
                 );
-                settings_row(ui, t("settings.timeout"), "", |ui| {
+                settings_row(ui, t("settings.timeout"), t("settings.timeout_hint"), |ui| {
                     ui.add(
                         egui::DragValue::new(&mut s.command_timeout_secs)
                             .range(5..=3600)

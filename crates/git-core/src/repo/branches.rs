@@ -200,6 +200,26 @@ impl Repo {
             .to_owned())
     }
 
+    /// The index as a tree object.
+    pub fn write_tree(&self, cancel: &CancelToken) -> Result<String, GitError> {
+        Ok(self
+            .out(self.mutating().arg("write-tree"), cancel)?
+            .trim()
+            .to_owned())
+    }
+
+    /// Drop what is staged, keeping (or refusing to touch) edits that are not.
+    pub fn reset_merge(&self, cancel: &CancelToken) -> Result<(), GitError> {
+        self.run(self.mutating().args(["reset", "-q", "--merge"]), cancel)
+            .map(drop)
+    }
+
+    /// Back to "no commits yet" on the current branch; the files stay staged.
+    pub fn unborn_head(&self, cancel: &CancelToken) -> Result<(), GitError> {
+        self.run(self.mutating().args(["update-ref", "-d", "HEAD"]), cancel)
+            .map(drop)
+    }
+
     pub fn commit_tree(&self, tree: &str, message: &str, cancel: &CancelToken) -> Result<String, GitError> {
         validate_revision(tree).map_err(inv)?;
         Ok(self
@@ -239,7 +259,7 @@ impl Repo {
 
     pub fn rebase_onto(&self, upstream: &str, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         validate_revision(upstream).map_err(inv)?;
-        self.run(self.mutating().args(["rebase", upstream]), cancel)
+        self.run(self.mutating().args(["rebase", "--autostash", upstream]), cancel)
     }
 
     /// Run `git rebase -i <base>` with a pre-computed todo list (no editor involved).
@@ -251,8 +271,25 @@ impl Repo {
     ) -> Result<GitOutput, GitError> {
         validate_revision(base).map_err(inv)?;
         let mut text = String::new();
+        // New messages live in the git dir: a rebase stopped by a conflict needs them later.
+        let reword_dir = self.git_dir(cancel)?.join("git-herder-reword");
         for item in todo {
             validate_revision(&item.oid).map_err(inv)?;
+            if item.action == RebaseAction::Reword
+                && let Some(m) = &item.message
+            {
+                if m.trim().is_empty() {
+                    return Err(inv(format!("the new message of {} is empty", item.summary)));
+                }
+                std::fs::create_dir_all(&reword_dir)?;
+                std::fs::write(reword_dir.join(&item.oid), m)?;
+                text.push_str(&format!(
+                    "pick {0}\nexec git commit --amend -q --allow-empty --cleanup=whitespace \
+                     -F \"$(git rev-parse --absolute-git-dir)/git-herder-reword/{0}\"\n",
+                    item.oid
+                ));
+                continue;
+            }
             text.push_str(&format!(
                 "{} {} {}\n",
                 item.action.keyword(),
@@ -283,27 +320,48 @@ impl Repo {
         validate_revision(base).map_err(inv)?;
         let o = self.out(
             self.read()
-                .args(["log", "--reverse", "--format=%H%x1f%s", &format!("{base}..HEAD")]),
+                // Merges are left out, as `git rebase -i` does: they cannot be picked.
+                .args(["log", "--reverse", "--topo-order", "--no-merges", "-z"])
+                .args(["--format=%H%x1f%B", &format!("{base}..HEAD")]),
             cancel,
         )?;
-        Ok(o.lines()
+        Ok(o.split('\0')
             .filter_map(|l| l.split_once('\x1f'))
-            .map(|(oid, s)| RebaseTodoItem {
+            .map(|(oid, m)| RebaseTodoItem {
                 action: RebaseAction::Pick,
-                oid: oid.into(),
-                summary: s.into(),
+                oid: oid.trim().into(),
+                summary: m.lines().next().unwrap_or("").into(),
+                message: Some(m.trim_end().into()),
             })
             .collect())
     }
 
+    /// A merge needs to know which side is the main line: the branch it was merged into.
+    pub fn mainline(&self, oid: &str, cancel: &CancelToken) -> Result<&'static [&'static str], GitError> {
+        let o = self.out(
+            self.read().args(["rev-list", "--parents", "-n1", oid, "--"]),
+            cancel,
+        )?;
+        let merge = o.split_whitespace().count() > 2;
+        Ok(if merge { &["-m", "1"] } else { &[] })
+    }
+
     pub fn cherry_pick(&self, oid: &str, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         validate_revision(oid).map_err(inv)?;
-        self.run(self.mutating().args(["cherry-pick", oid]), cancel)
+        let c = self
+            .mutating()
+            .arg("cherry-pick")
+            .args(self.mainline(oid, cancel)?);
+        self.run(c.arg(oid), cancel)
     }
 
     pub fn revert(&self, oid: &str, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         validate_revision(oid).map_err(inv)?;
-        self.run(self.mutating().args(["revert", "--no-edit", oid]), cancel)
+        let c = self
+            .mutating()
+            .args(["revert", "--no-edit"])
+            .args(self.mainline(oid, cancel)?);
+        self.run(c.arg(oid), cancel)
     }
 
     pub fn reset(&self, rev: &str, mode: ResetMode, cancel: &CancelToken) -> Result<(), GitError> {
@@ -358,6 +416,24 @@ impl Repo {
             ConflictSide::Ours => "--ours",
             ConflictSide::Theirs => "--theirs",
         };
+        // A side that deleted the file has no version of it: taking it means deleting.
+        let stage = match side {
+            ConflictSide::Ours => "2",
+            ConflictSide::Theirs => "3",
+        };
+        let stages = self.out(
+            self.read().args(["ls-files", "--unmerged", "-z"]).paths([path]),
+            cancel,
+        )?;
+        let has_side = stages
+            .split('\0')
+            .filter_map(|r| r.split_once('\t'))
+            .any(|(meta, _)| meta.ends_with(stage));
+        if !has_side && !stages.is_empty() {
+            return self
+                .run(self.mutating().args(["rm", "-f", "-q"]).paths([path]), cancel)
+                .map(drop);
+        }
         self.run(self.mutating().args(["checkout", flag]).paths([path]), cancel)?;
         self.mark_resolved(path, cancel)
     }

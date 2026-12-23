@@ -157,7 +157,10 @@ impl App {
                     self.run_op(id, *op);
                 }
                 Ok(f) => self.findings = Some((id, *op, f)),
-                Err(e) => self.toast_err(tf("secrets.scan_failed", &[&e])),
+                Err(e) => {
+                    self.view(id).commit_box.sent = None;
+                    self.toast_err(tf("secrets.scan_failed", &[&e]));
+                }
             },
             Job::Exported(r, open) => match r {
                 Ok(p) if open => {

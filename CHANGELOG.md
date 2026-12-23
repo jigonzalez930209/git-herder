@@ -21,6 +21,26 @@ All notable changes to Git Herder. The format follows
 - Resolving a conflict keeps Windows line endings.
 - Confirmations only promise "you can undo it" when the Operations tab can.
 
+### Fixed — operations that did not do what they said
+
+- "Take ours / theirs" works when that side deleted the file.
+- Reword asks for the new message and applies it; interactive rebases skip merges
+  instead of stopping halfway; rebases carry uncommitted changes over.
+- Messages may start with `#` ("#123 fix login"); only the template's help lines go.
+- Merges can be reverted and cherry-picked.
+- A message typed while another commit runs is kept, and a double click commits once.
+- The preview says when uncommitted changes would make the operation fail.
+- The first commit, a squash merge and a discarded symbolic link can be undone.
+- Unstaging a rename unstages both names; opening a remote branch that already exists
+  locally switches to it; ignoring a name with brackets ignores exactly that file, also
+  in linked worktrees.
+- A changed shortcut replaces the default one, high contrast is remembered, and the
+  command timeout is applied.
+- Commits made outside the app in a linked worktree refresh the view.
+- Repositories dropped in the sidebar land where the line shows.
+- Metrics interrupted by a refresh are computed again instead of showing "cancelled".
+- A repository list that cannot be opened is reported instead of starting empty.
+
 ## [0.1.2] — 2026-12-07
 
 ### Security

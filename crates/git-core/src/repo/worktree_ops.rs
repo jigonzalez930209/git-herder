@@ -260,7 +260,8 @@ impl Repo {
             return Err(inv("pattern contains a newline".into()));
         }
         let file = if local_exclude {
-            let p = self.git_dir(cancel)?.join("info").join("exclude");
+            // Shared by every worktree: Git does not read `info/exclude` of a linked one.
+            let p = self.common_dir(cancel)?.join("info").join("exclude");
             std::fs::create_dir_all(p.parent().expect("has parent"))?;
             p
         } else {
@@ -293,7 +294,7 @@ impl Repo {
         if message.trim().is_empty() && !opts.amend {
             return Err(inv("commit message is empty".into()));
         }
-        let mut c = self.mutating().args(["commit", "--cleanup=strip"]);
+        let mut c = self.mutating().args(["commit", "--cleanup=whitespace"]);
         if opts.amend {
             c = c.arg("--amend");
         }
