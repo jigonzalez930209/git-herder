@@ -60,6 +60,25 @@ pub enum OpKind {
 }
 
 impl OpKind {
+    /// [`Journal::undo`] knows how to revert this kind of operation.
+    pub fn undoable(self) -> bool {
+        matches!(
+            self,
+            OpKind::Commit
+                | OpKind::Amend
+                | OpKind::Reset
+                | OpKind::Checkout
+                | OpKind::BranchCreate
+                | OpKind::BranchDelete
+                | OpKind::Discard
+                | OpKind::StashDrop
+                | OpKind::Merge
+                | OpKind::Rebase
+                | OpKind::CherryPick
+                | OpKind::Revert
+        )
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             OpKind::Commit => "Commit",
@@ -124,6 +143,12 @@ pub struct FileBackup {
     pub blob: Option<String>,
     #[serde(default)]
     pub executable: bool,
+    /// What the discard left on disk: `after_known` tells "no file" from "not recorded"
+    /// (entries of older versions).
+    #[serde(default)]
+    pub after_known: bool,
+    #[serde(default)]
+    pub after_blob: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,23 +173,7 @@ pub struct Entry {
 
 impl Entry {
     pub fn undoable(&self) -> bool {
-        !self.undone
-            && self.succeeded
-            && matches!(
-                self.kind,
-                OpKind::Commit
-                    | OpKind::Amend
-                    | OpKind::Reset
-                    | OpKind::Checkout
-                    | OpKind::BranchCreate
-                    | OpKind::BranchDelete
-                    | OpKind::Discard
-                    | OpKind::StashDrop
-                    | OpKind::Merge
-                    | OpKind::Rebase
-                    | OpKind::CherryPick
-                    | OpKind::Revert
-            )
+        !self.undone && self.succeeded && self.kind.undoable()
     }
 }
 
@@ -301,6 +310,7 @@ impl Journal {
         cancel: &CancelToken,
     ) -> Result<(), JournalError> {
         let mut files = Vec::new();
+        let mut present = Vec::new();
         for p in paths {
             let full = repo.root.join(p);
             let meta = std::fs::symlink_metadata(&full);
@@ -311,16 +321,20 @@ impl Journal {
                     "cannot safely back up symlink or directory".into(),
                 ));
             }
-            let blob = if meta.as_ref().is_ok_and(|m| m.is_file()) {
-                Some(repo.hash_object_write_no_filters(p, cancel)?)
-            } else {
-                None
-            };
+            if meta.as_ref().is_ok_and(|m| m.is_file()) {
+                present.push((files.len(), *p));
+            }
             files.push(FileBackup {
                 path: (*p).to_owned(),
-                blob,
+                blob: None,
                 executable: is_executable(meta.ok()),
+                after_known: false,
+                after_blob: None,
             });
+        }
+        let names: Vec<&str> = present.iter().map(|(_, p)| *p).collect();
+        for ((i, _), blob) in present.iter().zip(repo.hash_files(&names, true, cancel)?) {
+            files[*i].blob = Some(blob);
         }
         if let Some(e) = self.entry_mut(id) {
             e.files.extend(files);
@@ -368,7 +382,14 @@ impl Journal {
             .map(|e| e.before.refs.iter().map(|r| r.0.clone()).collect())
             .unwrap_or_default();
         let after = Snapshot::capture(repo, &refs, cancel)?;
+        let left = match self.entry(id) {
+            Some(e) if ok && !e.files.is_empty() => file_states(repo, &e.files, cancel).ok(),
+            _ => None,
+        };
         if let Some(e) = self.entry_mut(id) {
+            for (f, state) in e.files.iter_mut().zip(left.into_iter().flatten()) {
+                (f.after_known, f.after_blob) = (true, state);
+            }
             e.after = Some(after);
             e.succeeded = ok;
             e.message = message.map(|m| git_core::scrub_url_creds(&m).into_owned());

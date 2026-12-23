@@ -162,6 +162,37 @@ impl Repo {
             .to_owned())
     }
 
+    /// Blob ids of several files, as stored on disk, in one process (`write` also saves them).
+    pub fn hash_files(
+        &self,
+        paths: &[&str],
+        write: bool,
+        cancel: &CancelToken,
+    ) -> Result<Vec<String>, GitError> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        // `--stdin-paths` reads one path per line; quotes at the start would be unquoted.
+        if paths.iter().any(|p| p.contains('\n') || p.starts_with('"')) {
+            return paths
+                .iter()
+                .map(|p| self.hash_object_write_no_filters(p, cancel))
+                .collect();
+        }
+        let mut c = self
+            .mutating()
+            .args(["hash-object", "--no-filters", "--stdin-paths"]);
+        if write {
+            c = c.arg("-w");
+        }
+        let out = self.out(c.stdin((paths.join("\n") + "\n").into_bytes()), cancel)?;
+        let ids: Vec<String> = out.lines().map(str::to_owned).collect();
+        if ids.len() != paths.len() {
+            return Err(inv("git hash-object returned an unexpected number of ids".into()));
+        }
+        Ok(ids)
+    }
+
     pub fn mktree(&self, input: Vec<u8>, cancel: &CancelToken) -> Result<String, GitError> {
         Ok(self
             .out(self.mutating().arg("mktree").stdin(input), cancel)?

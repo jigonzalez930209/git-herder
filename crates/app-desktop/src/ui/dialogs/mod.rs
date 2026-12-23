@@ -108,7 +108,12 @@ pub fn confirm_text(op: &GitOp, protected_push: bool) -> (String, String) {
         GitOp::FetchAllBranches => t("confirm.fetch_all_branches").to_owned(),
         _ => tf("confirm.generic", &[&op.label()]),
     };
-    (op.label(), format!("{body}\n\n{}", t("confirm.undo_hint")))
+    let message = if op.is_undoable() {
+        format!("{body}\n\n{}", t("confirm.undo_hint"))
+    } else {
+        body
+    };
+    (op.label(), message)
 }
 
 fn short(rev: &str) -> &str {

@@ -5,6 +5,22 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Fixed — work that could be lost
+
+- A checkout Git refuses no longer pops the user's latest stash, and "stash and switch"
+  only re-applies a stash it really created.
+- File names are never read as patterns: discarding `[id].tsx` left `d.tsx` changed.
+- Pushing a branch pushes that branch, not the one that is checked out, and the secret
+  scan reads what is pushed.
+- `Reset --hard` during a conflict is backed up first; if a backup fails, nothing runs.
+- "Commit all" refuses files still in conflict instead of committing their markers.
+- Ignoring a file keeps a `.gitignore` that is not UTF-8 (it was replaced).
+- Staging or discarding single lines of a file that is not UTF-8 is refused instead of
+  damaging the file.
+- Undoing a discard or a hard reset refuses to overwrite newer edits.
+- Resolving a conflict keeps Windows line endings.
+- Confirmations only promise "you can undo it" when the Operations tab can.
+
 ## [0.1.2] — 2026-12-07
 
 ### Security

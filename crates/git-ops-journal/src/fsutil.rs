@@ -5,6 +5,27 @@ pub(crate) fn short(oid: &str) -> &str {
     &oid[..oid.len().min(7)]
 }
 
+/// The current content of each backed-up path: its blob id, or `None` when there is no
+/// regular file.
+pub(crate) fn file_states(
+    repo: &Repo,
+    files: &[FileBackup],
+    cancel: &CancelToken,
+) -> Result<Vec<Option<String>>, GitError> {
+    let present: Vec<(usize, &str)> = files
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| std::fs::symlink_metadata(repo.root.join(&f.path)).is_ok_and(|m| m.is_file()))
+        .map(|(i, f)| (i, f.path.as_str()))
+        .collect();
+    let names: Vec<&str> = present.iter().map(|(_, p)| *p).collect();
+    let mut out = vec![None; files.len()];
+    for ((i, _), id) in present.iter().zip(repo.hash_files(&names, false, cancel)?) {
+        out[*i] = Some(id);
+    }
+    Ok(out)
+}
+
 pub(crate) fn keep_blobs_tree(
     repo: &Repo,
     files: &[FileBackup],

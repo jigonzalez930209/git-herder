@@ -73,7 +73,8 @@ impl GitCommand {
         self.args.extend(args.into_iter().map(|a| a.as_ref().to_owned()));
         self
     }
-    /// Append `--` followed by paths, so a path can never be read as an option.
+    /// Append `--` followed by paths, so a path can never be read as an option. They are
+    /// literal file names, never patterns: discarding `[id].tsx` must not touch `d.tsx`.
     pub fn paths<I, P>(mut self, paths: I) -> Self
     where
         I: IntoIterator<Item = P>,
@@ -82,7 +83,7 @@ impl GitCommand {
         self.args.push("--".into());
         self.args
             .extend(paths.into_iter().map(|p| p.as_ref().as_os_str().to_owned()));
-        self
+        self.env("GIT_LITERAL_PATHSPECS", "1")
     }
     pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());

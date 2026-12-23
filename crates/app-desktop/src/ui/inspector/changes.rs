@@ -102,7 +102,8 @@ pub(crate) fn commit_box(
     }
     // Nothing staged but there are changes: commit them all in one step (stage + commit).
     let pending = v.status.as_ref().map_or(0, |s| s.unstaged() + s.untracked());
-    let all = staged == 0 && !cb.amend && pending > 0;
+    let conflicted = v.status.as_ref().map_or(0, |s| s.conflicted());
+    let all = staged == 0 && !cb.amend && pending > 0 && conflicted == 0;
     let can = (staged > 0 || cb.amend || all) && !cb.message.trim().is_empty();
     ui.horizontal_wrapped(|ui| {
         ui.add_enabled_ui(can, |ui| {
@@ -136,7 +137,9 @@ pub(crate) fn commit_box(
                 ));
             }
         });
-        if !can && cb.message.trim().is_empty() && (staged > 0 || pending > 0) {
+        if conflicted > 0 {
+            ui.label(crate::ui::muted(ui, t("commit.resolve_first")));
+        } else if !can && cb.message.trim().is_empty() && (staged > 0 || pending > 0) {
             ui.label(crate::ui::muted(ui, t("commit.need_message")));
         }
     });

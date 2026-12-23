@@ -57,8 +57,18 @@ fn owned(s: &[&str]) -> Vec<String> {
     s.iter().map(|x| (*x).to_owned()).collect()
 }
 
+/// Lines split like [`str::lines`], keeping the `\r` of CRLF files.
+fn raw_lines(s: &str) -> Vec<&str> {
+    if s.is_empty() {
+        return Vec::new();
+    }
+    s.strip_suffix('\n').unwrap_or(s).split('\n').collect()
+}
+
 /// diff3 merge of `ours` and `theirs` against `base`, split into clean and conflicting hunks.
 pub fn hunks(base: &str, ours: &str, theirs: &str) -> Vec<Hunk> {
+    // Compared without the line ending, but kept with it: a CRLF file stays CRLF.
+    let (raw_a, raw_b) = (raw_lines(ours), raw_lines(theirs));
     let o: Vec<&str> = base.lines().collect();
     let a: Vec<&str> = ours.lines().collect();
     let b: Vec<&str> = theirs.lines().collect();
@@ -84,19 +94,20 @@ pub fn hunks(base: &str, ours: &str, theirs: &str) -> Vec<Hunk> {
     let (mut po, mut pa, mut pb) = (0, 0, 0);
     for (io, ia, ib) in anchors {
         let (so, sa, sb) = (&o[po..io], &a[pa..ia], &b[pb..ib]);
+        let (keep_a, keep_b) = (owned(&raw_a[pa..ia]), owned(&raw_b[pb..ib]));
         if sa == so {
-            push_clean(&mut out, owned(sb));
+            push_clean(&mut out, keep_b);
         } else if sb == so || sa == sb {
-            push_clean(&mut out, owned(sa));
+            push_clean(&mut out, keep_a);
         } else {
             out.push(Hunk::Conflict {
                 base: owned(so),
-                ours: owned(sa),
-                theirs: owned(sb),
+                ours: keep_a,
+                theirs: keep_b,
             });
         }
         if io < o.len() {
-            push_clean(&mut out, vec![o[io].to_owned()]);
+            push_clean(&mut out, vec![raw_a[ia].to_owned()]);
         }
         (po, pa, pb) = (io + 1, ia + 1, ib + 1);
     }
@@ -132,6 +143,7 @@ pub fn resolve(hunks: &[Hunk], choices: &[u8], trailing_newline: bool) -> String
 
 fn code_lines(ui: &mut Ui, lines: &[String], color: Color32) {
     for l in lines {
+        let l = l.trim_end_matches('\r');
         ui.label(
             RichText::new(if l.is_empty() { " " } else { l })
                 .monospace()
@@ -285,6 +297,8 @@ mod tests {
         let conflicts: Vec<_> = h.iter().filter(|h| matches!(h, Hunk::Conflict { .. })).collect();
         assert_eq!(conflicts.len(), 1);
         assert_eq!(resolve(&h, &[OURS], true), "a\nX\nc\n");
+        let crlf = hunks("a\r\nb\r\nc\r\n", "a\r\nX\r\nc\r\n", "a\r\nY\r\nc\r\n");
+        assert_eq!(resolve(&crlf, &[THEIRS], true), "a\r\nY\r\nc\r\n", "CRLF kept");
         assert_eq!(resolve(&h, &[THEIRS], true), "a\nY\nc\n");
         assert_eq!(resolve(&h, &[BOTH], false), "a\nX\nY\nc");
     }

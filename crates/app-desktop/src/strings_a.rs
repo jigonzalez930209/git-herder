@@ -252,6 +252,7 @@ pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("commit.need_message", "Write a message to commit", "Escribe un mensaje para hacer commit"),
     ("commit.no_verify", "Skip hooks", "Omitir hooks"),
     ("commit.parents", "Parents", "Padres"),
+    ("commit.resolve_first", "Resolve the conflicts to commit", "Resuelve los conflictos para hacer commit"),
     ("commit.select_hint", "Select a commit in the graph to inspect it.", "Selecciona un commit en el grafo para inspeccionarlo."),
     ("commit.shortcut_hint", "Ctrl+Enter (⌘+Enter on macOS) in the message commits.", "Ctrl+Enter (⌘+Enter en macOS) en el mensaje hace commit."),
     ("commit.signature", "Signature", "Firma"),
