@@ -15,6 +15,7 @@ mod history;
 mod jobs;
 pub mod keys;
 mod notify;
+mod op_done;
 pub mod open;
 mod picker;
 mod plugins;
@@ -28,7 +29,7 @@ pub use shell::NativeApp;
 mod tabs;
 mod tick;
 
-pub use keys::{DEFAULT_SHORTCUTS, command_by_id, default_keymap};
+pub use keys::{DEFAULT_SHORTCUTS, command_by_id, default_keymap, keymap_for};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -216,6 +217,7 @@ pub struct Options {
 impl App {
     pub fn new(ctx: &egui::Context, opts: Options) -> Self {
         let dir = opts.config_dir.clone();
+        let mut banners = Vec::new();
         let (mut store, outcome) = if opts.ephemeral {
             (Store::in_memory(), LoadOutcome::Fresh)
         } else {
@@ -223,11 +225,14 @@ impl App {
                 Ok(x) => x,
                 Err(e) => {
                     tracing::error!("store: {e}");
+                    banners.push(Banner {
+                        warn: true,
+                        text: tf("banner.store_failed", &[&e]),
+                    });
                     (Store::in_memory(), LoadOutcome::Fresh)
                 }
             }
         };
-        let mut banners = Vec::new();
         match &outcome {
             LoadOutcome::Recovered {
                 corrupt_copy,
@@ -287,6 +292,7 @@ impl App {
             .filter(|p| p.overrides.trusted)
             .map(|p| p.path.clone())
             .collect();
+        engine.set_time_limit(store.data.settings.command_timeout_secs);
         engine.builtin_reader = store.data.settings.builtin_reader;
         crate::ui::read_only::set(engine.git.is_none());
         if engine.read_only() {
@@ -321,6 +327,8 @@ impl App {
         let s = &store.data.settings;
         let theme = ThemeState::from_settings(ctx, &s.theme, s.follow_system_theme, s.reduced_motion);
         ctx.set_zoom_factor(s.ui_scale.clamp(0.5, 3.0));
+        let high_contrast = s.high_contrast;
+        let keymap = keymap_for(&s.keybindings);
         let mut app = Self {
             watcher: RepoWatcher::new(Duration::from_millis(store.data.settings.watcher_debounce_ms)),
             settings_draft: store.data.settings.clone(),
@@ -334,7 +342,7 @@ impl App {
                 icons
             },
             toasts: Toasts::default(),
-            keymap: default_keymap(),
+            keymap,
             close_guard: CloseGuard::new(),
             close_prompt: false,
             views: HashMap::new(),
@@ -373,7 +381,7 @@ impl App {
             timeline: Default::default(),
             update_available: None,
             config_dir: dir,
-            high_contrast: false,
+            high_contrast,
             window_focused: true,
             search_focus: false,
             last_poll: Instant::now(),
@@ -384,7 +392,6 @@ impl App {
             started: Instant::now(),
             frame_times: Default::default(),
         };
-        app.apply_keybinding_overrides();
         // Inventory scan: active tab first (P1), then the rest one by one (P2).
         let active = app.store.data.session.active_tab;
         let ids: Vec<ProjectId> = app.store.data.sorted_ids();

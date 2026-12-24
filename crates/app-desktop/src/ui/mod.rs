@@ -5,6 +5,7 @@ pub mod banners;
 pub mod chrome;
 pub mod conflict;
 pub mod console;
+pub mod contrast;
 pub mod dashboard;
 pub mod detached;
 pub mod dialogs;

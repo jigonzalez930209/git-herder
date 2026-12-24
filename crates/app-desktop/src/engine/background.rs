@@ -110,6 +110,18 @@ impl Engine {
         })
     }
 
+    /// Message of the last commit, for amending it.
+    pub fn last_message(&self, id: ProjectId, path: &Path) {
+        let Some(repo) = self.repo(path) else { return };
+        self.submit(
+            Some(id),
+            Priority::P0,
+            Some(format!("last-message:{id}")),
+            format!("last message {}", short_name(path)),
+            move |c| Job::LastMessage(id, repo.last_commit_message(c).map_err(err)),
+        );
+    }
+
     pub fn scan_root(&self, root: PathBuf) {
         self.submit(
             None,

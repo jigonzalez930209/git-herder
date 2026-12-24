@@ -281,6 +281,9 @@ pub struct RebaseTodoItem {
     pub action: RebaseAction,
     pub oid: String,
     pub summary: String,
+    /// New commit message (used by [`RebaseAction::Reword`]).
+    #[serde(default)]
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

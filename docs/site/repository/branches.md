@@ -13,7 +13,7 @@ deleted are marked **upstream gone**.
 | Item | What it does | Equivalent Git |
 |---|---|---|
 | **Checkout** | Switches to the branch. | `git switch name` |
-| **Checkout (stash changes)** | Stashes uncommitted changes, then switches. Use it when your changes would block the checkout. | `git stash -u && git switch name` |
+| **Checkout (stash changes)** | Stashes uncommitted changes, then switches. Use it when your changes would block the checkout; a plain checkout that Git refuses offers it too. | `git stash -u && git switch name` |
 | **Merge into current branch** | | `git merge name` |
 | **Rebase current branch onto this** | | `git rebase name` |
 | **Rename…** | | `git branch -m old new` |

@@ -64,6 +64,7 @@ impl Repo {
 
     fn prepare(&self, mut c: GitCommand) -> GitCommand {
         c.background = self.background;
+        c.timeout = self.git.time_limit(&c);
         if let Some(policy) = &self.untrusted {
             // Fail closed: without the config listing, still no hooks and no fsmonitor.
             c.config = trust::untrusted_overrides(&self.git, &self.root, policy, &CancelToken::new())

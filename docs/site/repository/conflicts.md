@@ -7,7 +7,7 @@ changed differently on both sides. Git stops and asks you to decide.
 
 ## What you see
 
-- The sidebar row gets a red badge naming the operation (for example `MERGE`).
+- The sidebar row gets a red badge naming the operation (for example `MERGING`).
 - A banner: *Merge in progress — 2 conflicted files* with **Continue**, **Skip** and
   **Abort**.
 - The **Conflicts** list in Changes, and the conflict editor takes over the view.
@@ -25,8 +25,14 @@ versions:
 | **Theirs** | The version being merged in. |
 | **Both** | Both versions, ours first. |
 
-**Take ours** / **Take theirs** apply one side to every hunk at once. When every hunk has
-a choice, **Save resolution** writes the file and marks it resolved.
+**Take ours** / **Take theirs** apply one side to the whole file at once. No choice is made
+for you: **Save resolution** is available when every hunk has one, and then writes the
+file and marks it resolved.
+
+::: tip During a rebase the sides are swapped
+*Ours* is the branch you are moving onto and *theirs* is your own commit. The editor says
+so above the hunks.
+:::
 
 If a file was **deleted on one side** and modified on the other, the editor asks which
 version to keep.

@@ -60,7 +60,7 @@ pub fn summary(r: &SimReport) -> String {
 pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
     let Some((_, op, r)) = &app.simulation else { return };
     let mut open = true;
-    egui::Window::new(tf("sim.title", &[&op.label()]))
+    super::centered(ctx, tf("sim.title", &[&crate::ops::label_text(&op.label())]))
         .id(egui::Id::unique("simulation"))
         .collapsible(false)
         .default_width(760.0)
@@ -88,10 +88,15 @@ pub(crate) fn simulation(app: &App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) {
             });
             ui.separator();
             // Learning mode: what Git Herder will run.
-            ui.horizontal_wrapped(|ui| {
-                ui.label(crate::ui::muted(ui, t("sim.command")));
-                ui.label(RichText::new(crate::ops::interactive_command(op)).monospace());
-            });
+            if let Some(mut command) = crate::ops::equivalent_command(op) {
+                if r.mainline {
+                    command.push_str(" -m 1");
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(crate::ui::muted(ui, t("sim.command")));
+                    ui.label(RichText::new(command).monospace());
+                });
+            }
             ui.label(crate::ui::muted(ui, t("sim.safe")));
             ui.horizontal(|ui| {
                 if crate::ui::read_only::git_scope(ui, |ui| crisol::primary_button(ui, t("sim.run"), false))

@@ -8,6 +8,17 @@ pub(crate) fn tools_tab(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut
         .show(ui, |ui| tools_body(ui, v, id, cmds));
 }
 
+fn action_key(a: RebaseAction) -> &'static str {
+    match a {
+        RebaseAction::Pick => "rebase.do_pick",
+        RebaseAction::Reword => "rebase.do_reword",
+        RebaseAction::Edit => "rebase.do_edit",
+        RebaseAction::Squash => "rebase.do_squash",
+        RebaseAction::Fixup => "rebase.do_fixup",
+        RebaseAction::Drop => "rebase.do_drop",
+    }
+}
+
 fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>) {
     // Interactive rebase plan editor.
     if let Some((base, plan)) = &mut v.rebase_plan {
@@ -17,8 +28,8 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
         for (i, item) in plan.iter_mut().enumerate() {
             ui.horizontal(|ui| {
                 let action = egui::ComboBox::from_id_salt(("rb", i))
-                    .selected_text(format!("{:?}", item.action))
-                    .width(80.0)
+                    .selected_text(t(action_key(item.action)))
+                    .width(110.0)
                     .show_ui(ui, |ui| {
                         for a in [
                             RebaseAction::Pick,
@@ -28,7 +39,7 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
                             RebaseAction::Fixup,
                             RebaseAction::Drop,
                         ] {
-                            ui.selectable_value(&mut item.action, a, format!("{a:?}"));
+                            ui.selectable_value(&mut item.action, a, t(action_key(a)));
                         }
                     });
                 let name = tf("rebase.action_for", &[&item.summary]);
@@ -48,8 +59,19 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
                 if item.action == RebaseAction::Drop {
                     s = s.strikethrough();
                 }
-                ui.label(s);
+                ui.add(egui::Label::new(s).truncate())
+                    .on_hover_text(&item.summary);
             });
+            if item.action == RebaseAction::Reword {
+                let message = item.message.get_or_insert_with(|| item.summary.clone());
+                let r = ui.add(
+                    egui::TextEdit::multiline(message)
+                        .desired_rows(2)
+                        .desired_width(ui.available_width() - 10.0)
+                        .font(egui::TextStyle::Monospace),
+                );
+                crate::ui::style::a11y_name(ui.ctx(), r.id, t("rebase.new_message"));
+            }
         }
         if let Some((a, b)) = swap {
             plan.swap(a, b);
@@ -90,7 +112,7 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
                 );
             }
         }
-        ui.horizontal(|ui| {
+        crate::ui::style::button_row(ui, |ui| {
             for (k, m) in [
                 ("bisect.good", BisectMark::Good),
                 ("bisect.bad", BisectMark::Bad),
@@ -105,7 +127,7 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
             }
         });
     } else {
-        ui.horizontal(|ui| {
+        crate::ui::style::button_row(ui, |ui| {
             ui.label(t("bisect.bad_rev"));
             ui.add(
                 egui::TextEdit::singleline(&mut v.bisect_bad)
@@ -136,7 +158,7 @@ fn tools_body(ui: &mut Ui, v: &mut RepoView, id: ProjectId, cmds: &mut Vec<Cmd>)
             }
         });
         if let Some(sel) = v.selected.clone().filter(|s| s != WORKTREE_ROW) {
-            ui.horizontal(|ui| {
+            crate::ui::style::button_row(ui, |ui| {
                 if crate::ui::style::small_button(ui, t("bisect.use_selected_good")).clicked() {
                     v.bisect_good = sel.clone();
                 }

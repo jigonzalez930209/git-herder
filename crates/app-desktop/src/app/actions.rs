@@ -131,6 +131,19 @@ impl App {
             return;
         }
         let Some(path) = self.path_of(id) else { return };
+        self.view(id).switching = match &op {
+            GitOp::Checkout {
+                target,
+                auto_stash: false,
+            } => Some(target.clone()),
+            _ => None,
+        };
+        if matches!(op, GitOp::Commit { .. }) {
+            let cb = &mut self.view(id).commit_box;
+            if cb.sent.is_none() {
+                cb.sent = Some(cb.message.clone());
+            }
+        }
         // Commits and pushes are scanned for secrets first (unless the user continued).
         let scanned = matches!(op, GitOp::Commit { .. } | GitOp::Push { .. });
         if scanned && self.store.data.settings.secret_scan && self.scan_bypass.take() != Some(id) {
@@ -150,6 +163,16 @@ impl App {
         }
     }
 
+    pub(crate) fn apply_high_contrast(&mut self, ctx: &egui::Context) {
+        let on = self.store.data.settings.high_contrast;
+        // High contrast overwrites the theme's visuals every frame; turning it off must
+        // restore them.
+        if self.high_contrast && !on {
+            self.theme.apply(ctx);
+        }
+        self.high_contrast = on;
+    }
+
     pub fn apply_settings(&mut self, ctx: &egui::Context, s: Settings) {
         crate::i18n::set_language(&s.language);
         self.theme.set_follow_system(ctx, s.follow_system_theme);
@@ -159,8 +182,10 @@ impl App {
         self.watcher.debounce = Duration::from_millis(s.watcher_debounce_ms);
         self.engine.analytics_max_commits = s.analytics_max_commits;
         self.store.data.settings = s;
-        self.keymap = default_keymap();
-        self.apply_keybinding_overrides();
+        self.keymap = keymap_for(&self.store.data.settings.keybindings);
+        self.apply_high_contrast(ctx);
+        self.engine
+            .set_time_limit(self.store.data.settings.command_timeout_secs);
         self.store.mark_dirty();
     }
 }

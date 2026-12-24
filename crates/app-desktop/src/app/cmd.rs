@@ -36,7 +36,8 @@ pub enum Cmd {
     ToggleFavorite(ProjectId),
     SetColor(ProjectId, [u8; 3]),
     MoveToGroup(ProjectId, Option<GroupId>),
-    Reorder(ProjectId, usize),
+    /// Move the first repository right before the second in the sidebar.
+    Reorder(ProjectId, ProjectId),
     RenameGroup(GroupId),
     DeleteGroup(GroupId),
     ToggleGroup(GroupId),
@@ -53,6 +54,8 @@ pub enum Cmd {
     /// Ask for a branch name, then check it out in every repository of the scope.
     BulkCheckoutPrompt(BulkScope),
     BulkRetry,
+    /// Bring the last commit's message into the commit box (amend).
+    LoadLastMessage(ProjectId),
     LoadReflog(ProjectId),
     /// `git range-diff` of one (`a...b`) or two ranges.
     LoadRangeDiff(ProjectId, Vec<String>),

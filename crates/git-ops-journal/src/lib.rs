@@ -60,6 +60,25 @@ pub enum OpKind {
 }
 
 impl OpKind {
+    /// [`Journal::undo`] knows how to revert this kind of operation.
+    pub fn undoable(self) -> bool {
+        matches!(
+            self,
+            OpKind::Commit
+                | OpKind::Amend
+                | OpKind::Reset
+                | OpKind::Checkout
+                | OpKind::BranchCreate
+                | OpKind::BranchDelete
+                | OpKind::Discard
+                | OpKind::StashDrop
+                | OpKind::Merge
+                | OpKind::Rebase
+                | OpKind::CherryPick
+                | OpKind::Revert
+        )
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             OpKind::Commit => "Commit",
@@ -124,6 +143,15 @@ pub struct FileBackup {
     pub blob: Option<String>,
     #[serde(default)]
     pub executable: bool,
+    /// What the discard left on disk: `after_known` tells "no file" from "not recorded"
+    /// (entries of older versions).
+    #[serde(default)]
+    pub after_known: bool,
+    #[serde(default)]
+    pub after_blob: Option<String>,
+    /// Target of a symbolic link (links have no blob).
+    #[serde(default)]
+    pub link: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,27 +172,14 @@ pub struct Entry {
     pub message: Option<String>,
     #[serde(default)]
     pub reset_mode: Option<String>,
+    /// Index tree a squash merge left: undoing it must not touch anything newer.
+    #[serde(default)]
+    pub after_tree: Option<String>,
 }
 
 impl Entry {
     pub fn undoable(&self) -> bool {
-        !self.undone
-            && self.succeeded
-            && matches!(
-                self.kind,
-                OpKind::Commit
-                    | OpKind::Amend
-                    | OpKind::Reset
-                    | OpKind::Checkout
-                    | OpKind::BranchCreate
-                    | OpKind::BranchDelete
-                    | OpKind::Discard
-                    | OpKind::StashDrop
-                    | OpKind::Merge
-                    | OpKind::Rebase
-                    | OpKind::CherryPick
-                    | OpKind::Revert
-            )
+        !self.undone && self.succeeded && self.kind.undoable()
     }
 }
 
@@ -276,6 +291,7 @@ impl Journal {
             succeeded: false,
             message: None,
             reset_mode: None,
+            after_tree: None,
         };
         if (kind == OpKind::Reset || kind == OpKind::Merge || kind == OpKind::Rebase)
             && let Some(oid) = repo.snapshot_worktree(cancel)?
@@ -301,26 +317,32 @@ impl Journal {
         cancel: &CancelToken,
     ) -> Result<(), JournalError> {
         let mut files = Vec::new();
+        let mut present = Vec::new();
         for p in paths {
             let full = repo.root.join(p);
             let meta = std::fs::symlink_metadata(&full);
             if let Ok(m) = &meta
-                && (m.file_type().is_symlink() || m.is_dir())
+                && m.is_dir()
             {
                 return Err(JournalError::NotUndoable(
-                    "cannot safely back up symlink or directory".into(),
+                    "cannot safely back up a directory".into(),
                 ));
             }
-            let blob = if meta.as_ref().is_ok_and(|m| m.is_file()) {
-                Some(repo.hash_object_write_no_filters(p, cancel)?)
-            } else {
-                None
-            };
+            if meta.as_ref().is_ok_and(|m| m.is_file()) {
+                present.push((files.len(), *p));
+            }
             files.push(FileBackup {
                 path: (*p).to_owned(),
-                blob,
+                blob: None,
                 executable: is_executable(meta.ok()),
+                after_known: false,
+                after_blob: None,
+                link: std::fs::read_link(&full).ok(),
             });
+        }
+        let names: Vec<&str> = present.iter().map(|(_, p)| *p).collect();
+        for ((i, _), blob) in present.iter().zip(repo.hash_files(&names, true, cancel)?) {
+            files[*i].blob = Some(blob);
         }
         if let Some(e) = self.entry_mut(id) {
             e.files.extend(files);
@@ -368,7 +390,19 @@ impl Journal {
             .map(|e| e.before.refs.iter().map(|r| r.0.clone()).collect())
             .unwrap_or_default();
         let after = Snapshot::capture(repo, &refs, cancel)?;
+        let left = match self.entry(id) {
+            Some(e) if ok && !e.files.is_empty() => file_states(repo, &e.files, cancel).ok(),
+            _ => None,
+        };
+        let squashed = self
+            .entry(id)
+            .is_some_and(|e| ok && e.kind == OpKind::Merge && e.before.head_oid == after.head_oid);
+        let after_tree = squashed.then(|| repo.write_tree(cancel).ok()).flatten();
         if let Some(e) = self.entry_mut(id) {
+            e.after_tree = after_tree;
+            for (f, state) in e.files.iter_mut().zip(left.into_iter().flatten()) {
+                (f.after_known, f.after_blob) = (true, state);
+            }
             e.after = Some(after);
             e.succeeded = ok;
             e.message = message.map(|m| git_core::scrub_url_creds(&m).into_owned());

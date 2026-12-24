@@ -73,7 +73,8 @@ impl GitCommand {
         self.args.extend(args.into_iter().map(|a| a.as_ref().to_owned()));
         self
     }
-    /// Append `--` followed by paths, so a path can never be read as an option.
+    /// Append `--` followed by paths, so a path can never be read as an option. They are
+    /// literal file names, never patterns: discarding `[id].tsx` must not touch `d.tsx`.
     pub fn paths<I, P>(mut self, paths: I) -> Self
     where
         I: IntoIterator<Item = P>,
@@ -82,7 +83,7 @@ impl GitCommand {
         self.args.push("--".into());
         self.args
             .extend(paths.into_iter().map(|p| p.as_ref().as_os_str().to_owned()));
-        self
+        self.env("GIT_LITERAL_PATHSPECS", "1")
     }
     pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
@@ -161,6 +162,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub struct Git {
     binary: Arc<GitBinary>,
     observer: Option<Arc<dyn CommandObserver>>,
+    limit: Option<Duration>,
 }
 
 impl std::fmt::Debug for Git {
@@ -174,6 +176,7 @@ impl Git {
         Self {
             binary: Arc::new(binary),
             observer: None,
+            limit: None,
         }
     }
     /// Discover the system Git.
@@ -183,6 +186,19 @@ impl Git {
     pub fn with_observer(mut self, observer: Arc<dyn CommandObserver>) -> Self {
         self.observer = Some(observer);
         self
+    }
+    /// Time limit of read commands. Commands that change things or use the network keep
+    /// their own longer limit unless this one is longer still: cutting a rebase short is
+    /// worse than waiting.
+    pub fn set_time_limit(&mut self, limit: Duration) {
+        self.limit = Some(limit);
+    }
+    pub(crate) fn time_limit(&self, cmd: &GitCommand) -> Duration {
+        match (self.limit, cmd.kind) {
+            (None, _) => cmd.timeout,
+            (Some(l), CommandKind::Read) => l,
+            (Some(l), _) => l.max(cmd.timeout),
+        }
     }
     pub fn binary(&self) -> &GitBinary {
         &self.binary
@@ -415,42 +431,6 @@ fn summarize(stdout: &[u8], stderr: &str) -> String {
     s
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn display_quotes_dangerous_args() {
-        let c = GitCommand::read("/").args(["log", "a b", "it's"]);
-        assert_eq!(c.display(), "git log 'a b' 'it'\\''s'");
-    }
-
-    #[test]
-    fn runs_and_times_out() {
-        let git = Git::discover().unwrap();
-        let dir = std::env::temp_dir();
-        let out = git
-            .run(&GitCommand::read(&dir).arg("--version"), &CancelToken::new())
-            .unwrap();
-        assert!(out.stdout_str().starts_with("git version"));
-        // `hash-object --stdin` with a stdin that never closes would hang: use a 1 ms timeout
-        // on a command that is guaranteed to take longer than that to finish its startup.
-        let slow = GitCommand::read(&dir)
-            .args(["help", "-a"])
-            .timeout(Duration::from_nanos(1));
-        assert!(matches!(
-            git.run(&slow, &CancelToken::new()),
-            Err(GitError::Timeout(_)) | Ok(_)
-        ));
-        let cancelled = CancelToken::new();
-        cancelled.cancel();
-        assert!(matches!(
-            git.run(&GitCommand::read(&dir).arg("--version"), &cancelled),
-            Err(GitError::Cancelled)
-        ));
-    }
-}
-
 /// `GIT_SSH_COMMAND` for a background network command: never prompt, never hang.
 /// GIT_SSH_COMMAND overrides `core.sshCommand`, so the user's own ssh command (a key,
 /// a port, a proxy) is kept and only made non-interactive. A command that is not `ssh`
@@ -494,3 +474,6 @@ mod ssh_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

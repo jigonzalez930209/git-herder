@@ -243,6 +243,16 @@ impl Store {
     }
 
     /// Move a project to position `to` (within the global order).
+    /// Place `id` right before `target` in the sidebar order.
+    pub fn move_before(&mut self, id: ProjectId, target: ProjectId) -> Result<(), StoreError> {
+        let rest: Vec<ProjectId> = self.data.sorted_ids().into_iter().filter(|x| *x != id).collect();
+        let to = rest
+            .iter()
+            .position(|x| *x == target)
+            .ok_or(StoreError::UnknownId(target))?;
+        self.reorder(id, to)
+    }
+
     pub fn reorder(&mut self, id: ProjectId, to: usize) -> Result<(), StoreError> {
         let mut sorted = self.data.sorted_ids();
         let from = sorted

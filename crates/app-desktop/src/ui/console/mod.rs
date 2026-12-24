@@ -354,7 +354,7 @@ fn operations_tab(app: &mut App, ui: &mut Ui, cmds: &mut Vec<Cmd>) {
                 .show(ui, |ui| {
                     for e in entries.iter().rev() {
                         ui.label(crate::ui::relative_time(e.time as i64, now));
-                        let mut text = RichText::new(&e.label);
+                        let mut text = RichText::new(crate::ops::label_text(&e.label));
                         if !e.succeeded {
                             text = text.color(ui.visuals().error_fg_color);
                         }

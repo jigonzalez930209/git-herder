@@ -41,6 +41,8 @@ pub struct CloneDialog {
     pub group: Option<GroupId>,
     pub error: Option<String>,
     pub running: bool,
+    /// The running clone, stopped when the dialog is closed.
+    pub task: Option<git_scheduler::TaskId>,
 }
 
 #[derive(Default)]

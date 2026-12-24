@@ -45,7 +45,7 @@ impl Segment {
             ui.add(egui::Button::new(label).frame(false).sense(Sense::click()))
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
         } else {
-            ui.label(label)
+            ui.add(egui::Button::new(label).frame(false).sense(Sense::hover()))
         };
         let clicked = match self.tooltip {
             Some(tip) => resp.on_hover_text(tip).clicked(),

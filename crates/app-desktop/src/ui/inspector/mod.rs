@@ -2,11 +2,15 @@
 //! line level), commit composition, diff viewer, commit inspection and repository
 //! resources (branches, stashes, tags, remotes, worktrees, file history / blame, tools).
 mod diff;
+mod diff_rows;
+pub(crate) use diff_rows::*;
 mod images;
 #[allow(unused_imports)]
 pub use diff::*;
 #[allow(unused_imports)]
 pub use images::*;
+mod file;
+pub(crate) use file::*;
 mod files;
 #[allow(unused_imports)]
 pub use files::*;

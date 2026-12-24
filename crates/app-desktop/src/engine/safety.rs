@@ -29,8 +29,8 @@ impl Engine {
                             }
                         }
                         GitOp::Push { .. } => {
-                            if let Some(u) = &upstream {
-                                files.extend(repo.diff_range(u, Some("HEAD"), c).map_err(err)?);
+                            if let Some((base, tip)) = crate::ops::push_range(&repo, &op, upstream, c) {
+                                files.extend(repo.diff_range(&base, Some(&tip), c).map_err(err)?);
                             }
                         }
                         _ => {}

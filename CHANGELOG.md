@@ -5,6 +5,62 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+### Fixed — work that could be lost
+
+- A checkout Git refuses no longer pops the user's latest stash, and "stash and switch"
+  only re-applies a stash it really created.
+- File names are never read as patterns: discarding `[id].tsx` left `d.tsx` changed.
+- Pushing a branch pushes that branch, not the one that is checked out, and the secret
+  scan reads what is pushed.
+- `Reset --hard` during a conflict is backed up first; if a backup fails, nothing runs.
+- "Commit all" refuses files still in conflict instead of committing their markers.
+- Ignoring a file keeps a `.gitignore` that is not UTF-8 (it was replaced).
+- Staging or discarding single lines of a file that is not UTF-8 is refused instead of
+  damaging the file.
+- Undoing a discard or a hard reset refuses to overwrite newer edits.
+- Resolving a conflict keeps Windows line endings.
+- Confirmations only promise "you can undo it" when the Operations tab can.
+
+### Fixed — operations that did not do what they said
+
+- "Take ours / theirs" works when that side deleted the file.
+- Reword asks for the new message and applies it; interactive rebases skip merges
+  instead of stopping halfway; rebases carry uncommitted changes over.
+- Messages may start with `#` ("#123 fix login"); only the template's help lines go.
+- Merges can be reverted and cherry-picked.
+- A message typed while another commit runs is kept, and a double click commits once.
+- The preview says when uncommitted changes would make the operation fail.
+- The first commit, a squash merge and a discarded symbolic link can be undone.
+- Unstaging a rename unstages both names; opening a remote branch that already exists
+  locally switches to it; ignoring a name with brackets ignores exactly that file, also
+  in linked worktrees.
+- A changed shortcut replaces the default one, high contrast is remembered, and the
+  command timeout is applied.
+- Commits made outside the app in a linked worktree refresh the view.
+- Repositories dropped in the sidebar land where the line shows.
+- Metrics interrupted by a refresh are computed again instead of showing "cancelled".
+- A repository list that cannot be opened is reported instead of starting empty.
+
+### Changed — easier to use
+
+- Conflicted files have their own list, and a conflict is saved only once every part has
+  a choice; the view says which side is which, also during a rebase.
+- Switching branches with changes that would be overwritten offers to stash them.
+- Amending starts from the message of the last commit. Discard has its own button on each
+  file, next to stage.
+- Side by side uses both halves of the panel, with line numbers. Long diffs and conflicts
+  only draw what is visible: scrolling a 16,000-line diff is fluid.
+- The graph toolbar fits in one line from 1280 px; the search says it only covers the
+  loaded commits.
+- Without a diff open, the file list and the commit box use the whole panel; in short
+  windows they scroll, so the commit button stays within reach.
+- Buttons in narrow panels move to the next line instead of breaking their text.
+- Branch and tag labels keep enough contrast in every theme.
+- The welcome screen also offers to clone or scan a folder. Closing the clone dialog stops
+  the clone.
+- Removing a repository from the workspace asks first and says the files stay on disk.
+- In Spanish, operations, rebase actions, states and week days are translated.
+
 ## [0.1.2] — 2026-12-07
 
 ### Security

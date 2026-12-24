@@ -79,6 +79,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     crate::ui::style::a11y_name(ui.ctx(), r.response.id, t("settings.ui_scale"));
                 });
                 settings_switch(ui, t("settings.reduced_motion"), "", &mut s.reduced_motion);
+                settings_switch(ui, t("cmd.high_contrast"), "", &mut s.high_contrast);
                 settings_switch(
                     ui,
                     t("settings.graph_follow_lanes"),
@@ -108,7 +109,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                         ui.add(egui::DragValue::new(&mut s.max_in_flight).range(1..=4));
                     },
                 );
-                settings_row(ui, t("settings.timeout"), "", |ui| {
+                settings_row(ui, t("settings.timeout"), t("settings.timeout_hint"), |ui| {
                     ui.add(
                         egui::DragValue::new(&mut s.command_timeout_secs)
                             .range(5..=3600)
@@ -235,9 +236,9 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                                 .map(|i| s.keybindings[i].1.clone())
                                 .unwrap_or_else(|| (*default).to_owned());
                             let valid = parse_chord(&chord).is_some();
-                            let r = ui.add(
+                            let r = ui.add_sized(
+                                [150.0, ui.spacing().interact_size.y],
                                 egui::TextEdit::singleline(&mut chord)
-                                    .desired_width(140.0)
                                     .text_color_opt((!valid).then(|| ui.visuals().error_fg_color)),
                             );
                             crate::ui::style::a11y_name(ui.ctx(), r.id, t(&format!("cmd.{id}")));
@@ -275,7 +276,7 @@ pub(crate) fn about(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let mut open = true;
-    egui::Window::new(t("about.title"))
+    super::centered(ctx, t("about.title").to_owned())
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
@@ -307,7 +308,7 @@ pub(crate) fn previews(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
         return;
     };
     let mut open = true;
-    egui::Window::new(tf("preview.title", &[&what]))
+    super::centered(ctx, tf("preview.title", &[&what]))
         .collapsible(false)
         .open(&mut open)
         .default_width(520.0)

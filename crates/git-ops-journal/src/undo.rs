@@ -26,13 +26,25 @@ impl Journal {
             ));
         }
         let msg = match e.kind {
-            OpKind::Commit | OpKind::Amend => {
-                let target =
-                    e.before.head_oid.clone().ok_or_else(|| {
-                        JournalError::NotUndoable("no previous commit (first commit)".into())
-                    })?;
-                repo.reset(&target, ResetMode::Soft, cancel)?;
-                format!("HEAD moved back to {}; the changes are staged", short(&target))
+            OpKind::Commit | OpKind::Amend => match &e.before.head_oid {
+                Some(target) => {
+                    repo.reset(target, ResetMode::Soft, cancel)?;
+                    format!("HEAD moved back to {}; the changes are staged", short(target))
+                }
+                None => {
+                    repo.unborn_head(cancel)?;
+                    "first commit removed; its files are staged".into()
+                }
+            },
+            // A squash merge stages the changes and leaves HEAD alone.
+            OpKind::Merge if e.after_tree.is_some() => {
+                if repo.write_tree(cancel).ok() != e.after_tree {
+                    return Err(JournalError::NotUndoable(
+                        "the staged files changed after the squash merge".into(),
+                    ));
+                }
+                repo.reset_merge(cancel)?;
+                "the squashed changes were removed".into()
             }
             OpKind::Merge | OpKind::Rebase | OpKind::CherryPick | OpKind::Revert => {
                 let target = e
@@ -55,6 +67,13 @@ impl Journal {
                         Some("soft") => repo.reset(&target, ResetMode::Soft, cancel)?,
                         Some("mixed") => repo.reset(&target, ResetMode::Mixed, cancel)?,
                         _ => {
+                            // The hard reset left a clean tree: tracked changes are newer work.
+                            let st = repo.status(cancel)?;
+                            if st.staged() + st.unstaged() + st.conflicted() > 0 {
+                                return Err(JournalError::NotUndoable(
+                                    "there are newer uncommitted changes: commit or stash them first".into(),
+                                ));
+                            }
                             repo.reset(&target, ResetMode::Hard, cancel)?;
                             repo.stash_apply_ref(backup, cancel)?;
                         }
@@ -111,6 +130,18 @@ impl Journal {
                 "branch removed".into()
             }
             OpKind::Discard => {
+                let now = file_states(repo, &e.files, cancel)?;
+                let newer = e
+                    .files
+                    .iter()
+                    .zip(&now)
+                    .find(|(f, now)| f.after_known && **now != f.after_blob && **now != f.blob);
+                if let Some((f, _)) = newer {
+                    return Err(JournalError::NotUndoable(format!(
+                        "{} was edited after the discard; commit, stash or copy that work first",
+                        f.path
+                    )));
+                }
                 for f in &e.files {
                     let full = git_core::safe_repo_path(&repo.root, &f.path)?;
                     match &f.blob {
@@ -124,6 +155,9 @@ impl Journal {
                         }
                         None => {
                             let _ = std::fs::remove_file(&full);
+                            if let Some(target) = &f.link {
+                                make_symlink(target, &full)?;
+                            }
                         }
                     }
                 }

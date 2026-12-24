@@ -187,17 +187,18 @@ pub(crate) fn clone_dialog(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cm
         } else {
             dest
         };
-        if app
+        c.task = app
             .engine
-            .clone_repo(c.url.trim().to_owned(), dest, depth, c.blobless)
-            .is_none()
-        {
+            .clone_repo(c.url.trim().to_owned(), dest, depth, c.blobless);
+        if c.task.is_none() {
             c.running = false;
             c.error = Some(t("error.git_missing").to_owned());
         }
     }
-    if !open || cancel {
-        app.clone = None;
+    if (!open || cancel)
+        && let Some(task) = app.clone.take().filter(|c| c.running).and_then(|c| c.task)
+    {
+        app.engine.sched.cancel(task);
     }
     let _ = cmds;
 }

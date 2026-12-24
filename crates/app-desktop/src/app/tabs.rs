@@ -201,12 +201,4 @@ impl App {
     pub fn toast_err(&mut self, msg: impl Into<String>) {
         self.toasts.error(msg.into());
     }
-
-    pub(crate) fn apply_keybinding_overrides(&mut self) {
-        for (cmd, chord) in self.store.data.settings.keybindings.clone() {
-            if let (Some((m, k)), Some(c)) = (ui::dialogs::parse_chord(&chord), command_by_id(&cmd)) {
-                self.keymap.insert(m, k, c);
-            }
-        }
-    }
 }

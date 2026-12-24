@@ -85,12 +85,11 @@ impl App {
                 self.store.mark_dirty();
             }
             Cmd::ToggleHighContrast => {
-                self.high_contrast = !self.high_contrast;
-                // High contrast overwrites the theme's visuals every frame; turning it off
-                // must restore them.
-                if !self.high_contrast {
-                    self.theme.apply(ctx);
-                }
+                let on = !self.high_contrast;
+                self.store.data.settings.high_contrast = on;
+                self.settings_draft.high_contrast = on;
+                self.store.mark_dirty();
+                self.apply_high_contrast(ctx);
             }
             Cmd::ExportDiagnostics => self.picker.request(ctx, PickFor::ExportDiagnostics),
             Cmd::ExportSettings => self.picker.request(ctx, PickFor::ExportSettings),

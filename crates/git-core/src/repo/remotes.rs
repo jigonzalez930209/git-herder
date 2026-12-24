@@ -185,6 +185,32 @@ impl Repo {
         self.run(c, cancel)
     }
 
+    /// The remote a branch is pushed to when none is given, like `git push` chooses it.
+    pub fn push_remote(&self, branch: &str, cancel: &CancelToken) -> Result<String, GitError> {
+        for key in [
+            format!("branch.{branch}.pushRemote"),
+            "remote.pushDefault".into(),
+            format!("branch.{branch}.remote"),
+        ] {
+            if let Some(r) = self.config_get(&key, cancel)?
+                && !r.is_empty()
+                && r != "."
+            {
+                return Ok(r);
+            }
+        }
+        let remotes = self.remotes(cancel)?;
+        remotes
+            .iter()
+            .find(|r| r.name == "origin")
+            .or(match remotes.as_slice() {
+                [only] => Some(only),
+                _ => None,
+            })
+            .map(|r| r.name.clone())
+            .ok_or_else(|| inv(format!("no remote to push {branch} to: add or choose one first")))
+    }
+
     /// Push. Forcing always uses `--force-with-lease` (never bare `--force`).
     pub fn push(&self, opts: &PushOptions, cancel: &CancelToken) -> Result<GitOutput, GitError> {
         let mut c = self.network().args(["push", "--progress"]);
@@ -239,7 +265,14 @@ impl Repo {
             c = c.arg("--recurse-submodules");
         }
         c.background = opts.background;
-        git.run(&c.arg("--").arg(url).arg(dest), cancel)?;
+        // Git removes what it downloaded when it fails, not when it is stopped.
+        let ours = std::fs::read_dir(dest).map_or(!dest.exists(), |mut d| d.next().is_none());
+        if let Err(e) = git.run(&c.arg("--").arg(url).arg(dest), cancel) {
+            if ours && cancel.is_cancelled() {
+                let _ = std::fs::remove_dir_all(dest);
+            }
+            return Err(e);
+        }
         Ok(Repo::new(git.clone(), dest))
     }
 

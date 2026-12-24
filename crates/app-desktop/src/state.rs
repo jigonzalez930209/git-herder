@@ -181,6 +181,11 @@ pub struct CommitBox {
     pub warnings: Vec<CommitWarning>,
     pub warnings_for: Option<u64>,
     pub prefilled_template: bool,
+    /// The message of the commit being made: the button waits for it, and only that
+    /// text is cleared when it succeeds (the user may already be writing the next one).
+    pub sent: Option<String>,
+    /// The last commit's message, put in the box when "Amend" was ticked.
+    pub loaded: Option<String>,
 }
 
 #[derive(Default)]
@@ -273,6 +278,10 @@ pub struct RepoView {
     pub file_query: String,
     pub conflict: Option<(String, [Option<String>; 3])>,
     pub conflict_choice: Vec<u8>,
+    /// Hunks of the open conflict, computed once.
+    pub conflict_hunks: Option<std::sync::Arc<Vec<crate::ui::conflict::Hunk>>>,
+    /// Branch being switched to: if local edits stop it, stashing them is offered.
+    pub switching: Option<String>,
     pub rebase_plan: Option<(String, Vec<RebaseTodoItem>)>,
     pub bisect_good: String,
     pub bisect_bad: String,

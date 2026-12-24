@@ -31,7 +31,7 @@ Press **Commit** or `Ctrl+Enter` (`⌘+Enter` on macOS) inside the message.
 
 | Option | What it does | Equivalent Git |
 |---|---|---|
-| **Amend** | Replaces the last commit with the staged changes and the message you write (a message is required). | `git commit --amend` |
+| **Amend** | Replaces the last commit with the staged changes and the message in the box, which starts as the message of that commit. | `git commit --amend` |
 | **Sign-off** | Adds `Signed-off-by: Your Name <you@example.com>` (required by some projects, e.g. DCO). Default in *Settings → Commits*. | `git commit -s` |
 | **Skip hooks** | Does not run `pre-commit` / `commit-msg` hooks. | `git commit --no-verify` |
 | **Co-authors** | Adds `Co-authored-by:` trailers. Enter `Name <email>, Name <email>`. Collapsed behind an arrow; marked with `•` when filled. | trailers in the message |

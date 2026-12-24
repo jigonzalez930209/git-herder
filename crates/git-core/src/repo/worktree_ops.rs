@@ -218,13 +218,34 @@ impl Repo {
     }
 
     /// Create a commit object for the current working tree state *without* touching
-    /// the index, refs or files (`git stash create` + untracked). Returns `None` when clean.
+    /// the index, refs or files (`git stash create`). Returns `None` when clean.
     pub fn snapshot_worktree(&self, cancel: &CancelToken) -> Result<Option<String>, GitError> {
-        let o = self.out(
+        let create = || {
             self.mutating()
-                .args(["stash", "create", "git-herder safety snapshot"]),
-            cancel,
-        )?;
+                .args(["stash", "create", "git-herder safety snapshot"])
+        };
+        let o = match self.out(create(), cancel) {
+            Ok(o) => o,
+            Err(e) => {
+                // `stash create` refuses unmerged files: snapshot them as they are on disk,
+                // through a throw-away copy of the index.
+                let unmerged = self.out(self.read().args(["ls-files", "--unmerged"]), cancel)?;
+                if unmerged.is_empty() {
+                    return Err(e);
+                }
+                let dir = self.git_dir(cancel)?;
+                let tmp = dir.join(format!("git-herder-snapshot-{}.index", std::process::id()));
+                std::fs::copy(dir.join("index"), &tmp)?;
+                let r = self
+                    .run(
+                        self.mutating().args(["add", "-u"]).env("GIT_INDEX_FILE", &tmp),
+                        cancel,
+                    )
+                    .and_then(|_| self.out(create().env("GIT_INDEX_FILE", &tmp), cancel));
+                let _ = std::fs::remove_file(&tmp);
+                r?
+            }
+        };
         let oid = o.trim();
         Ok((!oid.is_empty()).then(|| oid.to_owned()))
     }
@@ -239,18 +260,25 @@ impl Repo {
             return Err(inv("pattern contains a newline".into()));
         }
         let file = if local_exclude {
-            let p = self.git_dir(cancel)?.join("info").join("exclude");
+            // Shared by every worktree: Git does not read `info/exclude` of a linked one.
+            let p = self.common_dir(cancel)?.join("info").join("exclude");
             std::fs::create_dir_all(p.parent().expect("has parent"))?;
             p
         } else {
             self.root.join(".gitignore")
         };
-        let mut content = std::fs::read_to_string(&file).unwrap_or_default();
-        if !content.is_empty() && !content.ends_with('\n') {
-            content.push('\n');
+        // Bytes, not text: the file may not be UTF-8, and its lines must survive. Any read
+        // error other than "no file yet" stops here instead of overwriting it.
+        let mut content = match std::fs::read(&file) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e.into()),
+        };
+        if !content.is_empty() && !content.ends_with(b"\n") {
+            content.push(b'\n');
         }
-        content.push_str(pattern);
-        content.push('\n');
+        content.extend_from_slice(pattern.as_bytes());
+        content.push(b'\n');
         std::fs::write(file, content)?;
         Ok(())
     }
@@ -266,7 +294,7 @@ impl Repo {
         if message.trim().is_empty() && !opts.amend {
             return Err(inv("commit message is empty".into()));
         }
-        let mut c = self.mutating().args(["commit", "--cleanup=strip"]);
+        let mut c = self.mutating().args(["commit", "--cleanup=whitespace"]);
         if opts.amend {
             c = c.arg("--amend");
         }

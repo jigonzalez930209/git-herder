@@ -4,7 +4,6 @@ use crisol::egui::{self, RichText, Ui};
 use crisol::{
     TabEvent, TabIcon, TabItem, ThemeId, apply_window_action, is_maximized, show_tab_strip, title_menu,
 };
-use git_core::PullStrategy;
 
 use crate::app::{App, Cmd, DASHBOARD};
 use crate::i18n::t;
@@ -46,6 +45,9 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     let theme = app.theme.requested();
     let lang = crate::i18n::language();
     let hc = app.high_contrast;
+    let pull = active
+        .map(|id| app.pull_strategy(id))
+        .unwrap_or(git_core::PullStrategy::Configured);
     let action = super::title_bar::show_title_bar(ui, &mut app.icons, title, maximized, |ui| {
         title_menu(ui, t("menu.file"), 240.0, |ui| {
             let mut item = |label: &str, c: Cmd| menu_item(ui, label, c, &mut cmds);
@@ -71,18 +73,12 @@ pub fn title_bar(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
                         },
                     ),
                 );
-                item(t("cmd.pull"), Cmd::Git(id, GitOp::Pull(PullStrategy::Configured)));
+                item(t("cmd.pull"), Cmd::Git(id, GitOp::Pull(pull)));
                 item(
                     t("cmd.push"),
                     Cmd::Git(
                         id,
-                        GitOp::Push {
-                            remote: None,
-                            branch: None,
-                            set_upstream: false,
-                            force_with_lease: false,
-                            tags: false,
-                        },
+                        GitOp::push_current(app.views.get(&id).and_then(|v| v.status.as_ref())),
                     ),
                 );
                 item(t("cmd.new_branch"), Cmd::BranchPrompt(id, None));
@@ -316,6 +312,26 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     }
     let Some(id) = app.active() else {
         if app.store.data.projects.is_empty() {
+            let area = ui.max_rect();
+            let more = egui::Rect::from_center_size(
+                egui::pos2(
+                    area.center().x,
+                    (area.center().y + 150.0).min(area.bottom() - 20.0),
+                ),
+                egui::vec2(area.width().min(420.0), 30.0),
+            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
+                ui.columns(2, |c| {
+                    c[0].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(t("cmd.scan")).clicked() {
+                            cmds.push(Cmd::ScanFolder);
+                        }
+                    });
+                    if super::read_only::git_button(&mut c[1], t("cmd.clone")).clicked() {
+                        cmds.push(Cmd::CloneDialog);
+                    }
+                });
+            });
             if crisol::show_empty_state(
                 ui,
                 t("empty.title"),
