@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+proc-tree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -17,9 +18,6 @@ similar = "2"
 # Read-only mode without system Git (docs/design/gix-readonly.md).
 gix = { version = "0.91", optional = true, default-features = false, features = ["revision", "sha1", "parallel", "blob-diff", "index", "attributes", "dirwalk"] }
 parking_lot = { workspace = true, optional = true }
-
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true
 
 [features]
 gix = ["dep:gix", "dep:parking_lot"]

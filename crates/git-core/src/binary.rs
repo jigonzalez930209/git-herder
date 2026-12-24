@@ -60,17 +60,20 @@ impl GitBinary {
     }
 
     pub fn at(path: &Path) -> Result<Self, GitError> {
-        let out = Command::new(path)
-            .arg("--version")
-            .env("LC_ALL", "C")
-            .output()
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    GitError::NotFound
-                } else {
-                    GitError::Spawn(e)
-                }
-            })?;
+        let mut c = Command::new(path);
+        c.arg("--version").env("LC_ALL", "C");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let out = c.output().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                GitError::NotFound
+            } else {
+                GitError::Spawn(e)
+            }
+        })?;
         let text = String::from_utf8_lossy(&out.stdout);
         let version = GitVersion::parse(&text).ok_or_else(|| GitError::Parse(text.to_string()))?;
         if version < MIN_GIT_VERSION {

@@ -249,18 +249,6 @@ impl Git {
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            // Own process group: Ctrl+C in a parent terminal does not reach git.
-            c.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            c.creation_flags(CREATE_NO_WINDOW);
-        }
         c
     }
 
@@ -278,6 +266,11 @@ impl Git {
             .stderr(Stdio::null());
         for (k, v) in &cmd.env {
             c.env(k, v);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         let out = c.output().ok()?;
         let v = String::from_utf8_lossy(&out.stdout).trim().to_owned();
@@ -347,7 +340,7 @@ impl Git {
     }
 
     fn execute(&self, cmd: &GitCommand, cancel: &CancelToken, start: Instant) -> Result<GitOutput, GitError> {
-        let mut child = self.build(cmd).spawn().map_err(|e| {
+        let mut child = proc_tree::Tree::spawn(&mut self.build(cmd)).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound && !cmd.cwd.exists() {
                 GitError::InvalidArgument(format!("directory does not exist: {}", cmd.cwd.display()))
             } else {
@@ -390,12 +383,12 @@ impl Git {
                 break status;
             }
             if cancel.is_cancelled() {
-                crate::proc_util::kill_tree(&mut child);
+                child.kill_all();
                 let _ = (out_thread.join(), err_thread.join());
                 return Err(GitError::Cancelled);
             }
             if start.elapsed() > cmd.timeout {
-                crate::proc_util::kill_tree(&mut child);
+                child.kill_all();
                 let _ = (out_thread.join(), err_thread.join());
                 return Err(GitError::Timeout(cmd.timeout));
             }

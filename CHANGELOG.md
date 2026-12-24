@@ -44,6 +44,8 @@ All notable changes to Git Herder. The format follows
 - A repository list that cannot be opened is reported instead of starting empty.
 - Cancelling is immediate also on a busy machine: Git and its children are stopped with a
   system call instead of starting another program.
+- On Windows, cancelling a clone, a fetch or a plugin stops everything it started; the
+  download went on in the background and the app waited for it.
 
 ### Changed — easier to use
 

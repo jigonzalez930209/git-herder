@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+proc-tree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -15,9 +16,6 @@ tracing.workspace = true
 parking_lot.workspace = true
 crossbeam-channel.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
-
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

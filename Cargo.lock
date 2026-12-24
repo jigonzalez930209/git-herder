@@ -1939,8 +1939,8 @@ version = "0.2.0"
 dependencies = [
  "gix",
  "parking_lot 0.12.5",
+ "proc-tree",
  "proptest",
- "rustix 1.1.6",
  "serde",
  "serde_json",
  "similar",
@@ -1981,6 +1981,7 @@ dependencies = [
  "open",
  "parking_lot 0.12.5",
  "plugin-host",
+ "proc-tree",
  "repo-store",
  "rfd",
  "serde",
@@ -4462,7 +4463,7 @@ version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "parking_lot 0.12.5",
- "rustix 1.1.6",
+ "proc-tree",
  "serde",
  "serde_json",
  "tempfile",
@@ -4601,6 +4602,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "proc-tree"
+version = "0.2.0"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

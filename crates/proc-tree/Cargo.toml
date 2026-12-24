@@ -1,0 +1,18 @@
+[package]
+name = "proc-tree"
+description = "Child processes of Git Herder that are stopped together with everything they started."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# Signals to a process group without starting the `kill` program.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
+[lints]
+workspace = true
