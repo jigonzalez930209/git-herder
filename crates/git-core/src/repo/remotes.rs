@@ -269,7 +269,13 @@ impl Repo {
         let ours = std::fs::read_dir(dest).map_or(!dest.exists(), |mut d| d.next().is_none());
         if let Err(e) = git.run(&c.arg("--").arg(url).arg(dest), cancel) {
             if ours && cancel.is_cancelled() {
-                let _ = std::fs::remove_dir_all(dest);
+                // Windows lets go of a stopped process's files a moment later.
+                for _ in 0..20 {
+                    if std::fs::remove_dir_all(dest).is_ok() || !dest.exists() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
             }
             return Err(e);
         }

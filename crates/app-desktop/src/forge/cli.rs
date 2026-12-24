@@ -74,12 +74,7 @@ impl ForgeCli {
             .env("GLAB_NO_PROMPT", "1")
             .env("NO_COLOR", "1")
             .env("GIT_TERMINAL_PROMPT", "0");
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", self.program))?;
+        let mut child = proc_tree::Tree::spawn(&mut cmd).map_err(|e| format!("{}: {e}", self.program))?;
         let mut stdout = child.stdout.take().ok_or("missing stdout")?;
         let mut stderr = child.stderr.take().ok_or("missing stderr")?;
         let out_thread = std::thread::spawn(move || {
@@ -111,8 +106,7 @@ impl ForgeCli {
                 };
             }
             if cancel.is_cancelled() || start.elapsed() > TIMEOUT {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill_all();
                 let _ = (out_thread.join(), err_thread.join());
                 return Err(if cancel.is_cancelled() {
                     "cancelled"

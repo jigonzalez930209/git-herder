@@ -312,26 +312,19 @@ pub fn central(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     }
     let Some(id) = app.active() else {
         if app.store.data.projects.is_empty() {
+            // A child that does not take room, so the welcome text stays centred.
             let area = ui.max_rect();
-            let more = egui::Rect::from_center_size(
-                egui::pos2(
-                    area.center().x,
-                    (area.center().y + 150.0).min(area.bottom() - 20.0),
-                ),
-                egui::vec2(area.width().min(420.0), 30.0),
-            );
-            ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
-                ui.columns(2, |c| {
-                    c[0].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(t("cmd.scan")).clicked() {
-                            cmds.push(Cmd::ScanFolder);
-                        }
-                    });
-                    if super::read_only::git_button(&mut c[1], t("cmd.clone")).clicked() {
-                        cmds.push(Cmd::CloneDialog);
-                    }
-                });
-            });
+            // crisol starts the text at a quarter of the height; it is 120 px tall.
+            let top = (area.top() + area.height() * 0.25 + 136.0).min(area.bottom() - 64.0);
+            let more = egui::Rect::from_min_max(egui::pos2(area.left(), top), area.max);
+            let layout = egui::Layout::top_down(egui::Align::Center);
+            let mut below = ui.new_child(egui::UiBuilder::new().max_rect(more).layout(layout));
+            if super::read_only::git_button(&mut below, t("cmd.clone")).clicked() {
+                cmds.push(Cmd::CloneDialog);
+            }
+            if below.button(t("cmd.scan")).clicked() {
+                cmds.push(Cmd::ScanFolder);
+            }
             if crisol::show_empty_state(
                 ui,
                 t("empty.title"),

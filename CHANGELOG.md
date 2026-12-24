@@ -5,6 +5,8 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-24
+
 ### Fixed — work that could be lost
 
 - A checkout Git refuses no longer pops the user's latest stash, and "stash and switch"
@@ -40,6 +42,10 @@ All notable changes to Git Herder. The format follows
 - Repositories dropped in the sidebar land where the line shows.
 - Metrics interrupted by a refresh are computed again instead of showing "cancelled".
 - A repository list that cannot be opened is reported instead of starting empty.
+- Cancelling is immediate also on a busy machine: Git and its children are stopped with a
+  system call instead of starting another program.
+- On Windows, cancelling a clone, a fetch or a plugin stops everything it started; the
+  download went on in the background and the app waited for it.
 
 ### Changed — easier to use
 

@@ -5,13 +5,14 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crossbeam_channel::{Sender, bounded};
 use parking_lot::Mutex;
+use proc_tree::Tree;
 use serde_json::{Value, json};
 
 /// Largest message accepted from a plugin.
@@ -32,19 +33,6 @@ fn is_sensitive_env(key: &str) -> bool {
         || k.starts_with("GITLAB_")
         || k.starts_with("OPENAI_")
         || k.starts_with("ANTHROPIC_")
-}
-
-fn kill_child(child: &mut Child) {
-    #[cfg(unix)]
-    if child.id() > 1 {
-        let _ = Command::new("kill")
-            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -81,7 +69,7 @@ pub type Logger = Arc<dyn Fn(&str) + Send + Sync>;
 type Pending = Arc<Mutex<HashMap<u64, Sender<Result<Value, RpcError>>>>>;
 
 pub struct Process {
-    child: Mutex<Child>,
+    child: Mutex<Tree>,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     pending: Pending,
     next: AtomicU64,
@@ -142,24 +130,13 @@ impl Process {
                 cmd.env_remove(k);
             }
         }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // CREATE_NO_WINDOW: no console window flashes up for a plugin.
-            cmd.creation_flags(0x0800_0000);
-        }
-        let mut child = cmd.spawn().map_err(|e| RpcError::Spawn(format!("{prog}: {e}")))?;
+        let mut child = Tree::spawn(&mut cmd).map_err(|e| RpcError::Spawn(format!("{prog}: {e}")))?;
         let Some(stdout) = child.stdout.take() else {
-            kill_child(&mut child);
+            child.kill_all();
             return Err(RpcError::Exited);
         };
         let Some(stderr) = child.stderr.take() else {
-            kill_child(&mut child);
+            child.kill_all();
             return Err(RpcError::Exited);
         };
         let stdin = Arc::new(Mutex::new(child.stdin.take()));
@@ -178,7 +155,7 @@ impl Process {
                 }
             })
         {
-            kill_child(&mut child);
+            child.kill_all();
             return Err(RpcError::Spawn(e.to_string()));
         }
 
@@ -203,7 +180,7 @@ impl Process {
                 }
             })
         {
-            kill_child(&mut child);
+            child.kill_all();
             return Err(RpcError::Spawn(e.to_string()));
         }
 
@@ -258,7 +235,7 @@ impl Process {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        kill_child(&mut child);
+        child.kill_all();
     }
 }
 
@@ -266,7 +243,7 @@ impl Drop for Process {
     fn drop(&mut self) {
         let mut child = self.child.lock();
         if !matches!(child.try_wait(), Ok(Some(_))) {
-            kill_child(&mut child);
+            child.kill_all();
         }
     }
 }

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -19,6 +19,7 @@ git-analytics = { path = "crates/git-analytics" }
 git-ops-journal = { path = "crates/git-ops-journal" }
 repo-store = { path = "crates/repo-store" }
 term-pty = { path = "crates/term-pty" }
+proc-tree = { path = "crates/proc-tree" }
 plugin-host = { path = "crates/plugin-host" }
 test-fixtures = { path = "crates/test-fixtures" }
 serde = { version = "1", features = ["derive"] }

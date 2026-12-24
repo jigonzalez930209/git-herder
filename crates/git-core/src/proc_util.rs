@@ -1,23 +1,5 @@
-//! Small process-tree and URL credential helpers for the Git runner.
+//! URL credential helpers for the Git runner.
 use std::borrow::Cow;
-use std::process::Child;
-
-/// Terminates `child` and, on Unix, its process group (`-pid`).
-pub(crate) fn kill_tree(child: &mut Child) {
-    // `-s KILL --` keeps the negative pid an operand: procps-ng 3.3 (Ubuntu 22.04)
-    // misreads `kill -KILL -<pid>`, and on the CI runner that killed every process of the
-    // user. A pid of 0 or 1 would name our own group or every process: never send those.
-    #[cfg(unix)]
-    if child.id() > 1 {
-        let _ = std::process::Command::new("kill")
-            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
 
 /// Replaces embedded credentials in `scheme://user:pass@host/...` with `<credentials>`.
 pub fn scrub_url_creds(s: &str) -> Cow<'_, str> {
