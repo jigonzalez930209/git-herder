@@ -500,6 +500,61 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
 
+  # What installed copies read to update themselves. Last, and only with every package in
+  # place: until then the release exists but is not offered.
+  manifest:
+    name: Update manifest (latest.json)
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: "{linux,windows,macos}"
+          path: packages
+          merge-multiple: true
+      - name: Write latest.json
+        run: |
+          (cd packages && cat SHA256SUMS-*.txt | tr -d '\r' | sha256sum -c -)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir out
+          python3 tooling/scripts/update-manifest.py "$version" "$TAG" packages out/latest.json
+          cat out/latest.json
+      # Installed versions with a key in packaging/update-key.pub only accept signed updates.
+      - name: Sign latest.json
+        env:
+          KEY: ${{ secrets.GIT_HERDER_UPDATE_KEY }}
+        run: |
+          public="$(tr -d '[:space:]' < packaging/update-key.pub)"
+          if [[ "$public" == unsigned ]]; then
+            echo "::notice::Updates are not signed: run scripts/update-key.sh once"
+            exit 0
+          fi
+          [[ -n "$KEY" ]] || { echo "::error::GIT_HERDER_UPDATE_KEY is missing"; exit 1; }
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.pem"
+          actual="$(openssl pkey -in "$RUNNER_TEMP/key.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')"
+          [[ "$actual" == "$public" ]] || { echo "::error::The key does not match packaging/update-key.pub"; exit 1; }
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in out/latest.json \
+            | od -An -v -tx1 | tr -d ' \n' > out/latest.json.sig
+          rm -f "$RUNNER_TEMP/key.pem"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: update-manifest
+          path: out/
+      - name: Upload to the release
+        if: env.UPLOAD == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/* --clobber
+
   # Screenshots of the installed app's real window, per package and OS, side by side.
   review:
     name: Native window review

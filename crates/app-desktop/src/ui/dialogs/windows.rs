@@ -32,6 +32,7 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
     };
     let mut open = app.settings_open;
     let mut extra: Vec<Cmd> = Vec::new();
+    let mut rolled_back = None;
     show_settings_dialog(ctx, &mut open, &dialog, |ui, tab| {
         if tab == 4 {
             crate::ui::dialogs::plugins::plugins_tab(app, ui, &mut extra);
@@ -208,8 +209,19 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
                     ui,
                     t("settings.update_check"),
                     t("settings.update_check_hint"),
-                    &mut s.update_check,
+                    &mut s.updates.enabled,
                 );
+                ui.add_enabled_ui(s.updates.enabled, |ui| {
+                    settings_switch(
+                        ui,
+                        t("settings.update_auto"),
+                        t("settings.update_auto_hint"),
+                        &mut s.updates.auto,
+                    );
+                });
+                if let Some(result) = crate::update::ui::rollback_button(ui) {
+                    rolled_back = Some(result);
+                }
                 settings_switch(ui, t("settings.notifications"), "", &mut s.os_notifications);
                 ui.horizontal(|ui| {
                     if ui.button(t("cmd.export_diag")).clicked() {
@@ -261,6 +273,13 @@ pub(crate) fn settings(app: &mut App, ctx: &egui::Context, cmds: &mut Vec<Cmd>) 
         }
     });
     cmds.extend(extra);
+    match rolled_back {
+        Some(Ok(())) => {
+            app.toasts.info(t("update.rolled_back"));
+        }
+        Some(Err(e)) => app.toast_err(e),
+        None => {}
+    }
     // Live: every change applies as it is made, "Done" only closes the dialog.
     if app.settings_draft != app.store.data.settings {
         let draft = app.settings_draft.clone();

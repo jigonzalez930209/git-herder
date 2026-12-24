@@ -20,6 +20,19 @@ pub enum Remote {
     Open(Option<PathBuf>),
 }
 
+/// Argument of the program an update starts: the old window may still be closing.
+pub const RESTARTED: &str = "--restarted";
+
+/// Waits until no instance answers (at most ten seconds).
+pub fn wait_until_free() {
+    for _ in 0..100 {
+        if name().is_none_or(|n| Stream::connect(n).is_err()) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Longest request accepted (a path plus the verb).
 const MAX_LINE: u64 = 8 * 1024;
 

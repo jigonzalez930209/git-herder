@@ -263,3 +263,45 @@ fn removing_a_repository_asks_and_keeps_the_files() {
     assert!(h.state().store.project(id).is_none());
     assert!(t.path().join("a.txt").exists());
 }
+
+/// The update window offers the next step, and only that.
+#[test]
+fn the_update_window_follows_the_update() {
+    use git_herder::update::ui::State;
+    use git_herder::update::{Asset, Kind, Next, Target};
+    let (mut h, _dir) = welcome();
+    let asset = Asset {
+        name: "git-herder-v9.9.9-linux-x86_64.tar.gz".into(),
+        url: String::new(),
+        sha256: String::new(),
+        size: 14_700_000,
+    };
+    let show = |h: &mut Harness<'_, App>, state| {
+        h.state_mut().updates.state = state;
+        h.state_mut().updates.open = true;
+        h.run_steps(4);
+    };
+    show(&mut h, State::UpToDate);
+    assert!(h.query_by_label("You have the latest version.").is_some());
+    show(&mut h, State::Available("9.9.9".into(), Some(asset.clone())));
+    assert!(h.query_by_label("Version 9.9.9 is available").is_some());
+    assert!(h.query_by_label("Update 9.9.9 available").is_some(), "status bar");
+    h.get_by_label("Download");
+    show(&mut h, State::Available("9.9.9".into(), None));
+    assert!(h.query_by_label("Download").is_none());
+    show(&mut h, State::Ready("9.9.9".into(), asset, "x".into()));
+    h.get_by_label("Install");
+    let next = Next::Restart(Target {
+        kind: Kind::LinuxBinary,
+        path: "x".into(),
+    });
+    show(&mut h, State::Installed("9.9.9".into(), next.clone()));
+    assert!(h.state().updates.next.is_none());
+    h.get_by_label("Restart now").click();
+    h.run_steps(2);
+    assert_eq!(h.state().updates.next, Some(next));
+    // Closing the window keeps what was found.
+    h.state_mut().updates.open = false;
+    h.run_steps(2);
+    assert!(h.query_by_label("Update 9.9.9 available").is_some());
+}

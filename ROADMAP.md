@@ -16,7 +16,7 @@ Build a native, ultra-fast, low-memory desktop application written entirely in R
 3. **Strict Model / UI Separation:** Following the `crisol` ecosystem philosophy, all Git, metrics, cache and terminal logic lives in crates independent of `egui`, enabling exhaustive automated testing without a GUI.
 4. **Verified Progression ("Test-Before-Advance"):** No milestone advances without passing its automated test battery (synthetic repositories, load tests and UI tests with `egui_kittest`).
 5. **Never Lose User Work:** Every destructive operation (discard, reset `--hard`, branch delete, force push, clean) requires explicit confirmation and, where possible, is recoverable through an **undo journal backed by the reflog and automatic safety stashes**.
-6. **Privacy by Default:** No telemetry. No network traffic other than the Git operations the user (or an opt-in setting) triggers. Diagnostics are local and sanitized before export.
+6. **Privacy by Default:** No telemetry. No network traffic other than the Git operations the user (or an opt-in setting) triggers and the update check, which can be turned off. Diagnostics are local and sanitized before export.
 
 ---
 

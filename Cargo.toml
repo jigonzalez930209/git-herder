@@ -19,6 +19,11 @@ git-analytics = { path = "crates/git-analytics" }
 git-ops-journal = { path = "crates/git-ops-journal" }
 repo-store = { path = "crates/repo-store" }
 term-pty = { path = "crates/term-pty" }
+# Updates: HTTPS downloads, their digest, and the signature of the manifest (`ring` is
+# already there for HTTPS).
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+sha2 = "0.11"
+ring = "0.17"
 proc-tree = { path = "crates/proc-tree" }
 plugin-host = { path = "crates/plugin-host" }
 test-fixtures = { path = "crates/test-fixtures" }

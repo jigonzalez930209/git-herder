@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crisol::eframe;
-use git_herder::{App, NativeApp, Options, diagnostics, instance};
+use git_herder::{App, NativeApp, Options, diagnostics, instance, update};
 
 fn usage() -> ! {
     println!(
@@ -114,6 +114,7 @@ fn main() -> eframe::Result {
                 return Ok(());
             }
             Some("--smoke-test") => smoke = true,
+            Some(instance::RESTARTED) => instance::wait_until_free(),
             _ => open = Some(std::fs::canonicalize(&arg).unwrap_or_else(|_| PathBuf::from(&arg))),
         }
     }
@@ -127,6 +128,14 @@ fn main() -> eframe::Result {
     let config_dir = repo_store::config_dir();
     let _ = std::fs::create_dir_all(&config_dir);
     let _log_guard = diagnostics::init_logging(&config_dir);
+    let target = update::Target::current();
+    if update::safety::on_start(&config_dir, &target.path) {
+        // The last update did not start twice: the previous version is back.
+        match update::restart(&update::Next::Restart(target.clone())) {
+            Ok(()) => return Ok(()),
+            Err(e) => tracing::error!("update: {e}"),
+        }
+    }
     diagnostics::install_crash_handler(config_dir.clone());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
 
@@ -135,7 +144,7 @@ fn main() -> eframe::Result {
     if let Ok(icon) = eframe::icon_data::from_png_bytes(git_herder::ICON_PNG) {
         options.viewport = options.viewport.with_icon(icon).with_app_id("git-herder");
     }
-    eframe::run_native(
+    let result = eframe::run_native(
         "Git Herder",
         options,
         Box::new(move |cc| {
@@ -149,7 +158,13 @@ fn main() -> eframe::Result {
             };
             Ok(Box::new(NativeApp::new(App::new(&cc.egui_ctx, opts))))
         }),
-    )
+    );
+    if let Some(next) = update::ui::take_next()
+        && let Err(e) = update::restart(&next)
+    {
+        tracing::error!("update: {e}");
+    }
+    result
 }
 
 /// `--smoke-test`: real window + renderer, in-memory store, no single-instance socket.

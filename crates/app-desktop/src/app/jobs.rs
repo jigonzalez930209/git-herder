@@ -359,14 +359,6 @@ impl App {
                 Ok(text) => self.view(id).preview = Some((what, text)),
                 Err(e) => self.toast_err(e),
             },
-            Job::UpdateCheck(r) => match r {
-                Ok(Some(v)) => {
-                    self.update_available = Some(v.clone());
-                    self.toasts.info(tf("toast.update", &[&v]));
-                }
-                Ok(None) => {}
-                Err(e) => tracing::info!("update check failed: {e}"),
-            },
             Job::Discover(_, r) => match r {
                 Ok(root) => {
                     if self.store.find_by_path(&root).is_some() {
