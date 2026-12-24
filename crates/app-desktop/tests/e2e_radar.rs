@@ -104,7 +104,13 @@ fn radar_names_the_branch_that_will_conflict() {
         if fresh && !v.radar_loading {
             break;
         }
-        assert!(start.elapsed() < Duration::from_secs(60), "radar did not re-run");
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "radar did not re-run: loading {}, {:?}, upstream {:?}",
+            v.radar_loading,
+            v.radar,
+            v.status.as_ref().map(|s| &s.upstream)
+        );
     }
     let r = h.state().views[&id]
         .radar

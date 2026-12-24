@@ -5,6 +5,27 @@ All notable changes to Git Herder. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-24
+
+### Added
+
+- **Automatic updates.** Git Herder looks for a newer version at the start, downloads it in
+  the background and asks before installing it. The download is checked with its SHA-256,
+  the new version is tried before it replaces the old one, and the previous one comes back
+  by itself if the new one does not start (or by hand, in *Settings → Privacy*).
+  Version 0.2.0 cannot do this yet: install 0.3.0 over it once.
+
+### Fixed
+
+- The conflict radar no longer says "no conflicts" when other work interrupted it halfway.
+- The conflict radar no longer stays loading for ever when other work stopped it before it began.
+- The icons of the right-hand bar stay readable in a small window.
+
+### Changed
+
+- The update check is now on by default and asks GitHub instead of running
+  `git ls-remote`. It can be turned off in *Settings → Privacy*.
+
 ## [0.2.0] — 2026-12-24
 
 ### Fixed — work that could be lost

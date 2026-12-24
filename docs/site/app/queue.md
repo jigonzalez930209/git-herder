@@ -32,7 +32,7 @@ From left to right:
 | `■ demo-app` | Active repository (in its color). |
 | `main ⬆1 ⬇0` | Current branch and commits ahead / behind. `detached HEAD`, `no commits yet`, `shallow` when they apply. |
 | `4 changes` | Uncommitted changes. |
-| `Update 1.0.1 available` | Shown when the update check found a newer version. |
+| `Update 1.0.1 available` | Shown when there is a newer version; click it to open the [update window](updates.md). |
 | `git 2.50.0` | The Git version in use. |
 | `Git queue: idle` | Queue state. While a command runs for more than a moment: `Git: P1 fetch demo-app (2 queued)`, plus live progress. Hover for the number of commands run. |
 | `Signing: ssh` / `Commits unsigned` | Whether new commits will be signed; hover for how to set it up. |

@@ -73,7 +73,8 @@ Manage installed plugins, inspect permissions, and enable or reload them (see [P
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Check for updates** | Off | Reads release tags with `git ls-remote` (no other traffic) and tells you when a newer version exists. |
+| **Check for updates** | On | At the start, asks GitHub for the newest version. See [Updates](updates.md). |
+| **Download updates automatically** | On | Downloads it in the background too. Installing always asks first. |
 | **OS notifications** | Off | System notifications when a long operation (fetch, pull, push) finishes or fails while the window is not focused. |
 
 Also here:

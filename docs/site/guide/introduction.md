@@ -28,7 +28,7 @@ terminal sits underneath.
 | **Sequential Git** | Every Git command goes through one prioritized queue. Opening 50 repositories never starts 50 `git` processes; what you click always runs first. |
 | **Your Git, unchanged** | Uses the `git` on your `PATH` with your `~/.gitconfig`, SSH agent, credential helpers and signing keys. No accounts, no stored passwords. |
 | **Safe by default** | Confirmations for destructive actions, an undo journal, force pushes only with `--force-with-lease`, and repositories that cannot run programs until you trust them. |
-| **Private** | No telemetry. The only network traffic is the Git commands you run (and the opt-in update check). |
+| **Private** | No telemetry. The only network traffic is the Git commands you run and the check for a newer version, which can be turned off. |
 | **Fast and native** | No web view. Cold start in milliseconds, virtualized lists, a graph that handles hundreds of thousands of commits. |
 
 ## How this documentation is organized

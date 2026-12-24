@@ -94,7 +94,7 @@ impl App {
             Cmd::ExportDiagnostics => self.picker.request(ctx, PickFor::ExportDiagnostics),
             Cmd::ExportSettings => self.picker.request(ctx, PickFor::ExportSettings),
             Cmd::ImportSettings => self.picker.request(ctx, PickFor::ImportSettings),
-            Cmd::CheckUpdates => self.engine.check_update(env!("CARGO_PKG_VERSION")),
+            Cmd::CheckUpdates => self.check_updates(ctx),
             Cmd::JumpToHead => {
                 if let Some(id) = self.active()
                     && id != DASHBOARD

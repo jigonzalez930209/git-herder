@@ -2,7 +2,7 @@
 // sorts before every key of part B.
 pub static STRINGS_A: &[(&str, &str, &str)] = &[
     ("about.config", "Config folder:", "Carpeta de configuración:"),
-    ("about.privacy", "No telemetry. Only the Git commands you trigger touch the network.", "Sin telemetría. Solo los comandos Git que lanzas usan la red."),
+    ("about.privacy", "No telemetry. Only Git and the update check use the network.", "Sin telemetría. Solo Git y la búsqueda de actualizaciones usan la red."),
     ("about.title", "About Git Herder", "Acerca de Git Herder"),
     ("about.version", "Version", "Versión"),
     ("action.abort", "Abort", "Abortar"),

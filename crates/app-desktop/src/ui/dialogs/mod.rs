@@ -382,6 +382,7 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
     ai::ai_windows(app, &ctx, &mut cmds);
     plugins::plugin_windows(app, &ctx, &mut cmds);
     repo_settings::repo_settings(app, &ctx, &mut cmds);
+    crate::update::ui::window(app, &ctx, &mut cmds);
 
     if app.close_prompt {
         let mut open = true;
@@ -399,8 +400,12 @@ pub fn overlays(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
             Some(_) => {
                 app.close_prompt = false;
                 app.close_guard.reset();
+                app.updates.next = None;
             }
-            None if !open => app.close_prompt = false,
+            None if !open => {
+                app.close_prompt = false;
+                app.updates.next = None;
+            }
             None => {}
         }
     }

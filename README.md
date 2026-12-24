@@ -29,7 +29,7 @@ repository (commit graph, metrics and inspector), and an integrated terminal.
   them: until then, their own configuration cannot run programs (filters,
   `core.fsmonitor`, hooks).
 - **Private by default:** no telemetry. The only network traffic is the Git operations
-  you trigger.
+  you trigger and the check for a newer version (it can be turned off).
 - Integrated terminal (PTY), metrics and repository health checks, light, dark and
   high-contrast themes, and English and Spanish.
 

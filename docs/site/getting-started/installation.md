@@ -86,7 +86,8 @@ you need the GTK and xkbcommon development packages
 
 ## Updating
 
-Install the new package over the old one; your workspace, settings and undo journal are
-kept (see [Privacy, files and diagnostics](../app/privacy.md)). Optionally enable
-**Settings → Privacy → Check for updates** to be told when a new version is out, or use
-**Help → Check for updates** at any time.
+Git Herder [updates itself](../app/updates.md): it downloads the new version in the
+background and asks before installing it. Your workspace, settings and undo journal are
+kept (see [Privacy, files and diagnostics](../app/privacy.md)).
+
+Versions up to 0.2.0 do not have this yet: install the new package over them once.

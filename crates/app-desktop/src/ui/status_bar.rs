@@ -134,8 +134,8 @@ pub fn show(app: &mut App, ui: &mut Ui) -> Vec<Cmd> {
         q = q.warning();
     }
     right.push(q);
-    if let Some(v) = &app.update_available {
-        right.push(Segment::plain(tf("status.update", &[v])));
+    if let Some(v) = app.updates.version() {
+        right.push(Segment::plain(tf("status.update", &[&v])).on_click(Cmd::CheckUpdates));
     }
     if ui.available_width() >= 760.0
         && let Some(g) = &app.engine.git

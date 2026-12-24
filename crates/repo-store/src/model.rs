@@ -188,13 +188,32 @@ pub struct Settings {
     // Keyboard: command id -> chord text (e.g. "Ctrl+Shift+P")
     pub keybindings: Vec<(String, String)>,
     // Privacy & diagnostics
-    pub update_check: bool,
+    pub updates: UpdateSettings,
     pub os_notifications: bool,
     pub diff_cache_mb: usize,
     pub backup_retention_days: u64,
     /// Plugins the user turned on: (plugin id, what was consented to — command line and
     /// permissions). A plugin whose manifest changed is off until confirmed again.
     pub plugin_consents: Vec<(String, String)>,
+}
+
+/// Automatic updates (*Settings → Privacy*).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateSettings {
+    /// Look for a newer version at the start.
+    pub enabled: bool,
+    /// Download it too; installing always asks.
+    pub auto: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            auto: true,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -231,7 +250,7 @@ impl Default for Settings {
             diff_tool: None,
             merge_tool: None,
             keybindings: Vec::new(),
-            update_check: false,
+            updates: UpdateSettings::default(),
             os_notifications: false,
             diff_cache_mb: 64,
             backup_retention_days: 30,

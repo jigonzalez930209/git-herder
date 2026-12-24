@@ -124,7 +124,8 @@ actions that change a repository say *Needs Git*. See
 - Process groups are killed on cancel or timeout, URL credentials are scrubbed, and the
   plugin host, built-in reader, AI, forge and terminal paths are hardened — see
   [Security audits](../safety/audits).
-- Opt-in OS notifications and update check (both off by default); crash reports with
+- Automatic updates, checked before they are installed and with a way back; opt-in OS
+  notifications; crash reports with
   session restore and sanitized diagnostic export.
 
 ## Packages

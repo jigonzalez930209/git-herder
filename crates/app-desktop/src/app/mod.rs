@@ -135,7 +135,7 @@ pub struct App {
     pub sim_error: Option<String>,
     pub global_search: ui::dashboard::SearchState,
     pub timeline: ui::timeline::TimelineState,
-    pub update_available: Option<String>,
+    pub updates: crate::update::ui::Updates,
     pub config_dir: PathBuf,
     pub high_contrast: bool,
     /// Whether the window has keyboard focus (OS notifications only when it does not).
@@ -379,7 +379,7 @@ impl App {
             sim_error: None,
             global_search: Default::default(),
             timeline: Default::default(),
-            update_available: None,
+            updates: crate::update::ui::Updates::new(!opts.ephemeral),
             config_dir: dir,
             high_contrast,
             window_focused: true,
@@ -415,9 +415,7 @@ impl App {
         if let Some(p) = opts.open {
             app.handle(ctx, Cmd::AddPath(p));
         }
-        if app.store.data.settings.update_check {
-            app.engine.check_update(env!("CARGO_PKG_VERSION"));
-        }
+        app.auto_update(ctx);
         for id in app.store.missing() {
             app.view(id).missing = true;
         }

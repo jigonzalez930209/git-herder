@@ -13,6 +13,7 @@ impl App {
         }
         self.process_jobs();
         self.plugins_poll();
+        self.poll_updates(ctx);
         // Plugin commands for menus drawn without the app at hand (files, sidebar).
         let offered = std::sync::Arc::new(self.plugins.host.commands(plugin_host::When::Palette));
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(crate::ui::PLUGIN_COMMANDS), offered));
