@@ -388,6 +388,9 @@ jobs:
         run: cargo test --workspace -- --test-threads=1
       - name: Build (Apple Silicon + Intel)
         run: |
+          # Without a cache (every new tag) the test build and the release builds may not
+          # fit on the runner's disk together; nothing below uses the test build.
+          rm -rf target/debug
           cargo build --release -p git-herder --target aarch64-apple-darwin
           cargo build --release -p git-herder --target x86_64-apple-darwin
           lipo -create -output git-herder-universal \
@@ -416,8 +419,9 @@ jobs:
       - name: Package
         run: |
           cargo install --locked cargo-bundle
-          cargo bundle --release -p git-herder
-          app="target/release/bundle/osx/Git Herder.app"
+          # The same target as above, so the app is not compiled a third time.
+          cargo bundle --release -p git-herder --target aarch64-apple-darwin --format osx
+          app="target/aarch64-apple-darwin/release/bundle/osx/Git Herder.app"
           cp git-herder-universal "$app/Contents/MacOS/git-herder"
           if [ "$SIGN" = true ]; then
             # Developer ID, hardened runtime and a secure timestamp: required for notarization.
@@ -432,7 +436,11 @@ jobs:
           cp -R "$app" dmgroot/
           ln -s /Applications dmgroot/Applications
           dmg="dist/git-herder-$TAG-macos-universal.dmg"
-          hdiutil create -volname "Git Herder" -srcfolder dmgroot -ov -format UDZO "$dmg"
+          df -h .
+          # An explicit size: the one hdiutil guesses can be too small. The image is
+          # compressed, so the spare room costs nothing.
+          size=$(( $(du -sm dmgroot | cut -f1) + 64 ))
+          hdiutil create -volname "Git Herder" -srcfolder dmgroot -size "${size}m" -ov -format UDZO "$dmg"
           if [ "$SIGN" = true ]; then
             codesign --force --timestamp --sign "$IDENTITY" "$dmg"
           fi
@@ -448,11 +456,11 @@ jobs:
             --password "$APPLE_APP_PASSWORD" --wait --timeout 30m
           # Staple the tickets so Gatekeeper accepts the app offline.
           xcrun stapler staple "$dmg"
-          xcrun stapler staple "target/release/bundle/osx/Git Herder.app"
+          xcrun stapler staple "target/aarch64-apple-darwin/release/bundle/osx/Git Herder.app"
           spctl --assess --type open --context context:primary-signature -vv "$dmg"
-          spctl --assess --type execute -vv "target/release/bundle/osx/Git Herder.app"
+          spctl --assess --type execute -vv "target/aarch64-apple-darwin/release/bundle/osx/Git Herder.app"
       - name: Portable archive
-        run: tar -C target/release/bundle/osx -czf "dist/git-herder-$TAG-macos-universal.tar.gz" "Git Herder.app"
+        run: tar -C target/aarch64-apple-darwin/release/bundle/osx -czf "dist/git-herder-$TAG-macos-universal.tar.gz" "Git Herder.app"
       - name: Install test (.dmg)
         run: |
           mnt=$(mktemp -d)
