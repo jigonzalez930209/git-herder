@@ -27,7 +27,9 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
     let err_color = ui.visuals().error_fg_color;
     let total = InspectorTab::PRIMARY.len() + InspectorTab::SECONDARY.len();
     let div_h = 8.0;
-    let step = ((rect.height() - 8.0 - div_h) / total as f32).clamp(18.0, 40.0);
+    // The column may reach below what is visible in a small window.
+    let rect = rect.intersect(ui.clip_rect());
+    let step = ((rect.height() - 8.0 - div_h) / total as f32).clamp(16.0, 40.0);
     let mut y = rect.top() + 4.0;
     let mut draw_tab = |tab: InspectorTab, idx: usize, y: f32| {
         let r = egui::Rect::from_min_size(egui::pos2(rect.left(), y), egui::vec2(ACTIVITY_W, step));
@@ -60,7 +62,9 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
         } else {
             ui.visuals().weak_text_color()
         };
-        crate::ui::style::paint_icon(ui, tab.icon(), r.center(), (step / 2.0).min(20.0), color);
+        // Still readable in the smallest window, where the rows are 16 high.
+        let icon = (step - 4.0).clamp(14.0, 20.0);
+        crate::ui::style::paint_icon(ui, tab.icon(), r.center(), icon, color);
         let badge = match tab {
             InspectorTab::Changes => changes.map(|n| (n, accent)),
             InspectorTab::PullRequests => prs.map(|n| (n, accent)),
@@ -78,7 +82,10 @@ pub fn activity_bar(app: &mut App, ui: &mut Ui, rect: egui::Rect, id: repo_store
             let font = egui::FontId::proportional(9.0);
             let galley = ui.painter().layout_no_wrap(label, font, badge_fg);
             let size = egui::vec2((galley.size().x + 6.0).max(14.0), 14.0);
-            let b = egui::Rect::from_min_size(egui::pos2(r.center().x + 2.0, r.top() + 5.0), size);
+            let b = egui::Rect::from_min_size(
+                egui::pos2(r.center().x + 2.0, r.top() + ((step - 14.0) / 2.0).min(5.0)),
+                size,
+            );
             ui.painter().rect_filled(b, 7.0, fill);
             let pos = crate::ui::style::optical_text_pos(ui.painter(), b, &galley);
             ui.painter().galley(pos, galley, badge_fg);

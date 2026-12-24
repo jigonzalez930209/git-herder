@@ -157,6 +157,8 @@ fn as_administrator(path: &Path, new: &Path) -> Result<(), String> {
     }
 }
 
+const CLOSE_INHERITED: &str = r#"exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec "$0" "$@""#;
+
 /// Starts what [`install`] left ready. Call it when the window has closed.
 pub fn restart(next: &Next) -> Result<(), String> {
     let mut cmd = match next {
@@ -170,6 +172,15 @@ pub fn restart(next: &Next) -> Result<(), String> {
             c.arg("-n")
                 .arg(&target.path)
                 .args(["--args", crate::instance::RESTARTED]);
+            c
+        }
+        // An AppImage stays mounted while anyone holds the pipe that this program got from
+        // it. Close what was inherited, or the old one lives as long as the new one.
+        Next::Restart(target) if target.kind == Kind::AppImage => {
+            let mut c = Command::new("sh");
+            c.args(["-c", CLOSE_INHERITED])
+                .arg(&target.path)
+                .arg(crate::instance::RESTARTED);
             c
         }
         Next::Restart(target) => {
@@ -233,5 +244,28 @@ mod tests {
         assert_eq!(fs::read_to_string(old.join("program")).unwrap(), "new");
         assert!(!old.join("leftover").exists());
         assert!(dir.path().join("Git Herder.old/leftover").exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_restarted_appimage_inherits_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (image, seen) = (dir.path().join("git herder.AppImage"), dir.path().join("seen"));
+        // Writes down its argument and whether the pipe of the old one is still open.
+        let script =
+            "#!/bin/sh\n[ -e /proc/$$/fd/7 ] && s=open || s=closed\necho \"$1 $s\" > \"${0%/*}/seen\"\n";
+        fs::write(&image, script).unwrap();
+        make_executable(&image);
+        let run = |code: &str| {
+            let status = Command::new("sh")
+                .args(["-c", r#"exec 7>/dev/null; exec sh -c "$0" "$@""#, code])
+                .arg(&image)
+                .arg(crate::instance::RESTARTED)
+                .status();
+            assert!(status.unwrap().success());
+            fs::read_to_string(&seen).unwrap().trim().to_owned()
+        };
+        assert_eq!(run(r#"exec "$0" "$@""#), "--restarted open");
+        assert_eq!(run(CLOSE_INHERITED), "--restarted closed");
     }
 }

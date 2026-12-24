@@ -16,6 +16,7 @@ All notable changes to Git Herder. The format follows
 
 - The conflict radar no longer says "no conflicts" when other work interrupted it halfway.
 - The conflict radar no longer stays loading for ever when other work stopped it before it began.
+- The icons of the right-hand bar stay readable in a small window.
 
 ### Changed
 
