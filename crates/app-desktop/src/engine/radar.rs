@@ -34,6 +34,9 @@ impl RadarReport {
     }
 }
 
+/// How the queue names this task; the app recognises it by this.
+pub const RADAR_LABEL: &str = "conflict radar";
+
 pub type Rehearsal = Result<(usize, Option<RehearsalStop>), String>;
 
 impl Engine {
@@ -45,7 +48,7 @@ impl Engine {
             Some(id),
             Priority::P3,
             Some(format!("radar:{id}")),
-            format!("conflict radar {}", short_name(path)),
+            format!("{RADAR_LABEL} {}", short_name(path)),
             move |c| {
                 let r: Result<RadarReport, String> = (|| {
                     if !repo.radar_supported() {
@@ -123,6 +126,11 @@ impl Engine {
                                 conflicts: sim.conflicts,
                             });
                         }
+                    }
+                    // Interrupted in the last branch: its commands failed for that reason, and
+                    // "no conflicts" would be wrong. The caller runs it again.
+                    if c.is_cancelled() {
+                        return Err("cancelled".into());
                     }
                     // Suggested order: smallest clean merges first, then the conflicting ones
                     // with the fewest conflicting files.

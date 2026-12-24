@@ -197,9 +197,11 @@ fn an_installed_windows_program_is_left_to_the_installer() {
     let mut s = setup();
     let (asset, package) = s.fetch(&s.publish(&s.digest()));
     let package = package.unwrap();
+    let before = s.target.kind;
     s.target.kind = Kind::WindowsInstalled;
     let next = update::install(&package, &asset, &s.target, &|_| Ok(()));
     assert_eq!(next, Ok(Next::Installer(package.clone())));
     assert!(package.exists());
+    s.target.kind = before;
     assert_eq!(s.program(&s.target.path), "old");
 }

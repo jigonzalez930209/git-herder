@@ -1,5 +1,6 @@
 //! Results coming back from the Git scheduler.
 use super::*;
+use crate::engine::radar::RADAR_LABEL;
 
 impl App {
     // ------------------------------------------------------------------ jobs
@@ -14,6 +15,13 @@ impl App {
             let Some(job) = c.output else {
                 self.quiet_fetch.remove(&c.id);
                 self.clear_loading_on_abort(c.repo, &c.label);
+                // Stopped before it began, by something more urgent: it still has to run.
+                if let Some(id) = c.repo
+                    && c.cancelled
+                    && c.label.starts_with(RADAR_LABEL)
+                {
+                    self.load_radar(id);
+                }
                 continue;
             };
             // The user closed the clone dialog.
@@ -55,7 +63,7 @@ impl App {
             v.diff_loading = false;
         } else if label.starts_with("log ") {
             v.log_loading = false;
-        } else if label.starts_with("radar ") {
+        } else if label.starts_with(RADAR_LABEL) {
             v.radar_loading = false;
         } else if label.starts_with("reflog ") {
             v.reflog_loading = false;
