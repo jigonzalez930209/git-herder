@@ -16,6 +16,9 @@ parking_lot.workspace = true
 crossbeam-channel.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

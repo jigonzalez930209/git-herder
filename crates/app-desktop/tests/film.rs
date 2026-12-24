@@ -135,7 +135,7 @@ fn demo_repo() -> TestRepo {
 fn film() {
     hermetic_env();
     freeze_clock(NOW);
-    freeze_versions("0.1.2", "2.50.0");
+    freeze_versions("0.2.0", "2.50.0");
     git_herder::i18n::set_language("en");
 
     let names = [

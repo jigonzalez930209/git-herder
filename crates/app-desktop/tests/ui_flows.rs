@@ -2,6 +2,7 @@
 //! amending, long diffs.
 use std::time::{Duration, Instant};
 
+use crisol::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use git_herder::app::{App, Cmd, Options};
@@ -31,10 +32,19 @@ fn send(h: &mut Harness<'_, App>, cmd: Cmd) {
 }
 
 fn open(repo: &TestRepo) -> (Harness<'static, App>, ProjectId, tempfile::TempDir) {
+    let (mut h, dir) = welcome();
+    send(&mut h, Cmd::AddPath(repo.path().to_path_buf()));
+    let id = h.state().store.data.projects[0].id;
+    send(&mut h, Cmd::OpenTab(id));
+    (h, id, dir)
+}
+
+/// The app without repositories.
+fn welcome() -> (Harness<'static, App>, tempfile::TempDir) {
     hermetic_env();
     let dir = tempfile::tempdir().unwrap();
     let config_dir = dir.path().to_path_buf();
-    let mut h = Harness::builder()
+    let h = Harness::builder()
         .with_size([1280.0, 800.0])
         .build_eframe(move |cc| {
             App::new(
@@ -47,10 +57,7 @@ fn open(repo: &TestRepo) -> (Harness<'static, App>, ProjectId, tempfile::TempDir
                 },
             )
         });
-    send(&mut h, Cmd::AddPath(repo.path().to_path_buf()));
-    let id = h.state().store.data.projects[0].id;
-    send(&mut h, Cmd::OpenTab(id));
-    (h, id, dir)
+    (h, dir)
 }
 
 /// `main` and `o` change the same line of `a.txt`.
@@ -140,4 +147,119 @@ fn a_long_diff_only_draws_what_is_visible() {
             "{drawn} lines, side by side: {side_by_side}"
         );
     }
+}
+
+#[test]
+fn the_welcome_screen_offers_to_clone_and_scan() {
+    let (mut h, dir) = welcome();
+    h.run_steps(3);
+    for size in [[1280.0, 800.0], [640.0, 420.0]] {
+        h.set_size(size.into());
+        h.run_steps(5);
+        // The sidebar offers the same actions: the welcome screen's are further right.
+        let find = |label: &str| {
+            h.query_all_by_label(label)
+                .map(|n| n.rect())
+                .filter(|r| r.top() > 70.0) // not the "+" of the tab bar
+                .max_by(|a, b| a.left().total_cmp(&b.left()))
+                .unwrap_or_else(|| panic!("no {label:?} at {size:?}"))
+        };
+        // Not clicked: scanning opens the system's folder dialog.
+        let rows = [
+            "Welcome to Git Herder",
+            "Add repository…",
+            "Clone repository…",
+            "Scan folder for repositories…",
+        ]
+        .map(find);
+        for r in rows {
+            assert!(r.left() > 160.0 && r.bottom() < size[1], "{r:?} at {size:?}");
+        }
+        for w in rows.windows(2) {
+            assert!(w[0].bottom() <= w[1].top(), "{w:?} at {size:?}");
+        }
+    }
+    h.query_all_by_label("Clone repository…")
+        .max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert!(h.state().clone.is_some(), "the clone dialog opens");
+    // What scanning does with the chosen folder.
+    let repo = dir.path().join("work/one");
+    std::fs::create_dir_all(&repo).unwrap();
+    test_fixtures::git(&repo, &["init", "-q"]);
+    h.state().engine.scan_root(dir.path().join("work"));
+    settle(&mut h);
+    assert_eq!(h.state().store.data.projects.len(), 1);
+}
+
+#[test]
+fn closing_the_clone_dialog_stops_the_clone() {
+    // A server that accepts and never answers: the clone would wait for minutes.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("git://{}/x.git", server.local_addr().unwrap());
+    let (accepted, connected) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let held = server.accept();
+        let _ = accepted.send(());
+        std::thread::sleep(Duration::from_secs(120));
+        drop(held);
+    });
+    let (mut h, dir) = welcome();
+    let dest = dir.path().join("cloned");
+    send(&mut h, Cmd::CloneDialog);
+    let c = h.state_mut().clone.as_mut().unwrap();
+    c.url = url;
+    c.dest = dest.display().to_string();
+    h.run_steps(3);
+    h.get_by_label("Clone").click();
+    h.run_steps(3);
+    assert!(h.state().clone.as_ref().unwrap().running);
+    connected
+        .recv_timeout(Duration::from_secs(30))
+        .expect("Git reached the server");
+    h.run_steps(1);
+    h.get_by_label("Cancel").click();
+    let t0 = Instant::now();
+    settle(&mut h);
+    assert!(t0.elapsed() < Duration::from_secs(20), "took {:?}", t0.elapsed());
+    assert!(h.state().clone.is_none());
+    assert!(!dest.exists(), "nothing half-cloned is left");
+    assert!(h.state().store.data.projects.is_empty());
+}
+
+#[test]
+fn removing_a_repository_asks_and_keeps_the_files() {
+    let t = diverged();
+    let (mut h, id, _dir) = open(&t);
+    let name = h.state().store.data.projects[0].name.clone();
+    // The sidebar row is the leftmost widget with the name.
+    let row = |h: &Harness<'_, App>| {
+        h.query_all_by_label(&name)
+            .map(|n| n.rect())
+            .min_by(|a, b| a.left().total_cmp(&b.left()))
+            .expect("sidebar row")
+            .center()
+    };
+    let at = row(&h);
+    h.hover_at(at);
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
+    h.get_by_label_contains("Remove from workspace").click();
+    h.run_steps(5);
+    assert!(h.state().store.project(id).is_some(), "asks first");
+    assert!(h.query_by_label("The files stay on disk.").is_some());
+    h.get_by_label("Remove").click();
+    settle(&mut h);
+    assert!(h.state().store.project(id).is_none());
+    assert!(t.path().join("a.txt").exists());
 }

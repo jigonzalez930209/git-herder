@@ -35,13 +35,14 @@ fn is_sensitive_env(key: &str) -> bool {
 }
 
 fn kill_child(child: &mut Child) {
+    // See `git_core::proc_util`: a system call is immediate, the `kill` program is not.
     #[cfg(unix)]
-    if child.id() > 1 {
-        let _ = Command::new("kill")
-            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+    if child.id() > 1
+        && let Some(pid) = i32::try_from(child.id())
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+    {
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
     }
     let _ = child.kill();
     let _ = child.wait();
